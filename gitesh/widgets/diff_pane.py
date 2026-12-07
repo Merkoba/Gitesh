@@ -32,6 +32,9 @@ WHEEL_LINES = 3
 # padx, because lmargincolor lets line backgrounds reach the gutter.
 TEXT_MARGIN = 12
 
+# Must match the text widget's spacing1 + spacing3 (pixels added to every line).
+LINE_SPACING = 2
+
 TEXT_TAGS = {
     "ctx": {"lmargincolor": Colors.diff_bg},
     "add": {"background": Colors.add_bg, "lmargincolor": Colors.add_bg},
@@ -90,6 +93,10 @@ class DiffPane(tk.Frame):
         self.context_lines = 3
         self.max_bytes = 2048 * 1024
         self.doc: DiffDoc | None = None
+
+        # Pixel width of the longest line of the document (decides the horizontal scrollbar).
+        self.doc_width = 0
+
         self.generation = 0
         self.build_toolbar()
         self.build_body()
@@ -172,8 +179,12 @@ class DiffPane(tk.Frame):
         )
 
         self.text.grid(row=0, column=1, sticky="nsew")
-        self.minimap = Minimap(self.body, on_scroll_to=self.text.yview_moveto, on_wheel=lambda steps: self.text.yview_scroll(steps * WHEEL_LINES, "units"))
-        self.minimap.grid(row=0, column=2, sticky="ns")
+        self.minimap = Minimap(self.body, on_scroll_to=self.scroll_to_fraction, on_wheel=lambda steps: self.text.yview_scroll(steps * WHEEL_LINES, "units"))
+
+        # Spanning the scrollbar row keeps the minimap's height (and scale) fixed
+        # whether the horizontal scrollbar is shown or not.
+        self.minimap.grid(row=0, column=2, rowspan=2, sticky="ns")
+
         self.hscroll = ttk.Scrollbar(self.body, orient="horizontal", command=self.text.xview, style="Thin.Horizontal.TScrollbar")
         self.hscroll.grid(row=1, column=1, sticky="ew")
         self.text.configure(yscrollcommand=self.on_text_yscroll, xscrollcommand=self.on_text_xscroll)
@@ -356,6 +367,8 @@ class DiffPane(tk.Frame):
 
             widget.configure(state="disabled")
 
+        longest = max((len(line.text.expandtabs(4)) for line in doc.lines), default=0)
+        self.doc_width = TEXT_MARGIN + longest * tkfont.nametofont(FONT_MONO).measure("0")
         self.minimap.set_lines([line.kind for line in doc.lines], [line.text for line in doc.lines])
         self.restore_view(doc, view, anchor_line)
 
@@ -385,6 +398,7 @@ class DiffPane(tk.Frame):
             widget.delete("1.0", "end")
             widget.configure(state="disabled")
 
+        self.doc_width = 0
         self.minimap.set_lines([], [])
 
     def show_notice(self, message: str) -> None:
@@ -485,15 +499,59 @@ class DiffPane(tk.Frame):
 
     def on_text_yscroll(self, first: float | str, last: float | str) -> None:
         self.gutter.yview_moveto(float(first))
-        self.minimap.set_view(float(first), float(last))
+        self.minimap.set_view(*self.line_view(float(first), float(last)))
+
+    def line_count(self) -> int:
+        """Lines in the text (every inserted line ends with a newline)."""
+        return int(self.text.index("end-1c").split(".")[0]) - 1
+
+    def line_view(self, first: float, last: float) -> tuple[float, float]:
+        """The visible region as fractions of the line count, for the minimap.
+
+        Tk's own yview fractions are pixel estimates that it keeps refining in the
+        background on large files, so the minimap rectangle would drift and change
+        size while nothing scrolls. This uses the top line's real index and a fixed
+        span (viewport height / line height), which only change on a real scroll.
+        """
+        total = self.line_count()
+
+        if total <= 0:
+            return first, last
+
+        line_height = tkfont.nametofont(FONT_MONO).metrics("linespace") + LINE_SPACING
+        top_line = int(self.text.index("@0,0").split(".")[0])
+        info = self.text.dlineinfo(f"{top_line}.0")
+
+        # Part of the top line hidden above the viewport (after a pixel-precise scroll).
+        hidden = min(max(-info[1] / line_height, 0.0), 1.0) if info else 0.0
+
+        span = min(self.text.winfo_height() / line_height / total, 1.0)
+        start = min((top_line - 1 + hidden) / total, 1.0 - span)
+        return start, start + span
+
+    def scroll_to_fraction(self, fraction: float) -> None:
+        """Minimap jump: put the line at that fraction of the document at the top."""
+        total = self.line_count()
+
+        if total <= 0:
+            self.text.yview_moveto(fraction)
+            return
+
+        line = min(int(fraction * total), total - 1) + 1
+        self.text.yview(f"{line}.0")
 
     def on_text_xscroll(self, first: float | str, last: float | str) -> None:
+        """Update the horizontal scrollbar, shown when any line of the document is too wide.
+
+        Tk only measures the lines on screen, so its fractions alone would toggle the
+        scrollbar while scrolling past long lines, changing the text's height each time.
+        """
         self.hscroll.set(first, last)
 
-        if float(first) <= 0.0 and float(last) >= 1.0:
-            self.hscroll.grid_remove()
-        else:
+        if float(first) > 0.0 or float(last) < 1.0 or self.doc_width > self.text.winfo_width():
             self.hscroll.grid()
+        else:
+            self.hscroll.grid_remove()
 
     def on_gutter_wheel(self, event: tk.Event[tk.Misc]) -> str:
         self.text.yview_scroll(wheel_steps(event) * WHEEL_LINES, "units")

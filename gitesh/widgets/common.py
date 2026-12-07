@@ -130,6 +130,10 @@ class FlatButton(tk.Label):
             self.command()
 
 
+# Space between an entry's border and its text (tk.Entry has no padx option).
+ENTRY_PADDING = 6
+
+
 class PlaceholderEntry(tk.Entry):
     """A themed single-line input that shows a dim hint while empty."""
 
@@ -140,8 +144,9 @@ class PlaceholderEntry(tk.Entry):
             bg=Colors.input,
             fg=Colors.text,
             insertbackground=Colors.text_bright,
+            # A flat border is painted with the input color, so it works as inner padding.
             relief="flat",
-            bd=0,
+            bd=ENTRY_PADDING,
             highlightthickness=1,
             highlightbackground=Colors.border,
             highlightcolor=Colors.accent,

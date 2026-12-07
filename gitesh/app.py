@@ -7,6 +7,7 @@ actions live in actions.RepoActions.
 
 from __future__ import annotations
 
+import signal
 import sys
 import time
 import tkinter as tk
@@ -18,6 +19,7 @@ from gitesh.actions import RepoActions
 from gitesh.config import RepoEntry, Settings, load_settings
 from gitesh.discards import DiscardStore
 from gitesh.git import FileChange, GitError, RepoStatus
+from gitesh.history import CommitHistory
 from gitesh.info import APP_NAME
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
@@ -60,6 +62,7 @@ class App:
         self.runner = TaskRunner(self.root, lambda exc: self.show_error("Something went wrong", exc))
         self.toasts = ToastManager(self.root)
         self.discards = DiscardStore(self.settings.discard_history)
+        self.commit_history = CommitHistory()
         self.actions = RepoActions(self)
         self.repos: dict[str, RepoState] = {}
         self.poll_job: str | None = None
@@ -87,6 +90,13 @@ class App:
         self.diff_pane.apply_settings(self.settings)
 
     def run(self) -> None:
+        """Run the main loop until the window closes or Ctrl+C is pressed."""
+
+        # Python only runs signal handlers between bytecodes, which happens often
+        # enough here because TaskRunner.pump() wakes up every few milliseconds.
+        # Destroying the root window ends the main loop, like closing the window.
+        signal.signal(signal.SIGINT, lambda _signum, _frame: self.root.destroy())
+
         self.root.mainloop()
 
     # ----- Settings -----
@@ -282,6 +292,9 @@ class App:
     def on_commit(self, repo_path: str, message: str) -> None:
         self.actions.commit(repo_path, message)
 
+    def message_history(self, repo_path: str) -> list[str]:
+        return self.commit_history.get(repo_path)
+
     def on_push(self, repo_path: str) -> None:
         self.actions.push(repo_path)
 
@@ -316,4 +329,9 @@ class App:
 
 def main() -> None:
     """Start gitesh."""
-    App().run()
+
+    # Ctrl+C during startup (before the main loop installs its handler) exits quietly too.
+    try:
+        App().run()
+    except KeyboardInterrupt:
+        sys.exit(130)

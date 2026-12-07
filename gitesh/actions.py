@@ -57,6 +57,7 @@ class RepoActions:
             return
 
         def done(_result: None) -> None:
+            self.app.commit_history.add(path, message)
             state.card.clear_message()
 
             if self.app.settings.push_on_commit:

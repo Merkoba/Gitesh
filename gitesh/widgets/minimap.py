@@ -41,10 +41,14 @@ class Minimap(tk.Canvas):
         self.first = 0.0
         self.last = 1.0
         self.drag_offset = 0.0
+        self.drag_span = 0.0
+        self.dragging = False
+        self.real_view = (0.0, 1.0)
         self.redraw_job: str | None = None
         self.bind("<Configure>", lambda _event: self.schedule_redraw())
         self.bind("<ButtonPress-1>", self.on_press)
         self.bind("<B1-Motion>", self.on_drag)
+        self.bind("<ButtonRelease-1>", self.on_release)
         set_wheel_handler(self, on_wheel)
 
     def set_lines(self, kinds: list[str], texts: list[str]) -> None:
@@ -55,6 +59,13 @@ class Minimap(tk.Canvas):
 
     def set_view(self, first: float, last: float) -> None:
         """Update the visible-region rectangle (fractions of the document)."""
+        self.real_view = (first, last)
+
+        # While dragging, the rectangle follows the mouse instead of the text's
+        # reported position, which snaps to lines and wobbles (Tk estimates line heights).
+        if self.dragging:
+            return
+
         self.first = first
         self.last = last
         self.update_view()
@@ -155,6 +166,8 @@ class Minimap(tk.Canvas):
             return
 
         top, bottom = self.view_bounds()
+        self.dragging = True
+        self.drag_span = self.last - self.first
 
         # Grabbing the rectangle keeps the grab point; clicking elsewhere centers on it.
         if top <= event.y <= bottom:
@@ -167,9 +180,24 @@ class Minimap(tk.Canvas):
         if self.kinds:
             self.scroll_to_pixel(event.y)
 
+    def on_release(self, _event: tk.Event[tk.Misc]) -> None:
+        """End the drag and show where the text actually ended up."""
+        if not self.dragging:
+            return
+
+        self.dragging = False
+        self.set_view(*self.real_view)
+
     def scroll_to_pixel(self, y: float) -> None:
+        """Scroll so the rectangle's top sits under the mouse (minus the grab offset)."""
         fraction = (y - self.drag_offset) / max(self.content_height(), 1)
-        self.on_scroll_to(min(max(fraction, 0.0), 1.0))
+        fraction = min(max(fraction, 0.0), max(1.0 - self.drag_span, 0.0))
+
+        # Move the rectangle right away, keeping its size fixed during the drag.
+        self.first = fraction
+        self.last = fraction + self.drag_span
+        self.update_view()
+        self.on_scroll_to(fraction)
 
 
 def line_shape(text: str) -> tuple[int, int]:

@@ -62,7 +62,6 @@ def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
     x = anchor.winfo_rootx() + anchor.winfo_width() - menu.winfo_reqwidth()
     y = anchor.winfo_rooty() + anchor.winfo_height() + 2
 
-    try:
-        menu.tk_popup(max(x, 0), y)
-    finally:
-        menu.grab_release()
+    # On X11 tk_popup returns immediately and the menu keeps a grab while open.
+    # That grab is what lets a click outside close it, so it must not be released here.
+    menu.tk_popup(max(x, 0), y)

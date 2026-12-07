@@ -18,6 +18,10 @@ Linux only.
   (untracked files included, no staging). While there are unpushed commits
   the button reads **Push (N)**. Enter always commits; pushing always needs
   a click. The first push of a new branch sets its upstream.
+- **Message history**: Up/Down in the message box cycle through the
+  messages you committed in that repository (kept in
+  `~/.local/state/gitesh/commit_history.json`). With no history yet, Up
+  fills in `mods`.
 - **Diff view** with two modes:
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.

@@ -31,6 +31,8 @@ class CardHandler(Protocol):
 
     def on_commit(self, repo_path: str, message: str) -> None: ...
 
+    def message_history(self, repo_path: str) -> list[str]: ...
+
     def on_push(self, repo_path: str) -> None: ...
 
     def on_tag(self, repo_path: str) -> None: ...
@@ -123,6 +125,11 @@ class RepoCard(tk.Frame):
         self.selected_path: str | None = None
         self.files_signature: tuple[object, ...] | None = None
         self.rows: list[FileRow] = []
+
+        # Up/Down recall: -1 is the text the user was typing (kept in history_draft).
+        self.history_index = -1
+        self.history_draft = ""
+
         self.build_header()
         self.build_body()
         self.update_all()
@@ -156,9 +163,11 @@ class RepoCard(tk.Frame):
         self.primary_button = FlatButton(message_row, "Commit", self.on_primary_click, kind="accent", font=FONT_UI_BOLD, padx=14, pady=5)
         self.primary_button.pack(side="right", padx=(6, 0))
         self.message = PlaceholderEntry(message_row, placeholder="Message (Enter to commit)")
-        self.message.pack(side="left", fill="x", expand=True, ipady=5)
+        self.message.pack(side="left", fill="x", expand=True)
         self.message.bind("<Return>", self.on_enter_key)
         self.message.bind("<KP_Enter>", self.on_enter_key)
+        self.message.bind("<Up>", lambda _event: self.recall_message(1))
+        self.message.bind("<Down>", lambda _event: self.recall_message(-1))
         self.info_label = tk.Label(self.body, text="", bg=Colors.card, fg=Colors.text_dim, font=FONT_UI_SMALL, anchor="w", justify="left")
         self.info_label.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         self.changes_header = tk.Frame(self.body, bg=Colors.card)
@@ -334,6 +343,28 @@ class RepoCard(tk.Frame):
 
     def clear_message(self) -> None:
         self.message.clear()
+        self.history_index = -1
+
+    def recall_message(self, step: int) -> str:
+        """Move through the commit message history (step 1 = older, -1 = newer)."""
+        history = self.handler.message_history(self.entry.path)
+        current = self.message.value()
+
+        # Editing a recalled message makes it the new draft, so Up starts over from the newest.
+        if self.history_index >= 0 and (self.history_index >= len(history) or current != history[self.history_index]):
+            self.history_index = -1
+
+        if self.history_index == -1:
+            self.history_draft = current
+
+        index = max(-1, min(self.history_index + step, len(history) - 1))
+
+        if index != self.history_index:
+            self.history_index = index
+            self.message.set_value(self.history_draft if index == -1 else history[index])
+            self.message.icursor("end")
+
+        return "break"
 
     def flash_message(self) -> None:
         self.message.focus_set()

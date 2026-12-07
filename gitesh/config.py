@@ -26,7 +26,7 @@ DEFAULT_SETTINGS_TEXT = """\
 # Edit it here and press Save. Invalid values are reported and not saved.
 # Location: ~/.config/gitesh/settings.toml
 
-# Command used to open files (the "Open file" button).
+# Command used to open files (the "Open" button).
 # Available placeholders:
 #   {file}     absolute path of the file
 #   {relfile}  path of the file relative to its repository

@@ -59,7 +59,7 @@ class FileRow(tk.Frame):
     """One changed file: status letter, name, folder and a Discard button."""
 
     def __init__(self, master: tk.Misc, change: FileChange, on_select: Callable[[], None], on_discard: Callable[[], None]) -> None:
-        super().__init__(master, bg=Colors.card, cursor="hand2")
+        super().__init__(master, bg=Colors.card)
         self.change = change
         self.selected = False
         self.hovered = False
@@ -147,7 +147,7 @@ class RepoCard(tk.Frame):
         self.tag_button.pack(side="right", padx=(2, 0))
         self.toggle_button = FlatButton(header, "▾", self.toggle, kind="ghost", padx=4, pady=0, tooltip="Collapse / expand")
         self.toggle_button.pack(side="left")
-        self.name_label = tk.Label(header, text=self.entry.name, bg=Colors.card, fg=Colors.text_bright, font=FONT_UI_BOLD, cursor="hand2")
+        self.name_label = tk.Label(header, text=self.entry.name, bg=Colors.card, fg=Colors.text_bright, font=FONT_UI_BOLD)
         self.name_label.pack(side="left", padx=(2, 8))
         self.name_label.bind("<Button-1>", lambda _event: self.toggle())
         Tooltip(self.name_label, self.entry.path)

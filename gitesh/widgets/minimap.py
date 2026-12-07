@@ -34,7 +34,7 @@ class Minimap(tk.Canvas):
     """Overview canvas. Call set_lines() with the document, set_view() on scroll."""
 
     def __init__(self, master: tk.Misc, on_scroll_to: Callable[[float], None], on_wheel: WheelHandler) -> None:
-        super().__init__(master, width=MINIMAP_WIDTH, bg=Colors.minimap_bg, highlightthickness=0, bd=0, cursor="hand2")
+        super().__init__(master, width=MINIMAP_WIDTH, bg=Colors.minimap_bg, highlightthickness=0, bd=0)
         self.on_scroll_to = on_scroll_to
         self.kinds: list[str] = []
         self.shapes: list[tuple[int, int]] = []

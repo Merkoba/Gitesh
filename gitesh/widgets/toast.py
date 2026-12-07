@@ -63,7 +63,6 @@ class ToastManager:
 
             # Child widgets don't pass clicks to their parent, so bind each part of the body.
             for widget in (frame, stripe, message_label):
-                widget.configure(cursor="hand2")
                 widget.bind("<Button-1>", run_click)
 
         frame.place(relx=1.0, rely=1.0, x=-18, y=-18, anchor="se")

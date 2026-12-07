@@ -191,6 +191,11 @@ def setup_styles(root: tk.Tk) -> None:
         troughColor=Colors.bg,
     )
 
+    # One mouse pointer everywhere. An empty cursor inherits the window's default
+    # pointer, replacing Tk's per-class defaults (I-beam on Text/Entry, the old
+    # X11 "arrow" on menus). Explicit cursor= arguments would still override this.
+    root.option_add("*cursor", "")
+
     style = ttk.Style(root)
     style.theme_use("clam")
 

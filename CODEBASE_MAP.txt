@@ -112,7 +112,7 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch â†
                       message entry (Up/Down = message history) + Commit/Push (N) button, info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
-diff_pane.py          DiffPane: toolbar (Prev/Next change, Older/Newer, Full file/Changes, Open file), info line,
+diff_pane.py          DiffPane: toolbar (Older/Newer | Prev/Next change | Full file/Changes | Open), info line,
                       gutter + text + Minimap. DiffTarget = file shown. Position 0 = working copy,
                       1..N = commits from the file history. load() runs in the background and
                       render() inserts text in chunks. notify_change() reloads when the file changes

@@ -63,7 +63,7 @@ class FlatButton(tk.Label):
         pady: int = 4,
         tooltip: str | None = None,
     ) -> None:
-        super().__init__(master, text=text, font=font, padx=padx, pady=pady, bd=0, highlightthickness=0, cursor="hand2")
+        super().__init__(master, text=text, font=font, padx=padx, pady=pady, bd=0, highlightthickness=0)
         self.command = command
         self.kind = kind
         self.enabled = True
@@ -85,13 +85,13 @@ class FlatButton(tk.Label):
 
         if not self.enabled:
             disabled_bg = Colors.button if self.kind in ("accent", "danger") else base_bg
-            self.configure(bg=disabled_bg, fg=Colors.text_faint, cursor="")
+            self.configure(bg=disabled_bg, fg=Colors.text_faint)
         elif self.pressed and self.hovered:
-            self.configure(bg=style.press_bg, fg=style.hover_fg, cursor="hand2")
+            self.configure(bg=style.press_bg, fg=style.hover_fg)
         elif self.hovered:
-            self.configure(bg=style.hover_bg, fg=style.hover_fg, cursor="hand2")
+            self.configure(bg=style.hover_bg, fg=style.hover_fg)
         else:
-            self.configure(bg=base_bg, fg=style.fg, cursor="hand2")
+            self.configure(bg=base_bg, fg=style.fg)
 
     def set_kind(self, kind: str) -> None:
         """Switch to another style from BUTTON_STYLES."""

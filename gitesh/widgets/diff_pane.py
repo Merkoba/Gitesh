@@ -1,6 +1,6 @@
 """Right pane: shows a file's diff, steps through its history, and opens it.
 
-Layout: a toolbar (title, Older / Newer, Full file / Changes, Open file),
+Layout: a toolbar (title, Older / Newer | Prev / Next | Full file / Changes | Open),
 an info line describing the version shown, and the body made of a line
 number gutter, the read-only text and the minimap scrollbar.
 
@@ -133,33 +133,38 @@ class DiffPane(tk.Frame):
         self.update_controls()
         self.show_notice("Select a file to see its changes")
 
+    def add_separator(self, row: tk.Frame) -> None:
+        """Pack a thin vertical line to the right side of the toolbar row, between button groups."""
+        tk.Frame(row, bg=Colors.border, width=1).pack(side="right", fill="y", pady=4, padx=(0, 14))
+
     def build_toolbar(self) -> None:
         bar = tk.Frame(self, bg=Colors.toolbar)
         bar.pack(fill="x", side="top")
         row = tk.Frame(bar, bg=Colors.toolbar)
         row.pack(fill="x", padx=12, pady=(10, 4))
-        self.open_button = FlatButton(row, "Open file", self.open_file, kind="accent", font=FONT_UI_BOLD, padx=14, pady=5, tooltip="Open in the configured editor")
+        self.open_button = FlatButton(row, "Open", self.open_file, kind="accent", font=FONT_UI_BOLD, padx=14, pady=5, tooltip="Open in the configured editor")
         self.open_button.pack(side="right")
+        self.add_separator(row)
         modes = tk.Frame(row, bg=Colors.toolbar)
         modes.pack(side="right", padx=(0, 14))
         self.full_button = FlatButton(modes, "Full file", lambda: self.set_mode("full"), kind="segment", padx=12, pady=5, tooltip="The whole file with changes highlighted")
         self.full_button.pack(side="left")
         self.changes_button = FlatButton(modes, "Changes", lambda: self.set_mode("changes"), kind="segment", padx=12, pady=5, tooltip="Only the changed parts")
         self.changes_button.pack(side="left", padx=(1, 0))
+        self.add_separator(row)
         changes = tk.Frame(row, bg=Colors.toolbar)
         changes.pack(side="right", padx=(0, 14))
         self.prev_button = FlatButton(changes, "\u2191 Prev", lambda: self.navigate(-1), kind="normal", padx=10, pady=5, tooltip="Previous change, or previous file (Up / Left)")
         self.prev_button.pack(side="left")
         self.next_button = FlatButton(changes, "Next \u2193", lambda: self.navigate(1), kind="normal", padx=10, pady=5, tooltip="Next change, or next file (Down / Right)")
         self.next_button.pack(side="left", padx=(1, 0))
+        self.add_separator(row)
         history = tk.Frame(row, bg=Colors.toolbar)
         history.pack(side="right", padx=(0, 14))
         self.older_button = FlatButton(history, "\u2039 Older", self.go_older, kind="normal", padx=10, pady=5, tooltip="Previous version of this file")
         self.older_button.pack(side="left")
-        self.position_label = tk.Label(history, text="", bg=Colors.toolbar, fg=Colors.text_dim, font=FONT_UI_SMALL, width=9)
-        self.position_label.pack(side="left")
         self.newer_button = FlatButton(history, "Newer \u203a", self.go_newer, kind="normal", padx=10, pady=5, tooltip="Next version of this file")
-        self.newer_button.pack(side="left")
+        self.newer_button.pack(side="left", padx=(1, 0))
         titles = tk.Frame(row, bg=Colors.toolbar)
         titles.pack(side="left", fill="x", expand=True)
         self.repo_label = tk.Label(titles, text="", bg=Colors.toolbar, fg=Colors.text_dim, font=FONT_UI_SMALL, anchor="w")
@@ -182,7 +187,6 @@ class DiffPane(tk.Frame):
             bg=Colors.gutter_bg,
             fg=Colors.text_faint,
             padx=0,
-            cursor="arrow",
             state="disabled",
             font=FONT_MONO,
             wrap="none",
@@ -484,7 +488,6 @@ class DiffPane(tk.Frame):
         if target is None:
             self.repo_label.configure(text="")
             self.path_label.configure(text="No file selected")
-            self.position_label.configure(text="")
             self.info_label.configure(text="Click a file in the left pane.")
             return
 
@@ -492,16 +495,14 @@ class DiffPane(tk.Frame):
         self.path_label.configure(text=target.path)
 
         if self.position == 0:
-            self.position_label.configure(text="Now")
             state = STATUS_LABELS.get(target.change.status, "Changed") if target.change else "No uncommitted changes"
             count = f"  ·  {len(history)} commit(s) touched this file" if self.history is not None else ""
-            self.info_label.configure(text=f"Working copy  ·  {state}{count}")
+            self.info_label.configure(text=f"Now  ·  Working copy  ·  {state}{count}")
             return
 
         entry = history[self.position - 1]
-        self.position_label.configure(text=f"{self.position} / {len(history)}")
         renamed = f"   (as {entry.path})" if entry.path != target.path else ""
-        self.info_label.configure(text=f"{entry.short}  {entry.subject}   ·  {entry.author}  ·  {entry.date}{renamed}")
+        self.info_label.configure(text=f"{self.position} / {len(history)}  ·  {entry.short}  {entry.subject}   ·  {entry.author}  ·  {entry.date}{renamed}")
 
     def set_mode(self, mode: str) -> None:
         """Switch between "full" and "changes", trying to keep the same line in view."""

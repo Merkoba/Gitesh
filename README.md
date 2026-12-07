@@ -41,7 +41,7 @@ Linux only.
 - **Go back in time**: **‹ Older** / **Newer ›** step through the versions
   of the file. Only commits that changed the file are shown, and renames
   are followed.
-- **Open file** in your editor, at the line you're looking at.
+- **Open** the file in your editor, at the line you're looking at.
 - **Discard** a single file or **Discard all**, both behind a confirmation.
   Discards can be undone from the notification or later from the
   repository's **⋯** menu (until gitesh is closed).
@@ -85,7 +85,7 @@ edit the text and press **Save**. Invalid settings are reported and not saved.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `editor` | `"code -g {file}:{line}"` | Command used by "Open file" (see placeholders below) |
+| `editor` | `"code -g {file}:{line}"` | Command used by "Open" (see placeholders below) |
 | `push_on_commit` | `false` | Push automatically after each commit |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |

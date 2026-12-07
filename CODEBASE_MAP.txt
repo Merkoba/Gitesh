@@ -4,6 +4,7 @@ Gitesh - CODEBASE MAP
 A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, Linux first
 (Windows / macOS supported through system.py).
 Third-party dependencies: platformdirs (per-OS data folders), pygments (syntax highlighting).
+Development only: pytest (tests/).
 Plus the git binary.
 
 Data flow in one paragraph:
@@ -11,7 +12,8 @@ Data flow in one paragraph:
   A polling loop calls git.get_status() for every repo in a background thread
   (tasks.TaskRunner) and pushes the results to the cards. Clicking a file calls
   DiffPane.show_file(), which builds a DiffDoc (diff.py) in the background and
-  renders it into the gutter, the text and the Minimap. Buttons on cards call
+  hands it to its DiffView, which renders it into the gutter, the text and the
+  Minimap (insert arguments built by diff_layout.py). Buttons on cards call
   App's CardHandler methods, which delegate to RepoActions (actions.py). Those
   confirm (confirms.py + widgets/dialogs.py), run git through
   App.run_repo_task(), and report with toasts.
@@ -22,18 +24,22 @@ ROOT
 main.py               Entry point. Calls gitesh.app.main().
 run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
 flake.nix             Nix package (nix run), app and dev shell (python+tkinter+platformdirs+pygments, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
+                      pythonFor = the app's Python, pythonDevFor = the dev shell's (adds pytest).
 requirements.txt      pip dependencies (platformdirs, pygments). Keep it in sync with flake.nix.
-pyrightconfig.json    Pyright settings (checks main.py and gitesh/).
+requirements-dev.txt  requirements.txt + development tools (pytest).
+pytest.ini            pytest settings (testpaths = tests).
+pyrightconfig.json    Pyright settings (checks main.py, gitesh/ and tests/).
 mypy.ini              mypy settings: ignore_missing_imports for untyped libraries (pygments).
 ruff.toml             Ruff lint rules.
 README.md             User documentation (features, running, settings, placeholders).
 LICENSE               Dual license statement (GPLv3 or commercial, contact@merkoba.com).
 LICENSE-GPL3          Full GPLv3 text.
-AGENTS.md             Rules for AI agents: style, blank lines, checks.
+AGENTS.md             Rules for AI agents: style, blank lines, testing, checks.
 CODEBASE_MAP.txt      This file.
-utils/check2.sh       ruff check + mypy --strict + pyright (no formatting).
+utils/check2.sh       ruff check + mypy --strict + pyright + tests (no formatting).
 utils/check.sh        Same but runs `ruff format` first.
 utils/fix.sh          ruff format + ruff check --fix + type checks.
+utils/test.sh         Runs the tests with pytest (extra arguments are passed to pytest).
 utils/tag.sh          Tag the Gitesh repo itself with its commit count and push the tag.
 utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
 
@@ -82,6 +88,11 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page),
                       head_commit_web_url() (HEAD's /commit/<sha> page, for the push toast).
+diff_layout.py        Tk-free math for the diff view (tested in tests/test_diff_layout.py): PendingInsert /
+                      build_render_args() (the (text, tags) pairs for the text and gutter inserts, syntax spans
+                      as syn_<kind> tags), number_digits() / gutter_width() / longest_line(), change_groups()
+                      (Up/Down stops, lumped by a span of lines), group_in_view(), editor_line() ({line} for
+                      the editor), anchor_index() (keep a line in view when switching modes).
 diff.py               DiffLine (with syntax spans) / DiffDoc model and parse_unified(). "full" mode = diff with a huge
                       context (whole file in one hunk), "changes" mode = normal context with hunk
                       separators. load_working_doc() / load_commit_doc() also handle binary, too large
@@ -140,22 +151,39 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch â†
                       message entry (Up/Down = message history) + Push (N) button, info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
-diff_pane.py          DiffPane: toolbar (Older/Newer | Prev/Next change | Full file/Changes | Open), info line,
-                      gutter + text + Minimap. DiffTarget = file shown. Position 0 = working copy,
-                      1..N = commits from the file history. load() runs in the background and
-                      render() inserts text in one call per widget (PendingInsert merges
-                      pieces with the same tags; syntax spans become syn_<kind> tags). notify_change() reloads when the file changes
-                      on disk. current_line() gives {line} for the editor. Up/Down navigation:
+diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.
+                      DiffTarget = file shown. Position 0 = working copy, 1..N = commits from the file
+                      history. load() runs in the background, render() hands the doc to the view and
+                      restore_view() scrolls. notify_change() reloads when the file changes on disk.
+                      current_line() gives {line} for the editor. Up/Down navigation:
                       navigate() steps through change_groups() (blocks lumped by view height) as one
                       trail across files: past the first/last group it asks App.navigate_file() for
                       another file (pending_land = land on its first/last group), so Prev retraces Next.
                       current_group() = last jump, or the group in view after a manual scroll.
+diff_toolbar.py       DiffToolbar: repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
+                      buttons and the info line; update_state() enables buttons, info_text() describes the version.
+diff_view.py          DiffView: gutter + text + Minimap + horizontal scrollbar + centered notice. render()
+                      inserts a DiffDoc in one call per widget, keeps the gutter / minimap / scrollbar in sync
+                      with the text, answers line queries (top_line, bottom_line, view_lines) and scrolls
+                      (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (arrow keys -> navigate).
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
                       click/drag to scroll. Merges lines into pixel rows for long files.
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
                       Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm.
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
+
+
+tests/  (pytest, run with utils/test.sh; no Tk windows)
+------
+__init__.py           Package docstring only.
+test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
+test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
+test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
+                      restore_defaults_text().
+test_git.py           status_letter(), parse_status_v2(), web_url(), and get_status() / file_history()
+                      on a real temporary repo (repo fixture).
+test_small_modules.py build_editor_command(), CommitHistory, the diff toolbar's info_text().
 
 
 gitesh/assets/

@@ -7,7 +7,11 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      pythonFor = pkgs: pkgs.python3.withPackages (ps: [ ps.tkinter ps.platformdirs ps.pygments ]);
+      runtimePackages = ps: [ ps.tkinter ps.platformdirs ps.pygments ];
+      pythonFor = pkgs: pkgs.python3.withPackages runtimePackages;
+
+      # The dev shell's Python also has pytest (utils/test.sh).
+      pythonDevFor = pkgs: pkgs.python3.withPackages (ps: runtimePackages ps ++ [ ps.pytest ]);
     in
     {
       packages = forAllSystems (pkgs: {
@@ -30,12 +34,12 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = [
-            (pythonFor pkgs)
+            (pythonDevFor pkgs)
             pkgs.git
             pkgs.xdg-utils
             pkgs.zenity
             pkgs.libnotify
-            # Linting and type checking (utils/check2.sh)
+            # Linting and type checking (utils/check2.sh), tests run with pytest (utils/test.sh)
             pkgs.ruff
             pkgs.mypy
             pkgs.pyright

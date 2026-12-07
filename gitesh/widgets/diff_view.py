@@ -1,0 +1,338 @@
+"""Body of the diff pane: line number gutter, read-only text and minimap.
+
+DiffView renders a DiffDoc and keeps the gutter, the minimap and the
+horizontal scrollbar in sync with the text. It knows nothing about files or
+history: the pane decides what to show and where to scroll, and the view
+answers questions about lines (top_line(), bottom_line(), view_lines()).
+"""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from tkinter import font as tkfont
+from tkinter import ttk
+
+from gitesh.diff import DiffDoc
+from gitesh.diff_layout import build_render_args, gutter_width, longest_line
+from gitesh.theme import FONT_MONO, FONT_UI, SYNTAX_COLORS, Colors
+from gitesh.widgets.minimap import Minimap
+from gitesh.widgets.wheel import wheel_steps
+
+WHEEL_LINES = 3
+
+# Left padding of the text. Done with tag margins instead of the widget's
+# padx, because lmargincolor lets line backgrounds reach the gutter.
+TEXT_MARGIN = 12
+
+# Must match the text widget's spacing1 + spacing3 (pixels added to every line).
+LINE_SPACING = 2
+
+# Lines kept above a change when scrolling to it.
+CHANGE_CONTEXT = 6
+
+# Keys that step through the changes (navigate): -1 = previous, 1 = next.
+NAV_KEYS = {"<Up>": -1, "<Left>": -1, "<Down>": 1, "<Right>": 1}
+
+TEXT_TAGS = {
+    "ctx": {"lmargincolor": Colors.diff_bg},
+    "add": {"background": Colors.add_bg, "lmargincolor": Colors.add_bg},
+    "del": {"background": Colors.del_bg, "lmargincolor": Colors.del_bg},
+    "hunk": {
+        "background": Colors.hunk_bg,
+        "foreground": Colors.hunk_fg,
+        "lmargincolor": Colors.hunk_bg,
+    },
+}
+
+GUTTER_TAGS = {
+    "add": {"background": Colors.add_gutter, "foreground": Colors.add_fg},
+    "del": {"background": Colors.del_gutter, "foreground": Colors.del_fg},
+    "hunk": {"background": Colors.hunk_bg, "foreground": Colors.hunk_fg},
+}
+
+
+class DiffView(tk.Frame):
+    """Gutter + text + minimap + horizontal scrollbar, and a centered notice.
+
+    on_navigate gets -1 / 1 when an arrow key (NAV_KEYS) is pressed in the text or the gutter.
+    """
+
+    def __init__(self, master: tk.Misc, on_navigate: Callable[[int], None]) -> None:
+        super().__init__(master, bg=Colors.diff_bg)
+        self.on_navigate = on_navigate
+
+        # Pixel width of the longest line of the document (decides the horizontal scrollbar).
+        self.doc_width = 0
+
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(1, weight=1)
+
+        # The gutter and the text must share font and spacing so their lines align.
+        self.gutter = tk.Text(
+            self,
+            width=8,
+            bg=Colors.gutter_bg,
+            fg=Colors.text_faint,
+            padx=0,
+            state="disabled",
+            font=FONT_MONO,
+            wrap="none",
+            bd=0,
+            highlightthickness=0,
+            spacing1=1,
+            spacing3=1,
+            takefocus=0,
+        )
+
+        self.gutter.grid(row=0, column=0, sticky="ns")
+
+        self.text = tk.Text(
+            self,
+            font=FONT_MONO,
+            wrap="none",
+            bd=0,
+            highlightthickness=0,
+            spacing1=1,
+            spacing3=1,
+            takefocus=0,
+            bg=Colors.diff_bg,
+            fg=Colors.text,
+            padx=0,
+            insertwidth=0,
+            selectbackground=Colors.select,
+            selectforeground=Colors.text_bright,
+            inactiveselectbackground=Colors.select,
+            state="disabled",
+        )
+
+        self.text.grid(row=0, column=1, sticky="nsew")
+
+        self.minimap = Minimap(
+            self,
+            on_scroll_to=self.scroll_to_fraction,
+            on_wheel=lambda steps: self.text.yview_scroll(steps * WHEEL_LINES, "units"),
+        )
+
+        # Spanning the scrollbar row keeps the minimap's height (and scale) fixed
+        # whether the horizontal scrollbar is shown or not.
+        self.minimap.grid(row=0, column=2, rowspan=2, sticky="ns")
+
+        self.hscroll = ttk.Scrollbar(
+            self,
+            orient="horizontal",
+            command=self.text.xview,
+            style="Thin.Horizontal.TScrollbar",
+        )
+
+        self.hscroll.grid(row=1, column=1, sticky="ew")
+
+        self.text.configure(
+            yscrollcommand=self.on_text_yscroll, xscrollcommand=self.on_text_xscroll
+        )
+
+        for kind, options in TEXT_TAGS.items():
+            self.text.tag_configure(
+                kind, {"lmargin1": TEXT_MARGIN, "lmargin2": TEXT_MARGIN, **options}
+            )
+
+        # Syntax tags only set the text color, so the line kind's background shows through.
+        for token, color in SYNTAX_COLORS.items():
+            self.text.tag_configure(f"syn_{token}", foreground=color)
+
+        for kind, options in GUTTER_TAGS.items():
+            self.gutter.tag_configure(kind, options)
+
+        self.text.tag_raise("sel")
+
+        # The gutter follows the text; wheel over it scrolls the text instead.
+        self.gutter.bind("<MouseWheel>", self.on_gutter_wheel)
+        self.gutter.bind("<Button-4>", self.on_gutter_wheel)
+        self.gutter.bind("<Button-5>", self.on_gutter_wheel)
+
+        # Replace the Text class bindings, which would move the hidden cursor and scroll.
+        for widget in (self.text, self.gutter):
+            for key, step in NAV_KEYS.items():
+                widget.bind(key, self.make_arrow_handler(step))
+
+        self.notice = tk.Label(
+            self,
+            text="",
+            bg=Colors.diff_bg,
+            fg=Colors.text_dim,
+            font=FONT_UI,
+            justify="center",
+        )
+
+        self.update_tabs()
+
+    def update_tabs(self) -> None:
+        """Tab stops every 4 characters of the mono font (call after a font change)."""
+        width = tkfont.nametofont(FONT_MONO).measure("    ")
+        self.text.configure(tabs=(width,))
+
+    def make_arrow_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], str]:
+        """Key handler for the text and gutter: navigate and stop the Text class bindings."""
+
+        def handler(_event: tk.Event[tk.Misc]) -> str:
+            self.on_navigate(step)
+            return "break"
+
+        return handler
+
+    # ----- Content -----
+
+    def render(self, doc: DiffDoc) -> None:
+        """Fill the gutter, the text and the minimap with a document (or show its notice)."""
+        self.clear()
+
+        if doc.notice:
+            self.show_notice(doc.notice)
+            return
+
+        self.hide_notice()
+        args = build_render_args(doc.lines)
+        self.gutter.configure(width=gutter_width(args.digits))
+
+        for widget, pieces in ((self.text, args.text), (self.gutter, args.gutter)):
+            widget.configure(state="normal")
+
+            # The leading empty piece only gives the call a plain str first argument.
+            if pieces:
+                widget.insert("end", "", (), *pieces)
+
+            widget.configure(state="disabled")
+
+        char_width = tkfont.nametofont(FONT_MONO).measure("0")
+        self.doc_width = TEXT_MARGIN + longest_line(doc.lines) * char_width
+
+        self.minimap.set_lines(
+            [line.kind for line in doc.lines], [line.text for line in doc.lines]
+        )
+
+    def clear(self) -> None:
+        """Empty the gutter, the text and the minimap."""
+        for widget in (self.text, self.gutter):
+            widget.configure(state="normal")
+            widget.delete("1.0", "end")
+            widget.configure(state="disabled")
+
+        self.doc_width = 0
+        self.minimap.set_lines([], [])
+
+    def show_notice(self, message: str) -> None:
+        self.notice.configure(text=message)
+        self.notice.place(relx=0.5, rely=0.4, anchor="center")
+        self.notice.lift()
+
+    def hide_notice(self) -> None:
+        self.notice.place_forget()
+
+    # ----- Line queries and scrolling -----
+
+    def line_height(self) -> int:
+        return tkfont.nametofont(FONT_MONO).metrics("linespace") + LINE_SPACING
+
+    def view_lines(self) -> int:
+        """How many lines fit in the view (at least 1)."""
+        return max(self.text.winfo_height() // self.line_height(), 1)
+
+    def top_line(self) -> int:
+        """Index (0-based) of the first visible line."""
+        return int(self.text.index("@0,0").split(".")[0]) - 1
+
+    def bottom_line(self) -> int:
+        """Index (0-based) of the last visible line."""
+        return int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
+
+    def line_count(self) -> int:
+        """Lines in the text (every inserted line ends with a newline)."""
+        return int(self.text.index("end-1c").split(".")[0]) - 1
+
+    def scroll_to_line(self, index: int) -> None:
+        """Put a line (0-based) near the top with CHANGE_CONTEXT lines above it, at the left edge.
+
+        Near the end Tk can't put the line at the top: read top_line() afterwards
+        to know where it really went (the view is updated before returning).
+        """
+        self.text.yview(f"{max(index - CHANGE_CONTEXT, 0) + 1}.0")
+        self.text.xview_moveto(0.0)
+        self.text.update_idletasks()
+
+    def scroll_to_index(self, index: int | None, total: int) -> None:
+        """Like scroll_to_line() but by fraction, for a freshly rendered document (None = the top)."""
+
+        self.text.yview_moveto(
+            max((index or 0) - CHANGE_CONTEXT, 0) / max(total, 1) if index else 0.0
+        )
+
+        self.text.xview_moveto(0.0)
+
+    def get_view(self) -> tuple[float, float]:
+        """Vertical and horizontal scroll fractions, to restore with set_view()."""
+        return self.text.yview()[0], self.text.xview()[0]
+
+    def set_view(self, view: tuple[float, float]) -> None:
+        self.text.yview_moveto(view[0])
+        self.text.xview_moveto(view[1])
+
+    def on_text_yscroll(self, first: float | str, last: float | str) -> None:
+        self.gutter.yview_moveto(float(first))
+        self.minimap.set_view(*self.line_view(float(first), float(last)))
+
+    def line_view(self, first: float, last: float) -> tuple[float, float]:
+        """The visible region as fractions of the line count, for the minimap.
+
+        Tk's own yview fractions are pixel estimates that it keeps refining in the
+        background on large files, so the minimap rectangle would drift and change
+        size while nothing scrolls. This uses the top line's real index and a fixed
+        span (viewport height / line height), which only change on a real scroll.
+        """
+        total = self.line_count()
+
+        if total <= 0:
+            return first, last
+
+        line_height = self.line_height()
+        top_line = self.top_line() + 1
+        info = self.text.dlineinfo(f"{top_line}.0")
+
+        # Part of the top line hidden above the viewport (after a pixel-precise scroll).
+        hidden = min(max(-info[1] / line_height, 0.0), 1.0) if info else 0.0
+
+        span = min(self.text.winfo_height() / line_height / total, 1.0)
+        start = min((top_line - 1 + hidden) / total, 1.0 - span)
+        return start, start + span
+
+    def scroll_to_fraction(self, fraction: float) -> None:
+        """Minimap jump: put the line at that fraction of the document at the top."""
+        total = self.line_count()
+
+        if total <= 0:
+            self.text.yview_moveto(fraction)
+            return
+
+        line = min(int(fraction * total), total - 1) + 1
+        self.text.yview(f"{line}.0")
+
+    def on_text_xscroll(self, first: float | str, last: float | str) -> None:
+        """Update the horizontal scrollbar, shown when any line of the document is too wide.
+
+        Tk only measures the lines on screen, so its fractions alone would toggle the
+        scrollbar while scrolling past long lines, changing the text's height each time.
+        """
+
+        self.hscroll.set(first, last)
+
+        if (
+            float(first) > 0.0
+            or float(last) < 1.0
+            or self.doc_width > self.text.winfo_width()
+        ):
+            self.hscroll.grid()
+        else:
+            self.hscroll.grid_remove()
+
+    def on_gutter_wheel(self, event: tk.Event[tk.Misc]) -> str:
+        self.text.yview_scroll(wheel_steps(event) * WHEEL_LINES, "units")
+        return "break"

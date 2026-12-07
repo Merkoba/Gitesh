@@ -98,9 +98,18 @@ m = "another line"
 - When implementing new functions, include a brief comment or docstring describing what the function does.
 - Avoid redundant comments that just restate obvious code; focus on making non-trivial behavior easy to understand at a glance.
 
+## Testing
+
+- Tests live in `tests/` (pytest, plain `assert`s, one `test_<module>.py` per module under test) and run with `utils/test.sh` (extra arguments go to pytest, e.g. `utils/test.sh -k diff`). `utils/check.sh` and `utils/check2.sh` run them too, after the linters and type checkers.
+- When you add or change logic in a module that can be tested without a display (`git.py` parsers, `diff.py`, `diff_layout.py`, `config.py`, `history.py`, `editor.py`, ...), add or update tests for it in the same task. Bug fixes get a test that would have caught the bug.
+- Keep testable logic out of widgets: put calculations in plain functions that take data and return data (like `gitesh/diff_layout.py` for the diff view), and leave the widget to apply the result. Tests must not create Tk windows.
+- Tests are type-checked like the app (`mypy --strict` and `pyright` cover `tests/`), so annotate test functions and fixtures (`-> None`, `tmp_path: Path`).
+- Use `tmp_path` for files and real git repositories (see the `repo` fixture in `tests/test_git.py`); never touch the user's settings, state or cache folders.
+- pytest is a development-only dependency: it's in `requirements-dev.txt` and in the nix dev shell (`pythonDevFor` in `flake.nix`), not in `requirements.txt`.
+
 ## Linting & Checks
 
-Use the `check-and-format` skill at the end to ensure space formatting is correct and other issues are fixed.
+Use the `check-and-format` skill at the end to ensure space formatting is correct, types check and the tests pass, and to fix other issues.
 
 ## Sanity Checks & Pushback
 
@@ -121,7 +130,7 @@ Third-party dependencies are allowed. Gitesh is not a stdlib-only project.
 - Only ask first when a dependency is heavy (large, native extensions, a whole framework) or replaces just a few trivial lines.
 - When adding or removing one, edit both `requirements.txt` and `flake.nix` (the `pythonFor` package list), and update this list.
 - Pygments has no type hints: libraries without them need an `ignore_missing_imports` section in `mypy.ini`.
-- Current third-party dependencies: `platformdirs`, `pygments`.
+- Current third-party dependencies: `platformdirs`, `pygments`. Development only: `pytest` (`requirements-dev.txt` and the dev shell's `pythonDevFor` in `flake.nix`).
 
 ## Readme
 

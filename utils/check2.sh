@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Lint and type-check without formatting (see AGENTS.md).
+# Lint, type-check and test without formatting (see AGENTS.md).
 cd "$(dirname "$0")/.." &&
 ruff check &&
-mypy --strict main.py gitesh &&
-pyright
+mypy --strict main.py gitesh tests &&
+pyright &&
+utils/test.sh

@@ -102,7 +102,7 @@ With Nix:
 
 ```sh
 nix run                # run the packaged app
-nix develop            # shell with python+tkinter, git, ruff, mypy, pyright
+nix develop            # shell with python+tkinter, git, ruff, mypy, pyright, pytest
 ./run.sh               # run from the source tree
 ```
 
@@ -193,7 +193,11 @@ the block. Neither touches the repository on disk.
 
 - `CODEBASE_MAP.txt` describes every file and where things live.
 - `AGENTS.md` has the code style rules (naming, blank lines, comments).
-- `utils/check2.sh` runs `ruff check`, `mypy --strict` and `pyright`.
+- `utils/check2.sh` runs `ruff check`, `mypy --strict`, `pyright` and the tests
+  (`utils/check.sh` does the same after `ruff format`).
+- `utils/test.sh` runs the test suite in `tests/` with pytest (extra arguments go
+  to pytest, e.g. `utils/test.sh -k diff`). Outside the Nix shell, install the
+  development tools with `pip install -r requirements-dev.txt`.
 
 ## License
 

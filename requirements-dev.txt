@@ -1,0 +1,4 @@
+# Development tools on top of the app's dependencies (the nix dev shell has them too).
+# pytest: the test suite in tests/ (utils/test.sh).
+-r requirements.txt
+pytest

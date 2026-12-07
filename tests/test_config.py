@@ -1,0 +1,80 @@
+"""Settings parsing and the line-based edits of the settings text (gitesh/config.py)."""
+
+from __future__ import annotations
+
+import pytest
+
+from gitesh.config import (
+    DEFAULT_SETTINGS_TEXT,
+    SettingsError,
+    Settings,
+    add_repo_text,
+    normalize_path,
+    parse_settings,
+    remove_repo_text,
+    restore_defaults_text,
+)
+
+
+def test_default_text_matches_dataclass() -> None:
+    assert parse_settings(DEFAULT_SETTINGS_TEXT) == Settings()
+
+
+def test_unknown_key_suggests_close_match() -> None:
+    with pytest.raises(SettingsError, match='Did you mean "push_on_commit"'):
+        parse_settings("push_on_comit = true")
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("poll_interval = 0.1", "at least"),
+        ("push_on_commit = 1", "true or false"),
+        ("context_lines = true", "whole number"),
+        ('default_view = "split"', "default_view"),
+        ('editor = "  "', "editor"),
+        ("[[repo]]\nname = 'x'", "path"),
+        ("editor = ", "TOML syntax error"),
+    ],
+)
+def test_invalid_values(text: str, message: str) -> None:
+    with pytest.raises(SettingsError, match=message):
+        parse_settings(text)
+
+
+def test_int_poll_interval_becomes_float() -> None:
+    settings = parse_settings("poll_interval = 3")
+    assert settings.poll_interval == pytest.approx(3.0)
+    assert isinstance(settings.poll_interval, float)
+
+
+def test_repos_get_default_names_and_reject_duplicates() -> None:
+    settings = parse_settings('[[repo]]\npath = "/tmp/some/proj"\n')
+    assert settings.repos[0].name == "proj"
+    assert settings.repos[0].path == normalize_path("/tmp/some/proj")
+
+    with pytest.raises(SettingsError, match="twice"):
+        parse_settings('[[repo]]\npath = "/a"\n\n[[repo]]\npath = "/a/"\n')
+
+
+def test_add_and_remove_repo_text_keep_comments() -> None:
+    text = add_repo_text(DEFAULT_SETTINGS_TEXT, "Mine", "/tmp/mine")
+    text = add_repo_text(text, "", "/tmp/other")
+    names = [repo.name for repo in parse_settings(text).repos]
+    assert names == ["Mine", "other"]
+
+    removed = remove_repo_text(text, "/tmp/mine")
+    assert [repo.name for repo in parse_settings(removed).repos] == ["other"]
+    assert "# Gitesh settings" in removed
+    assert "\n\n\n" not in removed
+
+    with pytest.raises(SettingsError):
+        remove_repo_text(removed, "/tmp/mine")
+
+
+def test_restore_defaults_keeps_repos() -> None:
+    text = add_repo_text("editor = 'vim'\n", "Mine", "/tmp/mine")
+    restored = restore_defaults_text(text)
+    settings = parse_settings(restored)
+    assert settings.editor == Settings().editor
+    assert [repo.name for repo in settings.repos] == ["Mine"]

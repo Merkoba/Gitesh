@@ -1,5 +1,5 @@
 {
-  "include": ["main.py", "gitesh"],
+  "include": ["main.py", "gitesh", "tests"],
   "pythonVersion": "3.12",
   "typeCheckingMode": "standard"
 }

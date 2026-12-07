@@ -23,7 +23,8 @@ from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, ICON_PATH
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
-from gitesh.widgets.diff_pane import NAV_KEYS, DiffPane, DiffTarget
+from gitesh.widgets.diff_pane import DiffPane, DiffTarget
+from gitesh.widgets.diff_view import NAV_KEYS
 from gitesh.widgets.dialogs import show_error
 from gitesh.widgets.menus import popup_menu
 from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard

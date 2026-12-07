@@ -35,8 +35,17 @@ class Modal(tk.Toplevel):
         self.update_idletasks()
         w = width or self.winfo_reqwidth()
         h = height or self.winfo_reqheight()
-        x = self.parent_window.winfo_rootx() + (self.parent_window.winfo_width() - w) // 2
-        y = self.parent_window.winfo_rooty() + (self.parent_window.winfo_height() - h) // 3
+
+        x = (
+            self.parent_window.winfo_rootx()
+            + (self.parent_window.winfo_width() - w) // 2
+        )
+
+        y = (
+            self.parent_window.winfo_rooty()
+            + (self.parent_window.winfo_height() - h) // 3
+        )
+
         size = f"{w}x{h}" if width and height else ""
         self.geometry(f"{size}+{max(x, 0)}+{max(y, 0)}")
 
@@ -79,20 +88,56 @@ class ConfirmDialog(Modal):
     def __init__(self, parent: tk.Misc, spec: ConfirmSpec) -> None:
         super().__init__(parent, spec.title)
         self.confirmed = False
-        tk.Frame(self, bg=Colors.danger if spec.danger else Colors.accent, height=3).pack(fill="x", side="top")
+
+        tk.Frame(
+            self, bg=Colors.danger if spec.danger else Colors.accent, height=3
+        ).pack(fill="x", side="top")
+
         body = tk.Frame(self, bg=Colors.panel, padx=24, pady=20)
         body.pack(fill="both", expand=True)
-        tk.Label(body, text=spec.message, font=FONT_UI_TITLE, fg=Colors.text_bright, bg=Colors.panel, wraplength=WRAP, justify="left", anchor="w").pack(fill="x")
+
+        tk.Label(
+            body,
+            text=spec.message,
+            font=FONT_UI_TITLE,
+            fg=Colors.text_bright,
+            bg=Colors.panel,
+            wraplength=WRAP,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x")
 
         if spec.detail:
-            detail = tk.Label(body, text=spec.detail, font=FONT_UI, fg=Colors.text_dim, bg=Colors.panel, wraplength=WRAP, justify="left", anchor="w")
+            detail = tk.Label(
+                body,
+                text=spec.detail,
+                font=FONT_UI,
+                fg=Colors.text_dim,
+                bg=Colors.panel,
+                wraplength=WRAP,
+                justify="left",
+                anchor="w",
+            )
+
             detail.pack(fill="x", pady=(10, 0))
 
         buttons = tk.Frame(body, bg=Colors.panel)
         buttons.pack(fill="x", pady=(22, 0))
         kind = "danger" if spec.danger else "accent"
-        FlatButton(buttons, spec.confirm_text, self.on_confirm, kind=kind, font=FONT_UI_BOLD, padx=16, pady=6).pack(side="right")
-        FlatButton(buttons, spec.cancel_text, self.close, padx=16, pady=6).pack(side="right", padx=(0, 8))
+
+        FlatButton(
+            buttons,
+            spec.confirm_text,
+            self.on_confirm,
+            kind=kind,
+            font=FONT_UI_BOLD,
+            padx=16,
+            pady=6,
+        ).pack(side="right")
+
+        FlatButton(buttons, spec.cancel_text, self.close, padx=16, pady=6).pack(
+            side="right", padx=(0, 8)
+        )
 
     def on_confirm(self) -> None:
         self.confirmed = True
@@ -115,15 +160,53 @@ class ErrorDialog(Modal):
         tk.Frame(self, bg=Colors.danger, height=3).pack(fill="x", side="top")
         body = tk.Frame(self, bg=Colors.panel, padx=24, pady=20)
         body.pack(fill="both", expand=True)
-        tk.Label(body, text=title, font=FONT_UI_TITLE, fg=Colors.text_bright, bg=Colors.panel, anchor="w").pack(fill="x")
-        tk.Label(body, text=message, font=FONT_UI, fg=Colors.text_dim, bg=Colors.panel, wraplength=560, justify="left", anchor="w").pack(fill="x", pady=(8, 0))
+
+        tk.Label(
+            body,
+            text=title,
+            font=FONT_UI_TITLE,
+            fg=Colors.text_bright,
+            bg=Colors.panel,
+            anchor="w",
+        ).pack(fill="x")
+
+        tk.Label(
+            body,
+            text=message,
+            font=FONT_UI,
+            fg=Colors.text_dim,
+            bg=Colors.panel,
+            wraplength=560,
+            justify="left",
+            anchor="w",
+        ).pack(fill="x", pady=(8, 0))
 
         if output:
             box = tk.Frame(body, bg=Colors.border)
             box.pack(fill="both", expand=True, pady=(14, 0))
             lines = min(max(output.count("\n") + 1, 3), 14)
-            text = tk.Text(box, height=lines, width=80, wrap="word", font=FONT_MONO, bg=Colors.bg, fg=Colors.text, bd=0, highlightthickness=0, padx=10, pady=8)
-            scrollbar = ttk.Scrollbar(box, orient="vertical", command=text.yview, style="Thin.Vertical.TScrollbar")
+
+            text = tk.Text(
+                box,
+                height=lines,
+                width=80,
+                wrap="word",
+                font=FONT_MONO,
+                bg=Colors.bg,
+                fg=Colors.text,
+                bd=0,
+                highlightthickness=0,
+                padx=10,
+                pady=8,
+            )
+
+            scrollbar = ttk.Scrollbar(
+                box,
+                orient="vertical",
+                command=text.yview,
+                style="Thin.Vertical.TScrollbar",
+            )
+
             text.configure(yscrollcommand=scrollbar.set)
             text.insert("1.0", output)
             text.configure(state="disabled")
@@ -132,10 +215,21 @@ class ErrorDialog(Modal):
 
         buttons = tk.Frame(body, bg=Colors.panel)
         buttons.pack(fill="x", pady=(18, 0))
-        FlatButton(buttons, "Close", self.close, kind="accent", font=FONT_UI_BOLD, padx=16, pady=6).pack(side="right")
+
+        FlatButton(
+            buttons,
+            "Close",
+            self.close,
+            kind="accent",
+            font=FONT_UI_BOLD,
+            padx=16,
+            pady=6,
+        ).pack(side="right")
 
         if output:
-            FlatButton(buttons, "Copy output", self.copy, padx=16, pady=6).pack(side="right", padx=(0, 8))
+            FlatButton(buttons, "Copy output", self.copy, padx=16, pady=6).pack(
+                side="right", padx=(0, 8)
+            )
 
     def copy(self) -> None:
         self.clipboard_clear()

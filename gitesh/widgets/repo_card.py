@@ -20,7 +20,13 @@ from gitesh.theme import (
     STATUS_LABELS,
     Colors,
 )
-from gitesh.widgets.common import ENTRY_BORDER, FlatButton, PlaceholderEntry, Tooltip, pointer_inside
+from gitesh.widgets.common import (
+    ENTRY_BORDER,
+    FlatButton,
+    PlaceholderEntry,
+    Tooltip,
+    pointer_inside,
+)
 
 # Rendering thousands of rows would make the pane sluggish.
 MAX_FILES_SHOWN = 300
@@ -58,21 +64,60 @@ def split_path(path: str) -> tuple[str, str]:
 class FileRow(tk.Frame):
     """One changed file: status letter, name, folder and a Discard button."""
 
-    def __init__(self, master: tk.Misc, change: FileChange, on_select: Callable[[], None], on_discard: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        master: tk.Misc,
+        change: FileChange,
+        on_select: Callable[[], None],
+        on_discard: Callable[[], None],
+    ) -> None:
         super().__init__(master, bg=Colors.card)
         self.change = change
         self.selected = False
         self.hovered = False
         name, folder = split_path(change.path)
         color = STATUS_COLORS.get(change.status, Colors.text)
-        self.discard_button = FlatButton(self, "Discard", on_discard, kind="ghost_danger", font=FONT_UI_SMALL, padx=6, pady=0, tooltip="Discard the changes of this file")
+
+        self.discard_button = FlatButton(
+            self,
+            "Discard",
+            on_discard,
+            kind="ghost_danger",
+            font=FONT_UI_SMALL,
+            padx=6,
+            pady=0,
+            tooltip="Discard the changes of this file",
+        )
+
         self.discard_button.pack(side="right", padx=(4, 2))
-        self.letter = tk.Label(self, text=change.status, fg=color, bg=Colors.card, font=FONT_MONO_BOLD, width=2)
+
+        self.letter = tk.Label(
+            self,
+            text=change.status,
+            fg=color,
+            bg=Colors.card,
+            font=FONT_MONO_BOLD,
+            width=2,
+        )
+
         self.letter.pack(side="left", padx=(2, 2))
         name_font = FONT_UI_STRIKE if change.status == "D" else FONT_UI
-        self.name_label = tk.Label(self, text=name, fg=Colors.text, bg=Colors.card, font=name_font, anchor="w")
+
+        self.name_label = tk.Label(
+            self, text=name, fg=Colors.text, bg=Colors.card, font=name_font, anchor="w"
+        )
+
         self.name_label.pack(side="left")
-        self.folder_label = tk.Label(self, text=folder, fg=Colors.text_faint, bg=Colors.card, font=FONT_UI_SMALL, anchor="w")
+
+        self.folder_label = tk.Label(
+            self,
+            text=folder,
+            fg=Colors.text_faint,
+            bg=Colors.card,
+            font=FONT_UI_SMALL,
+            anchor="w",
+        )
+
         self.folder_label.pack(side="left", padx=(6, 0))
         hint = f"{STATUS_LABELS.get(change.status, change.status)}: {change.path}"
 
@@ -104,7 +149,13 @@ class FileRow(tk.Frame):
             self.repaint()
 
     def repaint(self) -> None:
-        bg = Colors.select if self.selected else Colors.card_hover if self.hovered else Colors.card
+        bg = (
+            Colors.select
+            if self.selected
+            else Colors.card_hover
+            if self.hovered
+            else Colors.card
+        )
 
         for widget in (self, self.letter, self.name_label, self.folder_label):
             widget.configure(bg=bg)
@@ -116,7 +167,14 @@ class RepoCard(tk.Frame):
     """Card for one registered repository."""
 
     def __init__(self, master: tk.Misc, entry: RepoEntry, handler: CardHandler) -> None:
-        super().__init__(master, bg=Colors.card, highlightthickness=1, highlightbackground=Colors.border, highlightcolor=Colors.border)
+        super().__init__(
+            master,
+            bg=Colors.card,
+            highlightthickness=1,
+            highlightbackground=Colors.border,
+            highlightcolor=Colors.border,
+        )
+
         self.entry = entry
         self.handler = handler
         self.status: RepoStatus | None = None
@@ -139,23 +197,85 @@ class RepoCard(tk.Frame):
         header.pack(fill="x", padx=8, pady=(8, 6))
 
         # Right-side buttons are packed first so they never get clipped.
-        self.menu_button = FlatButton(header, "⋯", self.open_menu, kind="ghost", font=FONT_UI_BOLD, padx=8, pady=1, tooltip="More actions")
+        self.menu_button = FlatButton(
+            header,
+            "⋯",
+            self.open_menu,
+            kind="ghost",
+            font=FONT_UI_BOLD,
+            padx=8,
+            pady=1,
+            tooltip="More actions",
+        )
+
         self.menu_button.pack(side="right")
-        self.refresh_button = FlatButton(header, "↻", lambda: self.handler.on_refresh(self.entry.path), kind="ghost", font=FONT_UI_BOLD, padx=7, pady=1, tooltip="Refresh")
+
+        self.refresh_button = FlatButton(
+            header,
+            "↻",
+            lambda: self.handler.on_refresh(self.entry.path),
+            kind="ghost",
+            font=FONT_UI_BOLD,
+            padx=7,
+            pady=1,
+            tooltip="Refresh",
+        )
+
         self.refresh_button.pack(side="right", padx=(2, 0))
-        self.tag_button = FlatButton(header, "Tag", lambda: self.handler.on_tag(self.entry.path), kind="ghost", font=FONT_UI_SMALL, padx=8, pady=2, tooltip="Tag with the commit count and push it")
+
+        self.tag_button = FlatButton(
+            header,
+            "Tag",
+            lambda: self.handler.on_tag(self.entry.path),
+            kind="ghost",
+            font=FONT_UI_SMALL,
+            padx=8,
+            pady=2,
+            tooltip="Tag with the commit count and push it",
+        )
+
         self.tag_button.pack(side="right", padx=(2, 0))
-        self.toggle_button = FlatButton(header, "▾", self.toggle, kind="ghost", padx=4, pady=0, tooltip="Collapse / expand")
+
+        self.toggle_button = FlatButton(
+            header,
+            "▾",
+            self.toggle,
+            kind="ghost",
+            padx=4,
+            pady=0,
+            tooltip="Collapse / expand",
+        )
+
         self.toggle_button.pack(side="left")
-        self.name_label = tk.Label(header, text=self.entry.name, bg=Colors.card, fg=Colors.text_bright, font=FONT_UI_BOLD)
+
+        self.name_label = tk.Label(
+            header,
+            text=self.entry.name,
+            bg=Colors.card,
+            fg=Colors.text_bright,
+            font=FONT_UI_BOLD,
+        )
+
         self.name_label.pack(side="left", padx=(2, 8))
         self.name_label.bind("<Button-1>", lambda _event: self.toggle())
         Tooltip(self.name_label, self.entry.path)
-        self.branch_label = tk.Label(header, text="", bg=Colors.card, fg=Colors.text_dim, font=FONT_UI_SMALL)
+
+        self.branch_label = tk.Label(
+            header, text="", bg=Colors.card, fg=Colors.text_dim, font=FONT_UI_SMALL
+        )
+
         self.branch_label.pack(side="left")
 
         # Changed-file count shown in the header while the card is collapsed (packed by update_badge).
-        self.badge = tk.Label(header, text="", bg=Colors.pill, fg=Colors.modified, font=FONT_UI_SMALL_BOLD, padx=7)
+        self.badge = tk.Label(
+            header,
+            text="",
+            bg=Colors.pill,
+            fg=Colors.modified,
+            font=FONT_UI_SMALL_BOLD,
+            padx=7,
+        )
+
         self.badge.bind("<Button-1>", lambda _event: self.toggle())
         self.badge_tooltip = Tooltip(self.badge, "")
 
@@ -165,27 +285,79 @@ class RepoCard(tk.Frame):
         self.body.grid_columnconfigure(0, weight=1)
         message_row = tk.Frame(self.body, bg=Colors.card)
         message_row.grid(row=0, column=0, sticky="ew")
-        self.primary_button = FlatButton(message_row, "Push", lambda: self.handler.on_push(self.entry.path), kind="accent", font=FONT_UI_BOLD, padx=14, pady=0)
+
+        self.primary_button = FlatButton(
+            message_row,
+            "Push",
+            lambda: self.handler.on_push(self.entry.path),
+            kind="accent",
+            font=FONT_UI_BOLD,
+            padx=14,
+            pady=0,
+        )
 
         # Stretched to the entry's height, inset a bit more than its barely visible
         # border, so the bright button doesn't look taller than the entry.
-        self.primary_button.pack(side="right", fill="y", padx=(6, 0), pady=ENTRY_BORDER + 1)
+        self.primary_button.pack(
+            side="right", fill="y", padx=(6, 0), pady=ENTRY_BORDER + 1
+        )
 
-        self.message = PlaceholderEntry(message_row, placeholder="Message (Enter to commit)", focus_ring=False)
+        self.message = PlaceholderEntry(
+            message_row, placeholder="Message (Enter to commit)", focus_ring=False
+        )
+
         self.message.pack(side="left", fill="x", expand=True)
         self.message.bind("<Return>", self.on_enter_key)
         self.message.bind("<KP_Enter>", self.on_enter_key)
         self.message.bind("<Up>", lambda _event: self.recall_message(1))
         self.message.bind("<Down>", lambda _event: self.recall_message(-1))
-        self.info_label = tk.Label(self.body, text="", bg=Colors.card, fg=Colors.text_dim, font=FONT_UI_SMALL, anchor="w", justify="left")
+
+        self.info_label = tk.Label(
+            self.body,
+            text="",
+            bg=Colors.card,
+            fg=Colors.text_dim,
+            font=FONT_UI_SMALL,
+            anchor="w",
+            justify="left",
+        )
+
         self.info_label.grid(row=1, column=0, sticky="ew", pady=(6, 0))
         self.changes_header = tk.Frame(self.body, bg=Colors.card)
         self.changes_header.grid(row=2, column=0, sticky="ew", pady=(10, 4))
-        self.changes_label = tk.Label(self.changes_header, text="CHANGES", bg=Colors.card, fg=Colors.text_dim, font=FONT_UI_SMALL_BOLD)
+
+        self.changes_label = tk.Label(
+            self.changes_header,
+            text="CHANGES",
+            bg=Colors.card,
+            fg=Colors.text_dim,
+            font=FONT_UI_SMALL_BOLD,
+        )
+
         self.changes_label.pack(side="left")
-        self.count_label = tk.Label(self.changes_header, text="0", bg=Colors.pill, fg=Colors.text, font=FONT_UI_SMALL_BOLD, padx=7)
+
+        self.count_label = tk.Label(
+            self.changes_header,
+            text="0",
+            bg=Colors.pill,
+            fg=Colors.text,
+            font=FONT_UI_SMALL_BOLD,
+            padx=7,
+        )
+
         self.count_label.pack(side="left", padx=(8, 0))
-        self.discard_all_button = FlatButton(self.changes_header, "Discard all", lambda: self.handler.on_discard_all(self.entry.path), kind="ghost_danger", font=FONT_UI_SMALL, padx=8, pady=1, tooltip="Discard every change in this repository")
+
+        self.discard_all_button = FlatButton(
+            self.changes_header,
+            "Discard all",
+            lambda: self.handler.on_discard_all(self.entry.path),
+            kind="ghost_danger",
+            font=FONT_UI_SMALL,
+            padx=8,
+            pady=1,
+            tooltip="Discard every change in this repository",
+        )
+
         self.discard_all_button.pack(side="right")
         self.files_frame = tk.Frame(self.body, bg=Colors.card)
         self.files_frame.grid(row=3, column=0, sticky="ew")
@@ -235,7 +407,13 @@ class RepoCard(tk.Frame):
         if not idle:
             self.primary_button.set_text(self.busy_text or "")
             self.primary_button.set_enabled(False)
-        elif status is not None and not status.error and status.ahead > 0 and status.has_remote and status.branch != "(detached)":
+        elif (
+            status is not None
+            and not status.error
+            and status.ahead > 0
+            and status.has_remote
+            and status.branch != "(detached)"
+        ):
             self.primary_button.set_text(f"Push ({status.ahead})")
             self.primary_button.set_enabled(True)
         else:
@@ -257,7 +435,10 @@ class RepoCard(tk.Frame):
         elif not status.has_head:
             text = "No commits yet"
         elif status.behind:
-            text, color = f"{status.behind} incoming commit(s). Use ⋯ → Pull.", Colors.warning
+            text, color = (
+                f"{status.behind} incoming commit(s). Use ⋯ → Pull.",
+                Colors.warning,
+            )
         elif not status.has_remote:
             text = "No remote configured"
         elif status.branch == "(detached)":
@@ -289,7 +470,10 @@ class RepoCard(tk.Frame):
     def update_files(self) -> None:
         """Rebuild the file rows, but only when the list actually changed."""
         files = self.status.files if self.status else []
-        signature = tuple((change.path, change.status, change.orig_path) for change in files)
+
+        signature = tuple(
+            (change.path, change.status, change.orig_path) for change in files
+        )
 
         if signature == self.files_signature:
             # Same files, but keep the change objects fresh (mtime/size).
@@ -319,7 +503,13 @@ class RepoCard(tk.Frame):
         self.files_frame.grid()
 
         for change in files[:MAX_FILES_SHOWN]:
-            row = FileRow(self.files_frame, change, self.make_select(change.path), self.make_discard(change.path))
+            row = FileRow(
+                self.files_frame,
+                change,
+                self.make_select(change.path),
+                self.make_discard(change.path),
+            )
+
             row.pack(fill="x", pady=0)
             row.set_selected(change.path == self.selected_path)
             self.rows.append(row)
@@ -327,7 +517,14 @@ class RepoCard(tk.Frame):
         hidden = len(files) - MAX_FILES_SHOWN
 
         if hidden > 0:
-            tk.Label(self.files_frame, text=f"… and {hidden} more files", bg=Colors.card, fg=Colors.text_faint, font=FONT_UI_SMALL, anchor="w").pack(fill="x", padx=6, pady=(4, 0))
+            tk.Label(
+                self.files_frame,
+                text=f"… and {hidden} more files",
+                bg=Colors.card,
+                fg=Colors.text_faint,
+                font=FONT_UI_SMALL,
+                anchor="w",
+            ).pack(fill="x", padx=6, pady=(4, 0))
 
     def make_select(self, path: str) -> Callable[[], None]:
         def select() -> None:
@@ -380,7 +577,9 @@ class RepoCard(tk.Frame):
         current = self.message.value()
 
         # Editing a recalled message makes it the new draft, so Up starts over from the newest.
-        if self.history_index >= 0 and (self.history_index >= len(history) or current != history[self.history_index]):
+        if self.history_index >= 0 and (
+            self.history_index >= len(history) or current != history[self.history_index]
+        ):
             self.history_index = -1
 
         if self.history_index == -1:
@@ -390,7 +589,11 @@ class RepoCard(tk.Frame):
 
         if index != self.history_index:
             self.history_index = index
-            self.message.set_value(self.history_draft if index == -1 else history[index])
+
+            self.message.set_value(
+                self.history_draft if index == -1 else history[index]
+            )
+
             self.message.icursor("end")
 
         return "break"

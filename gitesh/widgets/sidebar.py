@@ -25,19 +25,84 @@ class Sidebar(tk.Frame):
         super().__init__(master, bg=Colors.panel)
         header = tk.Frame(self, bg=Colors.panel)
         header.pack(fill="x", padx=12, pady=(12, 8))
-        tk.Label(header, text=APP_NAME, bg=Colors.panel, fg=Colors.accent, font=FONT_UI_TITLE).pack(side="left")
-        tk.Label(header, text=VERSION, bg=Colors.panel, fg=Colors.text_faint, font=FONT_UI_SMALL).pack(side="left", padx=(6, 0), pady=(4, 0))
-        FlatButton(header, "⚙ Settings", on_settings, kind="ghost", font=FONT_UI_SMALL, padx=8, pady=3, tooltip="Edit the settings").pack(side="right")
-        FlatButton(header, "↻ Refresh", on_refresh_all, kind="ghost", font=FONT_UI_SMALL, padx=8, pady=3, tooltip="Refresh every repository").pack(side="right", padx=(0, 2))
-        FlatButton(header, "+ Add repo", on_add, kind="ghost", font=FONT_UI_SMALL, padx=8, pady=3, tooltip="Register a repository").pack(side="right", padx=(0, 2))
+
+        tk.Label(
+            header, text=APP_NAME, bg=Colors.panel, fg=Colors.accent, font=FONT_UI_TITLE
+        ).pack(side="left")
+
+        tk.Label(
+            header,
+            text=VERSION,
+            bg=Colors.panel,
+            fg=Colors.text_faint,
+            font=FONT_UI_SMALL,
+        ).pack(side="left", padx=(6, 0), pady=(4, 0))
+
+        FlatButton(
+            header,
+            "⚙ Settings",
+            on_settings,
+            kind="ghost",
+            font=FONT_UI_SMALL,
+            padx=8,
+            pady=3,
+            tooltip="Edit the settings",
+        ).pack(side="right")
+
+        FlatButton(
+            header,
+            "↻ Refresh",
+            on_refresh_all,
+            kind="ghost",
+            font=FONT_UI_SMALL,
+            padx=8,
+            pady=3,
+            tooltip="Refresh every repository",
+        ).pack(side="right", padx=(0, 2))
+
+        FlatButton(
+            header,
+            "+ Add repo",
+            on_add,
+            kind="ghost",
+            font=FONT_UI_SMALL,
+            padx=8,
+            pady=3,
+            tooltip="Register a repository",
+        ).pack(side="right", padx=(0, 2))
+
         tk.Frame(self, bg=Colors.border, height=1).pack(fill="x")
         self.scroll = ScrollFrame(self, bg=Colors.panel)
         self.scroll.pack(fill="both", expand=True)
         self.container = self.scroll.inner
         self.empty = tk.Frame(self.container, bg=Colors.panel)
-        tk.Label(self.empty, text="No repositories yet", bg=Colors.panel, fg=Colors.text, font=FONT_UI_BOLD).pack(pady=(40, 6))
-        tk.Label(self.empty, text="Register the repositories you work on\nto see their changes here.", bg=Colors.panel, fg=Colors.text_dim, font=FONT_UI).pack()
-        FlatButton(self.empty, "Add a repository", on_add, kind="accent", font=FONT_UI_BOLD, padx=16, pady=6).pack(pady=(16, 0))
+
+        tk.Label(
+            self.empty,
+            text="No repositories yet",
+            bg=Colors.panel,
+            fg=Colors.text,
+            font=FONT_UI_BOLD,
+        ).pack(pady=(40, 6))
+
+        tk.Label(
+            self.empty,
+            text="Register the repositories you work on\nto see their changes here.",
+            bg=Colors.panel,
+            fg=Colors.text_dim,
+            font=FONT_UI,
+        ).pack()
+
+        FlatButton(
+            self.empty,
+            "Add a repository",
+            on_add,
+            kind="accent",
+            font=FONT_UI_BOLD,
+            padx=16,
+            pady=6,
+        ).pack(pady=(16, 0))
+
         self.cards: list[RepoCard] = []
 
         # Clicking the pane's background takes the focus away from a message box.

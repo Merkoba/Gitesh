@@ -33,8 +33,20 @@ ROW_COLORS = {
 class Minimap(tk.Canvas):
     """Overview canvas. Call set_lines() with the document, set_view() on scroll."""
 
-    def __init__(self, master: tk.Misc, on_scroll_to: Callable[[float], None], on_wheel: WheelHandler) -> None:
-        super().__init__(master, width=MINIMAP_WIDTH, bg=Colors.minimap_bg, highlightthickness=0, bd=0)
+    def __init__(
+        self,
+        master: tk.Misc,
+        on_scroll_to: Callable[[float], None],
+        on_wheel: WheelHandler,
+    ) -> None:
+        super().__init__(
+            master,
+            width=MINIMAP_WIDTH,
+            bg=Colors.minimap_bg,
+            highlightthickness=0,
+            bd=0,
+        )
+
         self.on_scroll_to = on_scroll_to
         self.kinds: list[str] = []
         self.shapes: list[tuple[int, int]] = []
@@ -96,17 +108,28 @@ class Minimap(tk.Canvas):
         char_w = (width - TEXT_X - 4) / SILHOUETTE_CHARS
 
         # The view rectangle is drawn first so the lines stay visible on top of it.
-        self.create_rectangle(0, 0, 0, 0, fill=Colors.minimap_view, outline="", tags="view")
+        self.create_rectangle(
+            0, 0, 0, 0, fill=Colors.minimap_view, outline="", tags="view"
+        )
 
         if scale >= 1:
             gap = 0.6 if scale >= 2 else 0.0
 
             for index, kind in enumerate(self.kinds):
                 top = index * scale
-                self.draw_row(kind, self.shapes[index], top, top + max(scale - gap, 1), width, char_w)
+
+                self.draw_row(
+                    kind,
+                    self.shapes[index],
+                    top,
+                    top + max(scale - gap, 1),
+                    width,
+                    char_w,
+                )
         else:
             # Several lines per pixel row: merge them, keeping the most important kind.
             rows = math.ceil(len(self.kinds) * scale)
+
             row_kinds = [""] * rows
             row_shapes = [(SILHOUETTE_CHARS, 0)] * rows
 
@@ -123,14 +146,30 @@ class Minimap(tk.Canvas):
                     row_shapes[row] = (min(old_indent, indent), max(old_end, end))
 
             for row in range(rows):
-                self.draw_row(row_kinds[row], row_shapes[row], row, row + 1, width, char_w)
+                self.draw_row(
+                    row_kinds[row], row_shapes[row], row, row + 1, width, char_w
+                )
 
-        self.create_rectangle(0, 0, 0, 0, outline=Colors.minimap_view_outline, tags="view_outline")
+        self.create_rectangle(
+            0, 0, 0, 0, outline=Colors.minimap_view_outline, tags="view_outline"
+        )
+
         self.update_view()
 
-    def draw_row(self, kind: str, shape: tuple[int, int], top: float, bottom: float, width: int, char_w: float) -> None:
+    def draw_row(
+        self,
+        kind: str,
+        shape: tuple[int, int],
+        top: float,
+        bottom: float,
+        width: int,
+        char_w: float,
+    ) -> None:
         """Draw one line (or merged pixel row) of the minimap."""
-        background, marker, text_color = ROW_COLORS.get(kind, ("", "", Colors.minimap_text))
+
+        background, marker, text_color = ROW_COLORS.get(
+            kind, ("", "", Colors.minimap_text)
+        )
 
         if background:
             self.create_rectangle(0, top, width, bottom, fill=background, outline="")
@@ -143,7 +182,10 @@ class Minimap(tk.Canvas):
         if end > indent:
             left = TEXT_X + indent * char_w
             right = TEXT_X + min(end, SILHOUETTE_CHARS) * char_w
-            self.create_rectangle(left, top, max(right, left + 1), bottom, fill=text_color, outline="")
+
+            self.create_rectangle(
+                left, top, max(right, left + 1), bottom, fill=text_color, outline=""
+            )
 
     def view_bounds(self) -> tuple[float, float]:
         """Pixel top/bottom of the visible-region rectangle."""

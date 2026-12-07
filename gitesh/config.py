@@ -172,7 +172,13 @@ SETTING_MINIMUMS: dict[str, float] = {
 
 def type_names(types: tuple[type, ...]) -> str:
     """Human description of the expected types, for error messages."""
-    names = {bool: "true or false", int: "a whole number", float: "a number", str: "a quoted string"}
+
+    names = {
+        bool: "true or false",
+        int: "a whole number",
+        float: "a number",
+        str: "a quoted string",
+    }
 
     if float in types:
         return "a number"
@@ -344,7 +350,9 @@ def find_repo_blocks(lines: list[str]) -> list[tuple[int, int]]:
     for begin, block_end in blocks:
         end = block_end
 
-        while end > begin + 1 and (not lines[end - 1].strip() or lines[end - 1].strip().startswith("#")):
+        while end > begin + 1 and (
+            not lines[end - 1].strip() or lines[end - 1].strip().startswith("#")
+        ):
             end -= 1
 
         trimmed.append((begin, end))
@@ -391,7 +399,11 @@ def remove_repo_text(text: str, path: str) -> str:
         del lines[begin:end]
 
         # Avoid leaving two blank lines where the block used to be.
-        if 0 < begin < len(lines) and not lines[begin].strip() and not lines[begin - 1].strip():
+        if (
+            0 < begin < len(lines)
+            and not lines[begin].strip()
+            and not lines[begin - 1].strip()
+        ):
             del lines[begin]
 
         return "".join(lines).rstrip("\n") + "\n"
@@ -402,7 +414,12 @@ def remove_repo_text(text: str, path: str) -> str:
 def restore_defaults_text(current: str) -> str:
     """Default settings text, keeping the [[repo]] blocks of the current text."""
     lines = current.splitlines(keepends=True)
-    blocks = ["".join(lines[begin:end]).rstrip("\n") + "\n" for begin, end in find_repo_blocks(lines)]
+
+    blocks = [
+        "".join(lines[begin:end]).rstrip("\n") + "\n"
+        for begin, end in find_repo_blocks(lines)
+    ]
+
     text = DEFAULT_SETTINGS_TEXT
 
     for block in blocks:

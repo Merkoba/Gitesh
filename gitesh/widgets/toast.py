@@ -36,11 +36,22 @@ class ToastManager:
 
         With on_click, clicking the toast's body (not its buttons) hides it and runs the callback.
         """
+
         self.hide()
-        frame = tk.Frame(self.root, bg=Colors.toast_bg, highlightthickness=1, highlightbackground=Colors.border)
+
+        frame = tk.Frame(
+            self.root,
+            bg=Colors.toast_bg,
+            highlightthickness=1,
+            highlightbackground=Colors.border,
+        )
+
         stripe = tk.Frame(frame, bg=KIND_COLORS.get(kind, Colors.accent), width=4)
         stripe.pack(side="left", fill="y")
-        FlatButton(frame, "✕", self.hide, kind="ghost", padx=8, pady=2).pack(side="right", padx=(0, 6))
+
+        FlatButton(frame, "✕", self.hide, kind="ghost", padx=8, pady=2).pack(
+            side="right", padx=(0, 6)
+        )
 
         if action is not None:
             label, callback = action
@@ -49,9 +60,28 @@ class ToastManager:
                 self.hide()
                 callback()
 
-            FlatButton(frame, label, run_action, kind="accent", font=FONT_UI_BOLD, padx=12, pady=4).pack(side="right", padx=(8, 4))
+            FlatButton(
+                frame,
+                label,
+                run_action,
+                kind="accent",
+                font=FONT_UI_BOLD,
+                padx=12,
+                pady=4,
+            ).pack(side="right", padx=(8, 4))
 
-        message_label = tk.Label(frame, text=message, bg=Colors.toast_bg, fg=Colors.text_bright, font=FONT_UI, padx=14, pady=10, wraplength=420, justify="left")
+        message_label = tk.Label(
+            frame,
+            text=message,
+            bg=Colors.toast_bg,
+            fg=Colors.text_bright,
+            font=FONT_UI,
+            padx=14,
+            pady=10,
+            wraplength=420,
+            justify="left",
+        )
+
         message_label.pack(side="left")
 
         if on_click is not None:

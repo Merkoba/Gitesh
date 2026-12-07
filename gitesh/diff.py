@@ -111,10 +111,14 @@ def parse_unified(raw: str, keep_hunks: bool) -> list[DiffLine]:
 
 def plain_lines(content: str) -> list[DiffLine]:
     """Lines of an unchanged file, all shown as context."""
+
     if content.endswith("\n"):
         content = content[:-1]
 
-    return [DiffLine("ctx", text.rstrip("\r"), number, number) for number, text in enumerate(content.split("\n"), start=1)]
+    return [
+        DiffLine("ctx", text.rstrip("\r"), number, number)
+        for number, text in enumerate(content.split("\n"), start=1)
+    ]
 
 
 def is_binary_diff(raw: str) -> bool:
@@ -127,7 +131,13 @@ def too_large_notice(size: int) -> str:
     return f"This file is too large to display ({size // 1024} KB).\nRaise max_file_kb in the settings to see it."
 
 
-def build_doc(raw: str, mode: str, max_bytes: int, empty_notice: str, fallback: Callable[[], str | None]) -> DiffDoc:
+def build_doc(
+    raw: str,
+    mode: str,
+    max_bytes: int,
+    empty_notice: str,
+    fallback: Callable[[], str | None],
+) -> DiffDoc:
     """Build a DiffDoc from raw diff text.
 
     When the diff is empty (nothing changed), the full mode shows the plain
@@ -169,7 +179,15 @@ def read_text(path: Path) -> str | None:
         return None
 
 
-def load_working_doc(repo: str, path: str, change: FileChange | None, has_head: bool, mode: str, context: int, max_bytes: int) -> DiffDoc:
+def load_working_doc(
+    repo: str,
+    path: str,
+    change: FileChange | None,
+    has_head: bool,
+    mode: str,
+    context: int,
+    max_bytes: int,
+) -> DiffDoc:
     """Document for the working copy of a file (uncommitted changes vs HEAD)."""
     full_path = Path(repo) / path
 
@@ -183,11 +201,27 @@ def load_working_doc(repo: str, path: str, change: FileChange | None, has_head: 
 
     lines = FULL_CONTEXT if mode == "full" else context
     raw = git.working_diff(repo, change, path, has_head, lines)
-    return build_doc(raw, mode, max_bytes, "No uncommitted changes in this file.", lambda: read_text(full_path))
+
+    return build_doc(
+        raw,
+        mode,
+        max_bytes,
+        "No uncommitted changes in this file.",
+        lambda: read_text(full_path),
+    )
 
 
-def load_commit_doc(repo: str, entry: HistoryEntry, mode: str, context: int, max_bytes: int) -> DiffDoc:
+def load_commit_doc(
+    repo: str, entry: HistoryEntry, mode: str, context: int, max_bytes: int
+) -> DiffDoc:
     """Document for a file as changed by a commit from its history."""
     lines = FULL_CONTEXT if mode == "full" else context
     raw = git.commit_diff(repo, entry, lines)
-    return build_doc(raw, mode, max_bytes, "This commit didn't change the file's content.", lambda: git.show_file(repo, entry.commit, entry.path))
+
+    return build_doc(
+        raw,
+        mode,
+        max_bytes,
+        "This commit didn't change the file's content.",
+        lambda: git.show_file(repo, entry.commit, entry.path),
+    )

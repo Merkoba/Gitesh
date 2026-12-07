@@ -184,10 +184,25 @@ class Fonts:
 
     def __init__(self, root: tk.Misc) -> None:
         self.root = root
-        names = (FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, FONT_UI_SMALL_BOLD, FONT_UI_TITLE, FONT_UI_STRIKE, FONT_MONO, FONT_MONO_BOLD)
-        self.fonts = {name: tkfont.Font(root=root, name=name, exists=False) for name in names}
 
-    def apply(self, ui_family: str, ui_size: int, mono_family: str, mono_size: int) -> None:
+        names = (
+            FONT_UI,
+            FONT_UI_BOLD,
+            FONT_UI_SMALL,
+            FONT_UI_SMALL_BOLD,
+            FONT_UI_TITLE,
+            FONT_UI_STRIKE,
+            FONT_MONO,
+            FONT_MONO_BOLD,
+        )
+
+        self.fonts = {
+            name: tkfont.Font(root=root, name=name, exists=False) for name in names
+        }
+
+    def apply(
+        self, ui_family: str, ui_size: int, mono_family: str, mono_size: int
+    ) -> None:
         """Set families and sizes. Empty family names mean automatic."""
         ui = pick_family(self.root, ui_family, UI_FONT_CANDIDATES)
         mono = pick_family(self.root, mono_family, MONO_FONT_CANDIDATES)
@@ -195,7 +210,11 @@ class Fonts:
         self.fonts[FONT_UI].configure(family=ui, size=ui_size)
         self.fonts[FONT_UI_BOLD].configure(family=ui, size=ui_size, weight="bold")
         self.fonts[FONT_UI_SMALL].configure(family=ui, size=small)
-        self.fonts[FONT_UI_SMALL_BOLD].configure(family=ui, size=max(ui_size - 2, 6), weight="bold")
+
+        self.fonts[FONT_UI_SMALL_BOLD].configure(
+            family=ui, size=max(ui_size - 2, 6), weight="bold"
+        )
+
         self.fonts[FONT_UI_TITLE].configure(family=ui, size=ui_size + 2, weight="bold")
         self.fonts[FONT_UI_STRIKE].configure(family=ui, size=ui_size, overstrike=True)
         self.fonts[FONT_MONO].configure(family=mono, size=mono_size)
@@ -229,7 +248,11 @@ def setup_styles(root: tk.Tk) -> None:
     for orient in ("Vertical", "Horizontal"):
         name = f"Thin.{orient}.TScrollbar"
         thumb = (f"{orient}.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})
-        layout: Any = [(f"{orient}.Scrollbar.trough", {"sticky": "nswe", "children": [thumb]})]
+
+        layout: Any = [
+            (f"{orient}.Scrollbar.trough", {"sticky": "nswe", "children": [thumb]})
+        ]
+
         style.layout(name, layout)
 
         style.configure(

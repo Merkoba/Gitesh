@@ -9,7 +9,12 @@ UNDO_HINT = "You can undo this from the notification, or later from the ⋯ menu
 
 def discard_file(path: str, untracked: bool) -> ConfirmSpec:
     """Discarding the changes of a single file."""
-    effect = "This file is untracked, so it will be deleted." if untracked else "Its uncommitted changes will be lost."
+
+    effect = (
+        "This file is untracked, so it will be deleted."
+        if untracked
+        else "Its uncommitted changes will be lost."
+    )
 
     return ConfirmSpec(
         title="Discard changes",

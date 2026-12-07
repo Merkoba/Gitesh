@@ -12,7 +12,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gitesh import confirms, editor, git
-from gitesh.config import SettingsError, add_repo_text, read_settings_text, remove_repo_text, save_settings_text
+from gitesh.config import (
+    SettingsError,
+    add_repo_text,
+    read_settings_text,
+    remove_repo_text,
+    save_settings_text,
+)
 from gitesh.discards import DiscardBatch
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
@@ -87,7 +93,13 @@ class RepoActions:
             if self.app.settings.push_on_commit:
                 self.push(path)
 
-        self.app.run_repo_task(path, "Committing…", lambda: git.commit_all(path, message), done, "Commit failed")
+        self.app.run_repo_task(
+            path,
+            "Committing…",
+            lambda: git.commit_all(path, message),
+            done,
+            "Commit failed",
+        )
 
     def push(self, path: str) -> None:
         """Push the current branch (sets the upstream on the first push)."""
@@ -110,7 +122,11 @@ class RepoActions:
         def done(result: tuple[int, str | None]) -> None:
             count, commit_url = result
             pushed = plural(count, "commit") if count else "Branch"
-            on_click = None if commit_url is None else lambda: self.open_url(commit_url, path)
+
+            on_click = (
+                None if commit_url is None else lambda: self.open_url(commit_url, path)
+            )
+
             message = f"{state.entry.name}: {pushed} pushed"
             self.app.toasts.show(message, "success", on_click=on_click)
             self.notify_push(message, path)
@@ -145,30 +161,62 @@ class RepoActions:
                 self.app.toasts.show(refusal, "warning")
                 return
 
-            if not ask_confirm(self.app.root, confirms.undo_commit(name, commit.short, commit.subject)):
+            if not ask_confirm(
+                self.app.root, confirms.undo_commit(name, commit.short, commit.subject)
+            ):
                 return
 
             def done(_result: None) -> None:
                 state.card.restore_message(commit.subject)
-                self.app.toasts.show(f"Undid commit {commit.short} in {name}. Its changes are back.", "success")
 
-            self.app.run_repo_task(path, "Undoing commit…", lambda: git.undo_last_commit(path, commit.sha), done, "Undo commit failed")
+                self.app.toasts.show(
+                    f"Undid commit {commit.short} in {name}. Its changes are back.",
+                    "success",
+                )
 
-        self.app.run_repo_task(path, "Checking commit…", lambda: git.last_commit(path), checked, "Undo commit failed")
+            self.app.run_repo_task(
+                path,
+                "Undoing commit…",
+                lambda: git.undo_last_commit(path, commit.sha),
+                done,
+                "Undo commit failed",
+            )
+
+        self.app.run_repo_task(
+            path,
+            "Checking commit…",
+            lambda: git.last_commit(path),
+            checked,
+            "Undo commit failed",
+        )
 
     def fetch(self, path: str) -> None:
         state = self.state(path)
 
         if state is not None:
             name = state.entry.name
-            self.app.run_repo_task(path, "Fetching…", lambda: git.fetch(path), lambda _r: self.app.toasts.show(f"Fetched {name}", "success"), "Fetch failed")
+
+            self.app.run_repo_task(
+                path,
+                "Fetching…",
+                lambda: git.fetch(path),
+                lambda _r: self.app.toasts.show(f"Fetched {name}", "success"),
+                "Fetch failed",
+            )
 
     def pull(self, path: str) -> None:
         state = self.state(path)
 
         if state is not None:
             name = state.entry.name
-            self.app.run_repo_task(path, "Pulling…", lambda: git.pull(path), lambda _r: self.app.toasts.show(f"Pulled {name}", "success"), "Pull failed")
+
+            self.app.run_repo_task(
+                path,
+                "Pulling…",
+                lambda: git.pull(path),
+                lambda _r: self.app.toasts.show(f"Pulled {name}", "success"),
+                "Pull failed",
+            )
 
     # ----- Tag -----
 
@@ -189,16 +237,28 @@ class RepoActions:
         def check() -> tuple[str, str, bool, int]:
             remote = git.preferred_remote(path)
             name = str(git.commit_count(path))
-            return name, remote, git.tag_exists(path, name, remote), git.unpushed_count(path, has_upstream)
+
+            return (
+                name,
+                remote,
+                git.tag_exists(path, name, remote),
+                git.unpushed_count(path, has_upstream),
+            )
 
         def checked(result: tuple[str, str, bool, int]) -> None:
             name, remote, exists, ahead = result
 
             if exists:
-                self.app.toasts.show(f"Tag {name} already exists in {state.entry.name}. Nothing done.", "warning")
+                self.app.toasts.show(
+                    f"Tag {name} already exists in {state.entry.name}. Nothing done.",
+                    "warning",
+                )
+
                 return
 
-            if not ask_confirm(self.app.root, confirms.create_tag(state.entry.name, name, ahead)):
+            if not ask_confirm(
+                self.app.root, confirms.create_tag(state.entry.name, name, ahead)
+            ):
                 return
 
             def work() -> None:
@@ -213,9 +273,13 @@ class RepoActions:
                 self.notify_push(message, path)
 
             def failed(exc: Exception) -> None:
-                self.notify_push(f"{state.entry.name}: Tag {name} failed", error_summary(exc))
+                self.notify_push(
+                    f"{state.entry.name}: Tag {name} failed", error_summary(exc)
+                )
 
-            self.app.run_repo_task(path, f"Tagging {name}…", work, done, "Tag failed", failed)
+            self.app.run_repo_task(
+                path, f"Tagging {name}…", work, done, "Tag failed", failed
+            )
 
         self.app.run_repo_task(path, "Checking tags…", check, checked, "Tag failed")
 
@@ -224,7 +288,9 @@ class RepoActions:
     def discard_file(self, path: str, change: FileChange) -> None:
         state = self.state(path)
 
-        if state is None or not ask_confirm(self.app.root, confirms.discard_file(change.path, change.status == "U")):
+        if state is None or not ask_confirm(
+            self.app.root, confirms.discard_file(change.path, change.status == "U")
+        ):
             return
 
         self.discard(path, [change], change.path)
@@ -238,7 +304,9 @@ class RepoActions:
         files = list(state.status.files)
         untracked = sum(1 for change in files if change.status == "U")
 
-        if ask_confirm(self.app.root, confirms.discard_all(state.entry.name, len(files), untracked)):
+        if ask_confirm(
+            self.app.root, confirms.discard_all(state.entry.name, len(files), untracked)
+        ):
             self.discard(path, files, f"All changes ({plural(len(files), 'file')})")
 
     def discard(self, path: str, changes: list[FileChange], label: str) -> None:
@@ -249,7 +317,10 @@ class RepoActions:
             return
 
         has_head = state.status.has_head if state.status else True
-        rel_paths = [change.path for change in changes] + [change.orig_path for change in changes if change.orig_path]
+
+        rel_paths = [change.path for change in changes] + [
+            change.orig_path for change in changes if change.orig_path
+        ]
 
         def work() -> DiscardBatch:
             batch = self.app.discards.snapshot(path, label, rel_paths)
@@ -257,8 +328,18 @@ class RepoActions:
             return batch
 
         def done(batch: DiscardBatch) -> None:
-            message = f"Discarded {label}" if len(changes) > 1 else f"Discarded changes to {label}"
-            self.app.toasts.show(message, "info", action=("Undo", lambda: self.undo_discard(batch.batch_id)), timeout_ms=10000)
+            message = (
+                f"Discarded {label}"
+                if len(changes) > 1
+                else f"Discarded changes to {label}"
+            )
+
+            self.app.toasts.show(
+                message,
+                "info",
+                action=("Undo", lambda: self.undo_discard(batch.batch_id)),
+                timeout_ms=10000,
+            )
 
         self.app.run_repo_task(path, "Discarding…", work, done, "Discard failed")
 
@@ -272,7 +353,13 @@ class RepoActions:
         def done(count: int) -> None:
             self.app.toasts.show(f"Restored {plural(count, 'file')}", "success")
 
-        self.app.run_repo_task(batch.repo_path, "Restoring…", lambda: self.app.discards.restore(batch_id), done, "Undo failed")
+        self.app.run_repo_task(
+            batch.repo_path,
+            "Restoring…",
+            lambda: self.app.discards.restore(batch_id),
+            done,
+            "Undo failed",
+        )
 
     # ----- Menu, folders, editor -----
 
@@ -280,10 +367,17 @@ class RepoActions:
         """Items of a repo's ⋯ menu. Add new repo actions here."""
         state = self.state(path)
         busy = state is None or state.busy
-        has_head = state is not None and state.status is not None and state.status.has_head
+
+        has_head = (
+            state is not None and state.status is not None and state.status.has_head
+        )
+
         batches = self.app.discards.for_repo(path)
 
-        undo_items = [MenuItem(batch.describe(), command=self.undo_command(batch.batch_id)) for batch in batches]
+        undo_items = [
+            MenuItem(batch.describe(), command=self.undo_command(batch.batch_id))
+            for batch in batches
+        ]
 
         return [
             MenuItem("Fetch", command=lambda: self.fetch(path), enabled=not busy),
@@ -294,10 +388,20 @@ class RepoActions:
             MenuItem("Open repo", command=lambda: self.open_remote(path)),
             MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
-            MenuItem("Undo last commit…", command=lambda: self.undo_commit(path), enabled=has_head and not busy),
-            MenuItem("Undo discard", children=undo_items, enabled=bool(undo_items) and not busy),
+            MenuItem(
+                "Undo last commit…",
+                command=lambda: self.undo_commit(path),
+                enabled=has_head and not busy,
+            ),
+            MenuItem(
+                "Undo discard",
+                children=undo_items,
+                enabled=bool(undo_items) and not busy,
+            ),
             MenuItem(separator=True),
-            MenuItem("Remove from list…", command=lambda: self.remove_repo(path), danger=True),
+            MenuItem(
+                "Remove from list…", command=lambda: self.remove_repo(path), danger=True
+            ),
         ]
 
     def undo_command(self, batch_id: int) -> Callable[[], None]:
@@ -332,8 +436,12 @@ class RepoActions:
 
     def open_file(self, target: DiffTarget, line: int) -> None:
         """Open the shown file in the configured editor."""
+
         if not (Path(target.repo_path) / target.path).exists():
-            self.app.toasts.show("This file doesn't exist in the working copy anymore.", "warning")
+            self.app.toasts.show(
+                "This file doesn't exist in the working copy anymore.", "warning"
+            )
+
             return
 
         template = self.app.settings.editor
@@ -341,13 +449,20 @@ class RepoActions:
         try:
             editor.open_in_editor(template, target.repo_path, target.path, line)
         except (OSError, ValueError) as exc:
-            self.app.show_error("Could not open the editor", f"{exc}\n\nThe editor setting is: {template}")
+            self.app.show_error(
+                "Could not open the editor",
+                f"{exc}\n\nThe editor setting is: {template}",
+            )
 
     # ----- Registering repositories -----
 
     def add_repo(self) -> None:
         """Run the wizard and append a [[repo]] block to the settings file."""
-        wizard = RepoWizard(self.app.root, {repo.path for repo in self.app.settings.repos})
+
+        wizard = RepoWizard(
+            self.app.root, {repo.path for repo in self.app.settings.repos}
+        )
+
         wizard.show()
 
         if wizard.result is None:
@@ -356,9 +471,15 @@ class RepoActions:
         name, path = wizard.result
 
         try:
-            settings = save_settings_text(add_repo_text(read_settings_text(), name, path))
+            settings = save_settings_text(
+                add_repo_text(read_settings_text(), name, path)
+            )
         except (SettingsError, OSError) as exc:
-            self.app.show_error("Could not add the repository", f"{exc}\n\nFix the settings file (⚙ Settings) and try again.")
+            self.app.show_error(
+                "Could not add the repository",
+                f"{exc}\n\nFix the settings file (⚙ Settings) and try again.",
+            )
+
             return
 
         self.app.apply_settings(settings)
@@ -368,7 +489,9 @@ class RepoActions:
         """Remove a repo's [[repo]] block from the settings file, after a confirm."""
         state = self.state(path)
 
-        if state is None or not ask_confirm(self.app.root, confirms.remove_repo(state.entry.name, path)):
+        if state is None or not ask_confirm(
+            self.app.root, confirms.remove_repo(state.entry.name, path)
+        ):
             return
 
         try:

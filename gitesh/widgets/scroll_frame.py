@@ -13,8 +13,18 @@ class ScrollFrame(tk.Frame):
 
     def __init__(self, master: tk.Misc, bg: str) -> None:
         super().__init__(master, bg=bg)
-        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0, yscrollincrement=24)
-        self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview, style="Thin.Vertical.TScrollbar")
+
+        self.canvas = tk.Canvas(
+            self, bg=bg, highlightthickness=0, bd=0, yscrollincrement=24
+        )
+
+        self.scrollbar = ttk.Scrollbar(
+            self,
+            orient="vertical",
+            command=self.canvas.yview,
+            style="Thin.Vertical.TScrollbar",
+        )
+
         self.inner = tk.Frame(self.canvas, bg=bg)
         self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.canvas.configure(yscrollcommand=self.on_scroll)

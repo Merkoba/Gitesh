@@ -49,9 +49,17 @@ def build_menu(parent: tk.Misc, items: list[MenuItem]) -> tk.Menu:
         if item.separator:
             menu.add_separator()
         elif item.children is not None:
-            menu.add_cascade(label=label, menu=build_menu(menu, item.children), state=state)
+            menu.add_cascade(
+                label=label, menu=build_menu(menu, item.children), state=state
+            )
         elif item.danger:
-            menu.add_command(label=label, command=command, state=state, foreground=Colors.danger, activeforeground=Colors.danger)
+            menu.add_command(
+                label=label,
+                command=command,
+                state=state,
+                foreground=Colors.danger,
+                activeforeground=Colors.danger,
+            )
         else:
             menu.add_command(label=label, command=command, state=state)
 

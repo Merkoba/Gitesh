@@ -31,7 +31,12 @@ from gitesh.widgets.settings_window import SettingsWindow
 from gitesh.widgets.sidebar import Sidebar
 from gitesh.widgets.toast import ToastManager
 from gitesh.widgets.wheel import install_wheel_router
-from gitesh.window_state import WindowState, load_window_state, parse_geometry, save_window_state
+from gitesh.window_state import (
+    WindowState,
+    load_window_state,
+    parse_geometry,
+    save_window_state,
+)
 
 # Minimum seconds between polls triggered by the window gaining focus.
 FOCUS_POLL_GAP = 1.0
@@ -73,7 +78,11 @@ class App:
         self.fonts = Fonts(self.root)
         self.settings, settings_error = load_settings()
         self.apply_fonts()
-        self.runner = TaskRunner(self.root, lambda exc: self.show_error("Something went wrong", exc))
+
+        self.runner = TaskRunner(
+            self.root, lambda exc: self.show_error("Something went wrong", exc)
+        )
+
         self.toasts = ToastManager(self.root)
         self.discards = DiscardStore(self.settings.discard_history)
         self.commit_history = CommitHistory()
@@ -101,16 +110,48 @@ class App:
 
         if settings_error:
             message = f"{settings_error}\n\nThe defaults are used until the file is fixed (⚙ Settings)."
-            self.root.after(300, lambda: self.show_error("The settings file has errors", message))
+
+            self.root.after(
+                300, lambda: self.show_error("The settings file has errors", message)
+            )
 
         self.root.after(50, lambda: self.poll(force=True))
 
     def build_layout(self) -> None:
-        self.paned = tk.PanedWindow(self.root, orient="horizontal", sashwidth=5, bg=Colors.sash, bd=0, sashrelief="flat", opaqueresize=True, showhandle=False)
+        self.paned = tk.PanedWindow(
+            self.root,
+            orient="horizontal",
+            sashwidth=5,
+            bg=Colors.sash,
+            bd=0,
+            sashrelief="flat",
+            opaqueresize=True,
+            showhandle=False,
+        )
+
         self.paned.pack(fill="both", expand=True)
-        self.sidebar = Sidebar(self.paned, on_add=self.actions.add_repo, on_refresh_all=self.poll_now, on_settings=self.open_settings)
-        self.diff_pane = DiffPane(self.paned, self.runner, on_open=self.actions.open_file, on_navigate_file=self.navigate_file)
-        self.paned.add(self.sidebar, minsize=320, width=self.window_state.sidebar_width, stretch="never")
+
+        self.sidebar = Sidebar(
+            self.paned,
+            on_add=self.actions.add_repo,
+            on_refresh_all=self.poll_now,
+            on_settings=self.open_settings,
+        )
+
+        self.diff_pane = DiffPane(
+            self.paned,
+            self.runner,
+            on_open=self.actions.open_file,
+            on_navigate_file=self.navigate_file,
+        )
+
+        self.paned.add(
+            self.sidebar,
+            minsize=320,
+            width=self.window_state.sidebar_width,
+            stretch="never",
+        )
+
         self.paned.add(self.diff_pane, minsize=420, stretch="always")
         self.diff_pane.apply_settings(self.settings)
 
@@ -159,18 +200,28 @@ class App:
         geometry = f"{width}x{height}"
 
         if state.x is not None and state.y is not None:
-            on_screen = 0 <= state.x <= screen_width - 100 and 0 <= state.y <= screen_height - 100
+            on_screen = (
+                0 <= state.x <= screen_width - 100
+                and 0 <= state.y <= screen_height - 100
+            )
 
             if on_screen:
                 geometry += f"+{state.x}+{state.y}"
-                self.root.bind("<Map>", lambda event: self.on_first_map(event, state.x, state.y), add="+")
+
+                self.root.bind(
+                    "<Map>",
+                    lambda event: self.on_first_map(event, state.x, state.y),
+                    add="+",
+                )
 
         self.root.geometry(geometry)
 
         if state.maximized:
             self.set_maximized(True)
 
-    def on_first_map(self, event: tk.Event[tk.Misc], x: int | None, y: int | None) -> None:
+    def on_first_map(
+        self, event: tk.Event[tk.Misc], x: int | None, y: int | None
+    ) -> None:
         """Measure the decoration size once the WM has placed the window.
 
         Tk positions the window by its frame (decorations included) but reports
@@ -238,7 +289,11 @@ class App:
         old = self.window_state
         maximized = self.is_maximized()
         sidebar_width = self.paned.sash_coord(0)[0]
-        state = WindowState(old.width, old.height, old.x, old.y, maximized, sidebar_width)
+
+        state = WindowState(
+            old.width, old.height, old.x, old.y, maximized, sidebar_width
+        )
+
         parsed = None if maximized else parse_geometry(self.root.geometry())
 
         if parsed is not None:
@@ -254,7 +309,13 @@ class App:
 
     def apply_fonts(self) -> None:
         settings = self.settings
-        self.fonts.apply(settings.ui_font_family, settings.ui_font_size, settings.diff_font_family, settings.diff_font_size)
+
+        self.fonts.apply(
+            settings.ui_font_family,
+            settings.ui_font_size,
+            settings.diff_font_family,
+            settings.diff_font_size,
+        )
 
     def apply_settings(self, settings: Settings) -> None:
         """Use new settings everywhere (called after saving the settings file)."""
@@ -282,19 +343,26 @@ class App:
 
             self.repos.pop(path).card.destroy()
 
-            if self.diff_pane.target is not None and self.diff_pane.target.repo_path == path:
+            if (
+                self.diff_pane.target is not None
+                and self.diff_pane.target.repo_path == path
+            ):
                 self.diff_pane.clear()
 
         for entry in self.settings.repos:
             state = self.repos.get(entry.path)
 
             if state is None:
-                self.repos[entry.path] = RepoState(entry, RepoCard(self.sidebar.container, entry, self))
+                self.repos[entry.path] = RepoState(
+                    entry, RepoCard(self.sidebar.container, entry, self)
+                )
             else:
                 state.entry = entry
                 state.card.set_entry(entry)
 
-        self.sidebar.show_cards([self.repos[entry.path].card for entry in self.settings.repos])
+        self.sidebar.show_cards(
+            [self.repos[entry.path].card for entry in self.settings.repos]
+        )
 
     # ----- Polling -----
 
@@ -333,7 +401,12 @@ class App:
             self.schedule_poll(self.poll_delay())
             return
 
-        generations = {path: state.generation for path, state in self.repos.items() if not state.busy}
+        generations = {
+            path: state.generation
+            for path, state in self.repos.items()
+            if not state.busy
+        }
+
         self.poll_running = True
         self.last_poll = time.monotonic()
 
@@ -395,7 +468,11 @@ class App:
             return
 
         generation = state.generation
-        self.runner.run(lambda: git.get_status(path), lambda status: self.apply_status(path, status, generation))
+
+        self.runner.run(
+            lambda: git.get_status(path),
+            lambda status: self.apply_status(path, status, generation),
+        )
 
     def apply_status(self, path: str, status: RepoStatus, generation: int) -> None:
         """Show a status on its card and refresh the diff pane if its file changed.
@@ -516,7 +593,9 @@ class App:
         # Take the focus away from a message box, so Up/Down move through the changes.
         self.diff_pane.focus_set()
 
-        self.diff_pane.show_file(DiffTarget(repo_path, state.entry.name, change.path, change, has_head))
+        self.diff_pane.show_file(
+            DiffTarget(repo_path, state.entry.name, change.path, change, has_head)
+        )
 
         for other in self.repos.values():
             other.card.set_selected(change.path if other is state else None)
@@ -547,7 +626,9 @@ class App:
             if state is None or state.status is None or state.card.collapsed:
                 continue
 
-            files.extend((entry.path, change) for change in state.status.files[:MAX_FILES_SHOWN])
+            files.extend(
+                (entry.path, change) for change in state.status.files[:MAX_FILES_SHOWN]
+            )
 
         if not files:
             return False

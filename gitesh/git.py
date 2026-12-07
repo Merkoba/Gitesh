@@ -145,11 +145,15 @@ def run_git(
 
 def chunks(items: list[str]) -> list[list[str]]:
     """Split a list of paths into command-line sized groups."""
-    return [items[index : index + PATH_CHUNK] for index in range(0, len(items), PATH_CHUNK)]
+
+    return [
+        items[index : index + PATH_CHUNK] for index in range(0, len(items), PATH_CHUNK)
+    ]
 
 
 def status_letter(xy: str) -> str:
     """Collapse git's two-letter XY status into a single letter."""
+
     if "R" in xy or "C" in xy[:1]:
         return "R"
 
@@ -185,10 +189,14 @@ def parse_status_v2(raw: str) -> RepoStatus:
             status.behind = abs(int(behind))
         elif entry.startswith("1 "):
             parts = entry.split(" ", 8)
-            status.files.append(FileChange(path=parts[8], status=status_letter(parts[1])))
+
+            status.files.append(
+                FileChange(path=parts[8], status=status_letter(parts[1]))
+            )
         elif entry.startswith("2 "):
             # Renames carry the original path as the next NUL-separated token.
             parts = entry.split(" ", 9)
+
             orig = tokens[index] if index < len(tokens) else None
             index += 1
             status.files.append(FileChange(path=parts[9], status="R", orig_path=orig))
@@ -208,7 +216,11 @@ def get_status(repo: str) -> RepoStatus:
         return RepoStatus(error="Folder not found")
 
     try:
-        raw = run_git(repo, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], optional_locks=False)
+        raw = run_git(
+            repo,
+            ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"],
+            optional_locks=False,
+        )
     except GitError as exc:
         return RepoStatus(error=exc.output.splitlines()[0] if exc.output else str(exc))
 
@@ -219,10 +231,17 @@ def get_status(repo: str) -> RepoStatus:
         if status.upstream is not None:
             status.has_remote = True
         else:
-            status.has_remote = bool(run_git(repo, ["remote"], optional_locks=False).strip())
+            status.has_remote = bool(
+                run_git(repo, ["remote"], optional_locks=False).strip()
+            )
 
             if status.has_remote and status.has_head:
-                count = run_git(repo, ["rev-list", "--count", "HEAD", "--not", "--remotes"], optional_locks=False)
+                count = run_git(
+                    repo,
+                    ["rev-list", "--count", "HEAD", "--not", "--remotes"],
+                    optional_locks=False,
+                )
+
                 status.ahead = int(count.strip() or 0)
     except (GitError, ValueError):
         pass
@@ -274,9 +293,15 @@ def web_url(remote_url: str) -> str | None:
         if not scheme.startswith("http"):
             host = host.split(":")[0]
             scheme = "https"
-    elif "://" not in url and ":" in url and "/" not in url.partition(":")[0] and len(url.partition(":")[0]) > 1:
+    elif (
+        "://" not in url
+        and ":" in url
+        and "/" not in url.partition(":")[0]
+        and len(url.partition(":")[0]) > 1
+    ):
         # scp-like syntax: [user@]host:path (a single letter before ":" is a Windows drive, like C:/repos)
         host, _, path = url.partition(":")
+
         host = host.rpartition("@")[2]
         scheme = "https"
     else:
@@ -297,7 +322,9 @@ def remote_web_url(repo: str) -> str:
     page = web_url(url)
 
     if page is None:
-        raise GitError(["remote", "get-url", remote], f"The remote URL has no web page: {url}", 1)
+        raise GitError(
+            ["remote", "get-url", remote], f"The remote URL has no web page: {url}", 1
+        )
 
     return page
 
@@ -332,14 +359,24 @@ def last_commit(repo: str) -> LastCommit | None:
     pushed means some remote-tracking branch already contains it (as of the
     last fetch), so undoing it would rewrite published history.
     """
-    raw = run_git(repo, ["log", "-1", "--format=%H%x00%h%x00%P%x00%s", "HEAD"], ok_codes=(0, 128))
+
+    raw = run_git(
+        repo, ["log", "-1", "--format=%H%x00%h%x00%P%x00%s", "HEAD"], ok_codes=(0, 128)
+    )
 
     if not raw.strip():
         return None
 
     sha, short, parents, subject = raw.rstrip("\n").split("\x00", 3)
     pushed = bool(run_git(repo, ["branch", "-r", "--contains", sha]).strip())
-    return LastCommit(sha=sha, short=short, subject=subject, parents=len(parents.split()), pushed=pushed)
+
+    return LastCommit(
+        sha=sha,
+        short=short,
+        subject=subject,
+        parents=len(parents.split()),
+        pushed=pushed,
+    )
 
 
 def undo_last_commit(repo: str, sha: str) -> None:
@@ -347,10 +384,15 @@ def undo_last_commit(repo: str, sha: str) -> None:
 
     sha is the commit the user confirmed: if HEAD moved since then, nothing is done.
     """
+
     head = run_git(repo, ["rev-parse", "HEAD"]).strip()
 
     if head != sha:
-        raise GitError(["reset", "HEAD~1"], "The last commit changed in the meantime. Nothing was undone.", 1)
+        raise GitError(
+            ["reset", "HEAD~1"],
+            "The last commit changed in the meantime. Nothing was undone.",
+            1,
+        )
 
     run_git(repo, ["reset", "--mixed", f"{sha}~1"])
 
@@ -366,7 +408,12 @@ def unpushed_count(repo: str, has_upstream: bool) -> int:
 
     Asked right before pushing or tagging, since a status snapshot can predate a commit.
     """
-    args = ["rev-list", "--count", "@{upstream}..HEAD"] if has_upstream else ["rev-list", "--count", "HEAD", "--not", "--remotes"]
+
+    args = (
+        ["rev-list", "--count", "@{upstream}..HEAD"]
+        if has_upstream
+        else ["rev-list", "--count", "HEAD", "--not", "--remotes"]
+    )
 
     try:
         return int(run_git(repo, args).strip() or 0)
@@ -376,10 +423,15 @@ def unpushed_count(repo: str, has_upstream: bool) -> int:
 
 def push(repo: str, has_upstream: bool) -> None:
     """Push the current branch, setting the upstream on the first push."""
+
     if has_upstream:
         run_git(repo, ["push"], timeout=NETWORK_TIMEOUT)
     else:
-        run_git(repo, ["push", "-u", preferred_remote(repo), "HEAD"], timeout=NETWORK_TIMEOUT)
+        run_git(
+            repo,
+            ["push", "-u", preferred_remote(repo), "HEAD"],
+            timeout=NETWORK_TIMEOUT,
+        )
 
 
 def fetch(repo: str) -> None:
@@ -399,10 +451,16 @@ def commit_count(repo: str) -> int:
 
 def tag_exists(repo: str, name: str, remote: str) -> bool:
     """Check whether a tag exists locally or on the remote."""
+
     if run_git(repo, ["tag", "--list", name]).strip():
         return True
 
-    remote_tags = run_git(repo, ["ls-remote", "--tags", remote, f"refs/tags/{name}"], timeout=NETWORK_TIMEOUT)
+    remote_tags = run_git(
+        repo,
+        ["ls-remote", "--tags", remote, f"refs/tags/{name}"],
+        timeout=NETWORK_TIMEOUT,
+    )
+
     return bool(remote_tags.strip())
 
 
@@ -423,17 +481,26 @@ def discard_changes(repo: str, changes: list[FileChange], has_head: bool) -> Non
     Tracked files are restored from HEAD. Untracked and newly added files are
     deleted. For renames, the new path is removed and the old one restored.
     """
+
     tracked = [change.path for change in changes if change.status in ("M", "D", "C")]
     added = [change.path for change in changes if change.status in ("A", "R")]
     untracked = [change.path for change in changes if change.status == "U"]
-    tracked += [change.orig_path for change in changes if change.status == "R" and change.orig_path]
+
+    tracked += [
+        change.orig_path
+        for change in changes
+        if change.status == "R" and change.orig_path
+    ]
 
     for group in chunks(added):
         run_git(repo, ["rm", "--cached", "--force", "--quiet", "--", *group])
 
     if has_head:
         for group in chunks(tracked):
-            run_git(repo, ["restore", "--source=HEAD", "--staged", "--worktree", "--", *group])
+            run_git(
+                repo,
+                ["restore", "--source=HEAD", "--staged", "--worktree", "--", *group],
+            )
 
     for rel_path in added + untracked:
         target = Path(repo) / rel_path
@@ -448,10 +515,23 @@ def file_history(repo: str, path: str, limit: int = 1000) -> list[HistoryEntry]:
     Commits that didn't touch the file (e.g. merges) are skipped, so stepping
     through the list only shows versions where something happened.
     """
+
     fmt = "%x1e%H%x1f%h%x1f%s%x1f%an%x1f%ar%x1f%P"
 
     try:
-        raw = run_git(repo, ["log", "--follow", "-M", f"--max-count={limit}", f"--format={fmt}", "--name-status", "--", path])
+        raw = run_git(
+            repo,
+            [
+                "log",
+                "--follow",
+                "-M",
+                f"--max-count={limit}",
+                f"--format={fmt}",
+                "--name-status",
+                "--",
+                path,
+            ],
+        )
     except GitError:
         return []
 
@@ -497,13 +577,26 @@ def diff_args(context: int) -> list[str]:
     return ["diff", "--no-color", "--no-ext-diff", "-M", f"--unified={context}"]
 
 
-def working_diff(repo: str, change: FileChange | None, path: str, has_head: bool, context: int) -> str:
+def working_diff(
+    repo: str, change: FileChange | None, path: str, has_head: bool, context: int
+) -> str:
     """Unified diff of a file's working copy against HEAD.
 
     change is None for files without uncommitted changes (the diff is empty).
     """
+
     if change is not None and change.status == "U":
-        args = ["diff", "--no-color", "--no-ext-diff", "--no-index", f"--unified={context}", "--", "/dev/null", path]
+        args = [
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-index",
+            f"--unified={context}",
+            "--",
+            "/dev/null",
+            path,
+        ]
+
         return run_git(repo, args, ok_codes=(0, 1))
 
     base = "HEAD" if has_head else EMPTY_TREE
@@ -518,7 +611,11 @@ def working_diff(repo: str, change: FileChange | None, path: str, has_head: bool
 def commit_diff(repo: str, entry: HistoryEntry, context: int) -> str:
     """Unified diff of a file as changed by one commit."""
     base = entry.parent or EMPTY_TREE
-    paths = [entry.path] if entry.old_path == entry.path else [entry.old_path, entry.path]
+
+    paths = (
+        [entry.path] if entry.old_path == entry.path else [entry.old_path, entry.path]
+    )
+
     return run_git(repo, [*diff_args(context), base, entry.commit, "--", *paths])
 
 

@@ -23,13 +23,51 @@ class ButtonStyle:
 
 
 BUTTON_STYLES: dict[str, ButtonStyle] = {
-    "accent": ButtonStyle(Colors.accent, Colors.accent_text, Colors.accent_hover, Colors.accent_text, Colors.accent_press),
-    "normal": ButtonStyle(Colors.button, Colors.text, Colors.button_hover, Colors.text_bright, Colors.button_press),
-    "danger": ButtonStyle(Colors.danger, Colors.accent_text, Colors.danger_hover, Colors.accent_text, Colors.danger_press),
-    "ghost": ButtonStyle("", Colors.text_dim, Colors.button_hover, Colors.text_bright, Colors.button_press),
-    "ghost_danger": ButtonStyle("", Colors.text_faint, Colors.danger_soft_bg, Colors.danger, Colors.button_press),
-    "segment": ButtonStyle(Colors.button, Colors.text_dim, Colors.button_hover, Colors.text, Colors.button_press),
-    "segment_on": ButtonStyle(Colors.select, Colors.text_bright, Colors.select, Colors.text_bright, Colors.select),
+    "accent": ButtonStyle(
+        Colors.accent,
+        Colors.accent_text,
+        Colors.accent_hover,
+        Colors.accent_text,
+        Colors.accent_press,
+    ),
+    "normal": ButtonStyle(
+        Colors.button,
+        Colors.text,
+        Colors.button_hover,
+        Colors.text_bright,
+        Colors.button_press,
+    ),
+    "danger": ButtonStyle(
+        Colors.danger,
+        Colors.accent_text,
+        Colors.danger_hover,
+        Colors.accent_text,
+        Colors.danger_press,
+    ),
+    "ghost": ButtonStyle(
+        "",
+        Colors.text_dim,
+        Colors.button_hover,
+        Colors.text_bright,
+        Colors.button_press,
+    ),
+    "ghost_danger": ButtonStyle(
+        "", Colors.text_faint, Colors.danger_soft_bg, Colors.danger, Colors.button_press
+    ),
+    "segment": ButtonStyle(
+        Colors.button,
+        Colors.text_dim,
+        Colors.button_hover,
+        Colors.text,
+        Colors.button_press,
+    ),
+    "segment_on": ButtonStyle(
+        Colors.select,
+        Colors.text_bright,
+        Colors.select,
+        Colors.text_bright,
+        Colors.select,
+    ),
 }
 
 
@@ -68,7 +106,16 @@ class FlatButton(tk.Label):
         pady: int = 4,
         tooltip: str | None = None,
     ) -> None:
-        super().__init__(master, text=text, font=font, padx=padx, pady=pady, bd=0, highlightthickness=0)
+        super().__init__(
+            master,
+            text=text,
+            font=font,
+            padx=padx,
+            pady=pady,
+            bd=0,
+            highlightthickness=0,
+        )
+
         self.command = command
         self.kind = kind
         self.enabled = True
@@ -89,7 +136,10 @@ class FlatButton(tk.Label):
         base_bg = style.bg or str(self.master.cget("bg"))
 
         if not self.enabled:
-            disabled_bg = Colors.button if self.kind in ("accent", "danger") else base_bg
+            disabled_bg = (
+                Colors.button if self.kind in ("accent", "danger") else base_bg
+            )
+
             self.configure(bg=disabled_bg, fg=Colors.text_faint)
         elif self.pressed and self.hovered:
             self.configure(bg=style.press_bg, fg=style.hover_fg)
@@ -145,7 +195,13 @@ ENTRY_BORDER = 1
 class PlaceholderEntry(tk.Entry):
     """A themed single-line input that shows a dim hint while empty."""
 
-    def __init__(self, master: tk.Misc, placeholder: str = "", font: str = FONT_UI, focus_ring: bool = True) -> None:
+    def __init__(
+        self,
+        master: tk.Misc,
+        placeholder: str = "",
+        font: str = FONT_UI,
+        focus_ring: bool = True,
+    ) -> None:
         # Without a focus ring the border keeps its idle color while focused.
         self.focus_color = Colors.accent if focus_ring else Colors.border
 
@@ -224,7 +280,10 @@ class PlaceholderEntry(tk.Entry):
 
     def end_flash(self) -> None:
         self.flash_job = None
-        self.configure(highlightbackground=Colors.border, highlightcolor=self.focus_color)
+
+        self.configure(
+            highlightbackground=Colors.border, highlightcolor=self.focus_color
+        )
 
     def on_focus_in(self, _event: tk.Event[tk.Misc]) -> None:
         self.hide_placeholder()
@@ -270,7 +329,18 @@ class Tooltip:
         self.window = tk.Toplevel(self.widget, bg=Colors.border)
         self.window.wm_overrideredirect(True)
         self.window.wm_geometry(f"+{x}+{y}")
-        label = tk.Label(self.window, text=self.text, bg=Colors.menu_bg, fg=Colors.text, font=FONT_UI_SMALL, padx=8, pady=4, justify="left")
+
+        label = tk.Label(
+            self.window,
+            text=self.text,
+            bg=Colors.menu_bg,
+            fg=Colors.text,
+            font=FONT_UI_SMALL,
+            padx=8,
+            pady=4,
+            justify="left",
+        )
+
         label.pack(padx=1, pady=1)
 
     def hide(self, _event: tk.Event[tk.Misc] | None = None) -> None:

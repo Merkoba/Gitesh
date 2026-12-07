@@ -22,7 +22,15 @@ from gitesh.diff import DiffDoc, load_commit_doc, load_working_doc
 from gitesh.git import FileChange, HistoryEntry
 from gitesh.syntax import highlight_lines
 from gitesh.tasks import TaskRunner
-from gitesh.theme import FONT_MONO, FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, STATUS_LABELS, SYNTAX_COLORS, Colors
+from gitesh.theme import (
+    FONT_MONO,
+    FONT_UI,
+    FONT_UI_BOLD,
+    FONT_UI_SMALL,
+    STATUS_LABELS,
+    SYNTAX_COLORS,
+    Colors,
+)
 from gitesh.widgets.common import FlatButton
 from gitesh.widgets.minimap import Minimap
 from gitesh.widgets.wheel import wheel_steps
@@ -46,7 +54,11 @@ TEXT_TAGS = {
     "ctx": {"lmargincolor": Colors.diff_bg},
     "add": {"background": Colors.add_bg, "lmargincolor": Colors.add_bg},
     "del": {"background": Colors.del_bg, "lmargincolor": Colors.del_bg},
-    "hunk": {"background": Colors.hunk_bg, "foreground": Colors.hunk_fg, "lmargincolor": Colors.hunk_bg},
+    "hunk": {
+        "background": Colors.hunk_bg,
+        "foreground": Colors.hunk_fg,
+        "lmargincolor": Colors.hunk_bg,
+    },
 }
 
 GUTTER_TAGS = {
@@ -73,7 +85,11 @@ class DiffTarget:
 
     def history_path(self) -> str:
         # A rename staged in the index has no history under its new name yet.
-        if self.change is not None and self.change.status == "R" and self.change.orig_path:
+        if (
+            self.change is not None
+            and self.change.status == "R"
+            and self.change.orig_path
+        ):
             return self.change.orig_path
 
         return self.path
@@ -161,43 +177,144 @@ class DiffPane(tk.Frame):
 
     def add_separator(self, row: tk.Frame) -> None:
         """Pack a thin vertical line to the right side of the toolbar row, between button groups."""
-        tk.Frame(row, bg=Colors.border, width=1).pack(side="right", fill="y", pady=4, padx=(0, 14))
+
+        tk.Frame(row, bg=Colors.border, width=1).pack(
+            side="right", fill="y", pady=4, padx=(0, 14)
+        )
 
     def build_toolbar(self) -> None:
         bar = tk.Frame(self, bg=Colors.toolbar)
         bar.pack(fill="x", side="top")
         row = tk.Frame(bar, bg=Colors.toolbar)
         row.pack(fill="x", padx=12, pady=(10, 4))
-        self.open_button = FlatButton(row, "Open", self.open_file, kind="accent", font=FONT_UI_BOLD, padx=14, pady=5, tooltip="Open in the configured editor")
+
+        self.open_button = FlatButton(
+            row,
+            "Open",
+            self.open_file,
+            kind="accent",
+            font=FONT_UI_BOLD,
+            padx=14,
+            pady=5,
+            tooltip="Open in the configured editor",
+        )
+
         self.open_button.pack(side="right")
         self.add_separator(row)
         modes = tk.Frame(row, bg=Colors.toolbar)
         modes.pack(side="right", padx=(0, 14))
-        self.full_button = FlatButton(modes, "Full file", lambda: self.set_mode("full"), kind="segment", padx=12, pady=5, tooltip="The whole file with changes highlighted")
+
+        self.full_button = FlatButton(
+            modes,
+            "Full file",
+            lambda: self.set_mode("full"),
+            kind="segment",
+            padx=12,
+            pady=5,
+            tooltip="The whole file with changes highlighted",
+        )
+
         self.full_button.pack(side="left")
-        self.changes_button = FlatButton(modes, "Changes", lambda: self.set_mode("changes"), kind="segment", padx=12, pady=5, tooltip="Only the changed parts")
+
+        self.changes_button = FlatButton(
+            modes,
+            "Changes",
+            lambda: self.set_mode("changes"),
+            kind="segment",
+            padx=12,
+            pady=5,
+            tooltip="Only the changed parts",
+        )
+
         self.changes_button.pack(side="left", padx=(1, 0))
         self.add_separator(row)
         changes = tk.Frame(row, bg=Colors.toolbar)
         changes.pack(side="right", padx=(0, 14))
-        self.prev_button = FlatButton(changes, "\u2191 Prev", lambda: self.navigate(-1), kind="normal", padx=10, pady=5, tooltip="Previous change, or previous file (Up / Left)")
+
+        self.prev_button = FlatButton(
+            changes,
+            "\u2191 Prev",
+            lambda: self.navigate(-1),
+            kind="normal",
+            padx=10,
+            pady=5,
+            tooltip="Previous change, or previous file (Up / Left)",
+        )
+
         self.prev_button.pack(side="left")
-        self.next_button = FlatButton(changes, "Next \u2193", lambda: self.navigate(1), kind="normal", padx=10, pady=5, tooltip="Next change, or next file (Down / Right)")
+
+        self.next_button = FlatButton(
+            changes,
+            "Next \u2193",
+            lambda: self.navigate(1),
+            kind="normal",
+            padx=10,
+            pady=5,
+            tooltip="Next change, or next file (Down / Right)",
+        )
+
         self.next_button.pack(side="left", padx=(1, 0))
         self.add_separator(row)
         history = tk.Frame(row, bg=Colors.toolbar)
         history.pack(side="right", padx=(0, 14))
-        self.older_button = FlatButton(history, "\u2039 Older", self.go_older, kind="normal", padx=10, pady=5, tooltip="Previous version of this file")
+
+        self.older_button = FlatButton(
+            history,
+            "\u2039 Older",
+            self.go_older,
+            kind="normal",
+            padx=10,
+            pady=5,
+            tooltip="Previous version of this file",
+        )
+
         self.older_button.pack(side="left")
-        self.newer_button = FlatButton(history, "Newer \u203a", self.go_newer, kind="normal", padx=10, pady=5, tooltip="Next version of this file")
+
+        self.newer_button = FlatButton(
+            history,
+            "Newer \u203a",
+            self.go_newer,
+            kind="normal",
+            padx=10,
+            pady=5,
+            tooltip="Next version of this file",
+        )
+
         self.newer_button.pack(side="left", padx=(1, 0))
         titles = tk.Frame(row, bg=Colors.toolbar)
         titles.pack(side="left", fill="x", expand=True)
-        self.repo_label = tk.Label(titles, text="", bg=Colors.toolbar, fg=Colors.text_dim, font=FONT_UI_SMALL, anchor="w")
+
+        self.repo_label = tk.Label(
+            titles,
+            text="",
+            bg=Colors.toolbar,
+            fg=Colors.text_dim,
+            font=FONT_UI_SMALL,
+            anchor="w",
+        )
+
         self.repo_label.pack(fill="x")
-        self.path_label = tk.Label(titles, text="", bg=Colors.toolbar, fg=Colors.text_bright, font=FONT_UI_BOLD, anchor="w")
+
+        self.path_label = tk.Label(
+            titles,
+            text="",
+            bg=Colors.toolbar,
+            fg=Colors.text_bright,
+            font=FONT_UI_BOLD,
+            anchor="w",
+        )
+
         self.path_label.pack(fill="x")
-        self.info_label = tk.Label(bar, text="", bg=Colors.toolbar, fg=Colors.text_dim, font=FONT_UI_SMALL, anchor="w")
+
+        self.info_label = tk.Label(
+            bar,
+            text="",
+            bg=Colors.toolbar,
+            fg=Colors.text_dim,
+            font=FONT_UI_SMALL,
+            anchor="w",
+        )
+
         self.info_label.pack(fill="x", padx=12, pady=(0, 8))
         tk.Frame(self, bg=Colors.border, height=1).pack(fill="x", side="top")
 
@@ -245,18 +362,34 @@ class DiffPane(tk.Frame):
         )
 
         self.text.grid(row=0, column=1, sticky="nsew")
-        self.minimap = Minimap(self.body, on_scroll_to=self.scroll_to_fraction, on_wheel=lambda steps: self.text.yview_scroll(steps * WHEEL_LINES, "units"))
+
+        self.minimap = Minimap(
+            self.body,
+            on_scroll_to=self.scroll_to_fraction,
+            on_wheel=lambda steps: self.text.yview_scroll(steps * WHEEL_LINES, "units"),
+        )
 
         # Spanning the scrollbar row keeps the minimap's height (and scale) fixed
         # whether the horizontal scrollbar is shown or not.
         self.minimap.grid(row=0, column=2, rowspan=2, sticky="ns")
 
-        self.hscroll = ttk.Scrollbar(self.body, orient="horizontal", command=self.text.xview, style="Thin.Horizontal.TScrollbar")
+        self.hscroll = ttk.Scrollbar(
+            self.body,
+            orient="horizontal",
+            command=self.text.xview,
+            style="Thin.Horizontal.TScrollbar",
+        )
+
         self.hscroll.grid(row=1, column=1, sticky="ew")
-        self.text.configure(yscrollcommand=self.on_text_yscroll, xscrollcommand=self.on_text_xscroll)
+
+        self.text.configure(
+            yscrollcommand=self.on_text_yscroll, xscrollcommand=self.on_text_xscroll
+        )
 
         for kind, options in TEXT_TAGS.items():
-            self.text.tag_configure(kind, {"lmargin1": TEXT_MARGIN, "lmargin2": TEXT_MARGIN, **options})
+            self.text.tag_configure(
+                kind, {"lmargin1": TEXT_MARGIN, "lmargin2": TEXT_MARGIN, **options}
+            )
 
         # Syntax tags only set the text color, so the line kind's background shows through.
         for token, color in SYNTAX_COLORS.items():
@@ -277,13 +410,32 @@ class DiffPane(tk.Frame):
             for key, step in NAV_KEYS.items():
                 widget.bind(key, self.make_arrow_handler(step))
 
-        self.notice = tk.Label(self.body, text="", bg=Colors.diff_bg, fg=Colors.text_dim, font=FONT_UI, justify="center")
+        self.notice = tk.Label(
+            self.body,
+            text="",
+            bg=Colors.diff_bg,
+            fg=Colors.text_dim,
+            font=FONT_UI,
+            justify="center",
+        )
+
         self.update_tabs()
 
     def apply_settings(self, settings: Settings) -> None:
         """Take the settings that affect rendering. Reloads the current file."""
-        new_values = (settings.context_lines, settings.max_file_kb * 1024, settings.syntax_highlighting)
-        changed = new_values != (self.context_lines, self.max_bytes, self.syntax_highlighting)
+
+        new_values = (
+            settings.context_lines,
+            settings.max_file_kb * 1024,
+            settings.syntax_highlighting,
+        )
+
+        changed = new_values != (
+            self.context_lines,
+            self.max_bytes,
+            self.syntax_highlighting,
+        )
+
         self.default_mode = settings.default_view
         self.context_lines, self.max_bytes, self.syntax_highlighting = new_values
         self.update_tabs()
@@ -302,7 +454,10 @@ class DiffPane(tk.Frame):
         """Show a file. Re-selecting the current file just refreshes it."""
         current = self.target
 
-        if current is not None and (current.repo_path, current.path) == (target.repo_path, target.path):
+        if current is not None and (current.repo_path, current.path) == (
+            target.repo_path,
+            target.path,
+        ):
             self.target = target
             self.load(keep_view=True, refresh_history=True)
             return
@@ -349,7 +504,9 @@ class DiffPane(tk.Frame):
 
     # ----- Loading and rendering -----
 
-    def load(self, keep_view: bool, refresh_history: bool, anchor_line: int | None = None) -> None:
+    def load(
+        self, keep_view: bool, refresh_history: bool, anchor_line: int | None = None
+    ) -> None:
         """Build the document in a background thread, then render it."""
         target = self.target
 
@@ -368,13 +525,28 @@ class DiffPane(tk.Frame):
         view = (self.text.yview()[0], self.text.xview()[0]) if keep_view else None
 
         def work() -> LoadResult:
-            entries = history if history is not None else git.file_history(target.repo_path, target.history_path())
+            entries = (
+                history
+                if history is not None
+                else git.file_history(target.repo_path, target.history_path())
+            )
+
             index = min(position, len(entries))
 
             if index == 0:
-                doc = load_working_doc(target.repo_path, target.path, target.change, target.has_head, mode, context, max_bytes)
+                doc = load_working_doc(
+                    target.repo_path,
+                    target.path,
+                    target.change,
+                    target.has_head,
+                    mode,
+                    context,
+                    max_bytes,
+                )
             else:
-                doc = load_commit_doc(target.repo_path, entries[index - 1], mode, context, max_bytes)
+                doc = load_commit_doc(
+                    target.repo_path, entries[index - 1], mode, context, max_bytes
+                )
 
             if highlight:
                 highlight_lines(doc.lines, target.path)
@@ -407,7 +579,9 @@ class DiffPane(tk.Frame):
         self.update_controls()
         self.runner.run(work, done, failed)
 
-    def render(self, doc: DiffDoc, view: tuple[float, float] | None, anchor_line: int | None) -> None:
+    def render(
+        self, doc: DiffDoc, view: tuple[float, float] | None, anchor_line: int | None
+    ) -> None:
         """Fill the gutter, the text and the minimap with a document."""
         self.doc = doc
         self.clear_text()
@@ -417,7 +591,14 @@ class DiffPane(tk.Frame):
             return
 
         self.hide_notice()
-        numbers = [number for line in doc.lines for number in (line.old_no, line.new_no) if number is not None]
+
+        numbers = [
+            number
+            for line in doc.lines
+            for number in (line.old_no, line.new_no)
+            if number is not None
+        ]
+
         digits = len(str(max(numbers, default=1)))
         self.gutter.configure(width=digits * 2 + 6)
 
@@ -447,7 +628,9 @@ class DiffPane(tk.Frame):
             if line.kind == "hunk":
                 gutter_pending.add(" " * (digits * 2 + 3) + "⋯\n", kind)
             else:
-                gutter_pending.add(f" {old:>{digits}} {new:>{digits}}  {SIGNS[line.kind]}\n", kind)
+                gutter_pending.add(
+                    f" {old:>{digits}} {new:>{digits}}  {SIGNS[line.kind]}\n", kind
+                )
 
         text_pending.flush()
         gutter_pending.flush()
@@ -462,11 +645,20 @@ class DiffPane(tk.Frame):
             widget.configure(state="disabled")
 
         longest = max((len(line.text.expandtabs(4)) for line in doc.lines), default=0)
-        self.doc_width = TEXT_MARGIN + longest * tkfont.nametofont(FONT_MONO).measure("0")
-        self.minimap.set_lines([line.kind for line in doc.lines], [line.text for line in doc.lines])
+
+        self.doc_width = TEXT_MARGIN + longest * tkfont.nametofont(FONT_MONO).measure(
+            "0"
+        )
+
+        self.minimap.set_lines(
+            [line.kind for line in doc.lines], [line.text for line in doc.lines]
+        )
+
         self.restore_view(doc, view, anchor_line)
 
-    def restore_view(self, doc: DiffDoc, view: tuple[float, float] | None, anchor_line: int | None) -> None:
+    def restore_view(
+        self, doc: DiffDoc, view: tuple[float, float] | None, anchor_line: int | None
+    ) -> None:
         """Scroll after rendering: keep the old position, go to a line, or to the first change."""
         total = max(len(doc.lines), 1)
 
@@ -487,12 +679,22 @@ class DiffPane(tk.Frame):
         index: int | None = None
 
         if anchor_line is not None:
-            index = next((i for i, line in enumerate(doc.lines) if line.new_no is not None and line.new_no >= anchor_line), None)
+            index = next(
+                (
+                    i
+                    for i, line in enumerate(doc.lines)
+                    if line.new_no is not None and line.new_no >= anchor_line
+                ),
+                None,
+            )
 
         if index is None and self.mode == "full":
             index = doc.first_change()
 
-        self.text.yview_moveto(max((index or 0) - CHANGE_CONTEXT, 0) / total if index else 0.0)
+        self.text.yview_moveto(
+            max((index or 0) - CHANGE_CONTEXT, 0) / total if index else 0.0
+        )
+
         self.text.xview_moveto(0.0)
 
     def clear_text(self) -> None:
@@ -519,13 +721,20 @@ class DiffPane(tk.Frame):
         target = self.target
         history = self.history or []
         has_target = target is not None
-        self.older_button.set_enabled(has_target and self.history is not None and self.position < len(history))
+
+        self.older_button.set_enabled(
+            has_target and self.history is not None and self.position < len(history)
+        )
+
         self.newer_button.set_enabled(has_target and self.position > 0)
         self.open_button.set_enabled(has_target)
         self.full_button.set_enabled(has_target)
         self.changes_button.set_enabled(has_target)
         self.full_button.set_kind("segment_on" if self.mode == "full" else "segment")
-        self.changes_button.set_kind("segment_on" if self.mode == "changes" else "segment")
+
+        self.changes_button.set_kind(
+            "segment_on" if self.mode == "changes" else "segment"
+        )
 
         if target is None:
             self.repo_label.configure(text="")
@@ -537,8 +746,18 @@ class DiffPane(tk.Frame):
         self.path_label.configure(text=target.path)
 
         if self.position == 0:
-            state = STATUS_LABELS.get(target.change.status, "Changed") if target.change else "No uncommitted changes"
-            count = f"  ·  {len(history)} commit(s) touched this file" if self.history is not None else ""
+            state = (
+                STATUS_LABELS.get(target.change.status, "Changed")
+                if target.change
+                else "No uncommitted changes"
+            )
+
+            count = (
+                f"  ·  {len(history)} commit(s) touched this file"
+                if self.history is not None
+                else ""
+            )
+
             self.info_label.configure(text=f"Now  ·  Working copy  ·  {state}{count}")
             return
 
@@ -549,10 +768,14 @@ class DiffPane(tk.Frame):
 
         entry = history[self.position - 1]
         renamed = f"   (as {entry.path})" if entry.path != target.path else ""
-        self.info_label.configure(text=f"{self.position} / {len(history)}  ·  {entry.short}  {entry.subject}   ·  {entry.author}  ·  {entry.date}{renamed}")
+
+        self.info_label.configure(
+            text=f"{self.position} / {len(history)}  ·  {entry.short}  {entry.subject}   ·  {entry.author}  ·  {entry.date}{renamed}"
+        )
 
     def set_mode(self, mode: str) -> None:
         """Switch between "full" and "changes", trying to keep the same line in view."""
+
         if mode == self.mode or self.target is None:
             return
 
@@ -645,7 +868,11 @@ class DiffPane(tk.Frame):
         for index, line in enumerate(doc.lines):
             changed = line.kind in ("add", "del")
 
-            if changed and not previous_changed and (not groups or index >= groups[-1] + span):
+            if (
+                changed
+                and not previous_changed
+                and (not groups or index >= groups[-1] + span)
+            ):
                 groups.append(index)
 
             previous_changed = changed
@@ -657,14 +884,31 @@ class DiffPane(tk.Frame):
 
         That's the group of the last jump, or the group in view if the user scrolled since.
         """
+
         top = self.top_line()
 
-        if self.nav_doc is self.doc and self.nav_top == top and self.nav_current in groups:
+        if (
+            self.nav_doc is self.doc
+            and self.nav_top == top
+            and self.nav_current in groups
+        ):
             return self.nav_current
 
         lines = self.doc.lines if self.doc else []
-        bottom = int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
-        visible = next((i for i in range(top, min(bottom + 1, len(lines))) if lines[i].kind in ("add", "del")), None)
+
+        bottom = (
+            int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
+        )
+
+        visible = next(
+            (
+                i
+                for i in range(top, min(bottom + 1, len(lines)))
+                if lines[i].kind in ("add", "del")
+            ),
+            None,
+        )
+
         anchor = top if visible is None else visible
         return next((group for group in reversed(groups) if group <= anchor), None)
 
@@ -692,7 +936,11 @@ class DiffPane(tk.Frame):
             return 1
 
         top = int(self.text.index("@0,0").split(".")[0]) - 1
-        bottom = int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
+
+        bottom = (
+            int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
+        )
+
         lines = doc.lines
         start = top
 
@@ -708,7 +956,9 @@ class DiffPane(tk.Frame):
             if number is not None:
                 return number
 
-        return next((line.new_no for line in reversed(lines) if line.new_no is not None), 1)
+        return next(
+            (line.new_no for line in reversed(lines) if line.new_no is not None), 1
+        )
 
     # ----- Scroll synchronization -----
 
@@ -761,9 +1011,14 @@ class DiffPane(tk.Frame):
         Tk only measures the lines on screen, so its fractions alone would toggle the
         scrollbar while scrolling past long lines, changing the text's height each time.
         """
+
         self.hscroll.set(first, last)
 
-        if float(first) > 0.0 or float(last) < 1.0 or self.doc_width > self.text.winfo_width():
+        if (
+            float(first) > 0.0
+            or float(last) < 1.0
+            or self.doc_width > self.text.winfo_width()
+        ):
             self.hscroll.grid()
         else:
             self.hscroll.grid_remove()

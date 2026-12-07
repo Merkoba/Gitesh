@@ -54,8 +54,11 @@ class DiscardStore:
         self.counter = itertools.count(1)
         shutil.rmtree(CACHE_DIR, ignore_errors=True)
 
-    def snapshot(self, repo_path: str, label: str, rel_paths: list[str]) -> DiscardBatch:
+    def snapshot(
+        self, repo_path: str, label: str, rel_paths: list[str]
+    ) -> DiscardBatch:
         """Back up the current state of the given paths and register the batch."""
+
         with self.lock:
             batch_id = next(self.counter)
 
@@ -89,13 +92,21 @@ class DiscardStore:
 
     def get(self, batch_id: int) -> DiscardBatch | None:
         """Find a batch by id."""
+
         with self.lock:
-            return next((batch for batch in self.batches if batch.batch_id == batch_id), None)
+            return next(
+                (batch for batch in self.batches if batch.batch_id == batch_id), None
+            )
 
     def for_repo(self, repo_path: str) -> list[DiscardBatch]:
         """Batches of a repository, newest first."""
+
         with self.lock:
-            return [batch for batch in reversed(self.batches) if batch.repo_path == repo_path]
+            return [
+                batch
+                for batch in reversed(self.batches)
+                if batch.repo_path == repo_path
+            ]
 
     def restore(self, batch_id: int) -> int:
         """Put every path of a batch back as it was. Returns the number of paths."""

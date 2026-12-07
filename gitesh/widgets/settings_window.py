@@ -18,7 +18,14 @@ from gitesh.config import (
     restore_defaults_text,
     save_settings_text,
 )
-from gitesh.theme import FONT_MONO, FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, FONT_UI_TITLE, Colors
+from gitesh.theme import (
+    FONT_MONO,
+    FONT_UI,
+    FONT_UI_BOLD,
+    FONT_UI_SMALL,
+    FONT_UI_TITLE,
+    Colors,
+)
 from gitesh.widgets.common import FlatButton
 from gitesh.widgets.dialogs import Modal, ask_confirm
 from gitesh.widgets.repo_wizard import RepoWizard
@@ -79,12 +86,16 @@ def highlight_toml(text: tk.Text) -> None:
             text.tag_add("toml_key", f"{row}.{key.start(1)}", f"{row}.{key.end(1)}")
 
         for match in STRING_RE.finditer(code):
-            text.tag_add("toml_string", f"{row}.{match.start()}", f"{row}.{match.end()}")
+            text.tag_add(
+                "toml_string", f"{row}.{match.start()}", f"{row}.{match.end()}"
+            )
 
         value = VALUE_RE.search(code)
 
         if value:
-            text.tag_add("toml_value", f"{row}.{value.start(1)}", f"{row}.{value.end(1)}")
+            text.tag_add(
+                "toml_value", f"{row}.{value.start(1)}", f"{row}.{value.end(1)}"
+            )
 
 
 class SettingsWindow(Modal):
@@ -103,18 +114,74 @@ class SettingsWindow(Modal):
         tk.Frame(self, bg=Colors.accent, height=3).pack(fill="x", side="top")
         header = tk.Frame(self, bg=Colors.panel, padx=20, pady=14)
         header.pack(fill="x")
-        tk.Label(header, text="Settings", font=FONT_UI_TITLE, fg=Colors.text_bright, bg=Colors.panel).pack(side="left")
-        tk.Label(header, text=str(SETTINGS_PATH), font=FONT_UI_SMALL, fg=Colors.text_faint, bg=Colors.panel).pack(side="left", padx=(12, 0), pady=(4, 0))
+
+        tk.Label(
+            header,
+            text="Settings",
+            font=FONT_UI_TITLE,
+            fg=Colors.text_bright,
+            bg=Colors.panel,
+        ).pack(side="left")
+
+        tk.Label(
+            header,
+            text=str(SETTINGS_PATH),
+            font=FONT_UI_SMALL,
+            fg=Colors.text_faint,
+            bg=Colors.panel,
+        ).pack(side="left", padx=(12, 0), pady=(4, 0))
+
         footer = tk.Frame(self, bg=Colors.panel, padx=20, pady=14)
         footer.pack(fill="x", side="bottom")
-        self.message_label = tk.Label(footer, text="Edit the text and press Save. Lines starting with # are comments.", font=FONT_UI, fg=Colors.text_dim, bg=Colors.panel, anchor="w", justify="left", wraplength=760)
+
+        self.message_label = tk.Label(
+            footer,
+            text="Edit the text and press Save. Lines starting with # are comments.",
+            font=FONT_UI,
+            fg=Colors.text_dim,
+            bg=Colors.panel,
+            anchor="w",
+            justify="left",
+            wraplength=760,
+        )
+
         self.message_label.pack(fill="x", pady=(0, 12))
         buttons = tk.Frame(footer, bg=Colors.panel)
         buttons.pack(fill="x")
-        FlatButton(buttons, "Save", self.save, kind="accent", font=FONT_UI_BOLD, padx=20, pady=6).pack(side="right")
-        FlatButton(buttons, "Cancel", self.close, padx=16, pady=6).pack(side="right", padx=(0, 8))
-        FlatButton(buttons, "+ Add repo…", self.add_repo, padx=14, pady=6, tooltip="Append a [[repo]] block").pack(side="left")
-        FlatButton(buttons, "Restore defaults", self.restore_defaults, kind="ghost_danger", padx=14, pady=6, tooltip="Reset everything except the [[repo]] entries").pack(side="left", padx=(8, 0))
+
+        FlatButton(
+            buttons,
+            "Save",
+            self.save,
+            kind="accent",
+            font=FONT_UI_BOLD,
+            padx=20,
+            pady=6,
+        ).pack(side="right")
+
+        FlatButton(buttons, "Cancel", self.close, padx=16, pady=6).pack(
+            side="right", padx=(0, 8)
+        )
+
+        FlatButton(
+            buttons,
+            "+ Add repo…",
+            self.add_repo,
+            padx=14,
+            pady=6,
+            tooltip="Append a [[repo]] block",
+        ).pack(side="left")
+
+        FlatButton(
+            buttons,
+            "Restore defaults",
+            self.restore_defaults,
+            kind="ghost_danger",
+            padx=14,
+            pady=6,
+            tooltip="Reset everything except the [[repo]] entries",
+        ).pack(side="left", padx=(8, 0))
+
         box = tk.Frame(self, bg=Colors.border)
         box.pack(fill="both", expand=True, padx=20)
 
@@ -136,7 +203,13 @@ class SettingsWindow(Modal):
             spacing3=1,
         )
 
-        scrollbar = ttk.Scrollbar(box, orient="vertical", command=self.text.yview, style="Thin.Vertical.TScrollbar")
+        scrollbar = ttk.Scrollbar(
+            box,
+            orient="vertical",
+            command=self.text.yview,
+            style="Thin.Vertical.TScrollbar",
+        )
+
         self.text.configure(yscrollcommand=scrollbar.set)
         self.text.pack(side="left", fill="both", expand=True, padx=1, pady=1)
         scrollbar.pack(side="right", fill="y")
@@ -196,10 +269,15 @@ class SettingsWindow(Modal):
     def restore_defaults(self) -> None:
         if ask_confirm(self, confirms.restore_defaults()):
             self.set_text(restore_defaults_text(self.current_text()))
-            self.set_message("Defaults restored (your repos were kept). Press Save to apply.", Colors.accent)
+
+            self.set_message(
+                "Defaults restored (your repos were kept). Press Save to apply.",
+                Colors.accent,
+            )
 
     def add_repo(self) -> None:
         """Run the wizard and append the new [[repo]] block to the text."""
+
         try:
             existing = {repo.path for repo in parse_settings(self.current_text()).repos}
         except SettingsError:
@@ -214,11 +292,17 @@ class SettingsWindow(Modal):
         name, path = wizard.result
         self.set_text(add_repo_text(self.current_text(), name, path))
         self.text.see("end")
-        self.set_message("Repository added at the end. Press Save to apply.", Colors.accent)
+
+        self.set_message(
+            "Repository added at the end. Press Save to apply.", Colors.accent
+        )
 
     def close(self) -> None:
         """Close, asking first if there are unsaved edits."""
-        if self.current_text() != self.original and not ask_confirm(self, confirms.discard_edits()):
+
+        if self.current_text() != self.original and not ask_confirm(
+            self, confirms.discard_edits()
+        ):
             return
 
         super().close()

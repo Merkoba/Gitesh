@@ -104,7 +104,11 @@ def lex_lines(lexer: Lexer, texts: list[str]) -> list[list[Span]]:
                 line_spans = spans[line]
 
                 # Merge with the previous span when it's adjacent and of the same kind.
-                if line_spans and line_spans[-1][1] == column and line_spans[-1][2] == kind:
+                if (
+                    line_spans
+                    and line_spans[-1][1] == column
+                    and line_spans[-1][2] == kind
+                ):
                     line_spans[-1] = (line_spans[-1][0], column + len(part), kind)
                 else:
                     line_spans.append((column, column + len(part), kind))
@@ -114,7 +118,9 @@ def lex_lines(lexer: Lexer, texts: list[str]) -> list[list[Span]]:
     return spans
 
 
-def side_pieces(lines: list[DiffLine], include: Callable[[DiffLine], bool]) -> list[list[int]]:
+def side_pieces(
+    lines: list[DiffLine], include: Callable[[DiffLine], bool]
+) -> list[list[int]]:
     """Indexes of the lines of one version, split into pieces at hunk separators."""
     pieces: list[list[int]] = [[]]
 
@@ -138,9 +144,17 @@ def highlight_lines(lines: list[DiffLine], path: str) -> None:
     old_pieces = side_pieces(lines, lambda line: line.kind in ("ctx", "del"))
 
     # The old version is only needed for deleted lines: skip pieces without any.
-    old_pieces = [piece for piece in old_pieces if any(lines[index].kind == "del" for index in piece)]
+    old_pieces = [
+        piece
+        for piece in old_pieces
+        if any(lines[index].kind == "del" for index in piece)
+    ]
 
-    size = sum(len(lines[index].text) + 1 for piece in new_pieces + old_pieces for index in piece)
+    size = sum(
+        len(lines[index].text) + 1
+        for piece in new_pieces + old_pieces
+        for index in piece
+    )
 
     if size > MAX_HIGHLIGHT_CHARS:
         return

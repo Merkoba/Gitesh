@@ -597,6 +597,28 @@ class App:
         for other in self.repos.values():
             other.card.set_selected(change.path if other is state else None)
 
+    def show_commit_file(self, repo_path: str, path: str, commit: str) -> None:
+        """Show a file in the diff pane as a commit changed it (from "Unpushed commits")."""
+        state = self.repos.get(repo_path)
+
+        if state is None:
+            return
+
+        status = state.status
+        change = status.find(path) if status else None
+        has_head = status.has_head if status else True
+        self.diff_pane.focus_set()
+
+        self.diff_pane.show_commit_file(
+            DiffTarget(repo_path, state.entry.name, path, change, has_head), commit
+        )
+
+        for other in self.repos.values():
+            other.card.set_selected(path if other is state else None)
+
+    def push_hint(self, repo_path: str, on_ready: Callable[[str], None]) -> None:
+        self.actions.push_hint(repo_path, on_ready)
+
     def make_nav_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], None]:
         """Up/Down/Left/Right handler outside the diff text: step through the changes."""
 

@@ -409,16 +409,106 @@ def unpushed_count(repo: str, has_upstream: bool) -> int:
     Asked right before pushing or tagging, since a status snapshot can predate a commit.
     """
 
-    args = (
-        ["rev-list", "--count", "@{upstream}..HEAD"]
-        if has_upstream
-        else ["rev-list", "--count", "HEAD", "--not", "--remotes"]
-    )
+    args = ["rev-list", "--count", *unpushed_range(has_upstream)]
 
     try:
         return int(run_git(repo, args).strip() or 0)
     except (GitError, ValueError):
         return 0
+
+
+@dataclass
+class CommittedFile:
+    """A file changed by a commit. status is M, A, D or R (copies count as added)."""
+
+    path: str
+    status: str
+    orig_path: str | None = None
+
+
+@dataclass
+class UnpushedCommit:
+    """A commit that isn't on the remote yet, with the files it changed."""
+
+    sha: str
+    short: str
+    subject: str
+    date: str
+    files: list[CommittedFile] = field(default_factory=list)
+
+
+def unpushed_range(has_upstream: bool) -> list[str]:
+    """Revision arguments for the commits on HEAD that aren't pushed yet."""
+    return ["@{upstream}..HEAD"] if has_upstream else ["HEAD", "--not", "--remotes"]
+
+
+def parse_commit_files(raw: str) -> list[UnpushedCommit]:
+    """Parse `git log --format=COMMIT_LOG_FORMAT --name-status` output."""
+    commits: list[UnpushedCommit] = []
+
+    for chunk in raw.split("\x1e")[1:]:
+        header, _, rest = chunk.partition("\n")
+        fields = header.split("\x1f")
+
+        if len(fields) < 4:
+            continue
+
+        commit = UnpushedCommit(
+            sha=fields[0], short=fields[1], subject=fields[2], date=fields[3]
+        )
+
+        for line in rest.splitlines():
+            parts = line.split("\t")
+
+            if len(parts) < 2 or not parts[0]:
+                continue
+
+            # R100 / C75 carry a similarity score and two paths (old, new).
+            code = parts[0][0]
+
+            if code in "RC" and len(parts) >= 3:
+                status = "R" if code == "R" else "A"
+                orig = parts[1] if code == "R" else None
+                commit.files.append(CommittedFile(parts[2], status, orig))
+            else:
+                status = code if code in "MAD" else "M"
+                commit.files.append(CommittedFile(parts[1], status))
+
+        commits.append(commit)
+
+    return commits
+
+
+# Header of each commit for parse_commit_files(): sha, short sha, subject, relative date.
+COMMIT_LOG_FORMAT = "%x1e%H%x1f%h%x1f%s%x1f%ar"
+
+
+def unpushed_commits(
+    repo: str, has_upstream: bool, limit: int = 300
+) -> list[UnpushedCommit]:
+    """Commits not pushed yet (newest first, the order "Undo last commit" takes them).
+
+    Merge commits are listed without files (git shows no diff for them by default).
+    """
+
+    raw = run_git(
+        repo,
+        [
+            "log",
+            "-M",
+            f"--max-count={limit}",
+            f"--format={COMMIT_LOG_FORMAT}",
+            "--name-status",
+            *unpushed_range(has_upstream),
+        ],
+    )
+
+    return parse_commit_files(raw)
+
+
+def unique_files(commits: list[UnpushedCommit]) -> list[str]:
+    """Every path changed across the commits, once each, sorted."""
+    return sorted({file.path for commit in commits for file in commit.files})
 
 
 def push(repo: str, has_upstream: bool) -> None:

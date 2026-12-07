@@ -25,10 +25,14 @@ from gitesh.info import ICON_PATH
 from gitesh.widgets.dialogs import ask_confirm
 from gitesh.widgets.menus import MenuItem
 from gitesh.widgets.repo_wizard import RepoWizard
+from gitesh.widgets.unpushed_dialog import push_hint_text, show_unpushed
 
 if TYPE_CHECKING:
     from gitesh.app import App, RepoState
     from gitesh.widgets.diff_pane import DiffTarget
+
+# Most commits shown by "Unpushed commits" (a branch with no remote lists its whole history).
+UNPUSHED_LIMIT = 300
 
 
 def plural(count: int, word: str) -> str:
@@ -188,6 +192,46 @@ class RepoActions:
             lambda: git.last_commit(path),
             checked,
             "Undo commit failed",
+        )
+
+    def show_unpushed(self, path: str) -> None:
+        """List the commits a push would upload, with the files each one changed."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        name = state.entry.name
+        status = state.status
+        has_upstream = status is not None and status.upstream is not None
+
+        # Clicking a file in the list closes it and shows that commit's version.
+        def open_file(commit: git.UnpushedCommit, file: git.CommittedFile) -> None:
+            self.app.show_commit_file(path, file.path, commit.sha)
+
+        def done(commits: list[git.UnpushedCommit]) -> None:
+            show_unpushed(self.app.root, name, commits, UNPUSHED_LIMIT, open_file)
+
+        self.app.runner.run(
+            lambda: git.unpushed_commits(path, has_upstream, UNPUSHED_LIMIT),
+            done,
+            lambda exc: self.app.show_error("Could not list the commits", exc),
+        )
+
+    def push_hint(self, path: str, on_ready: Callable[[str], None]) -> None:
+        """Build the Push button's tooltip (commits and files to upload) in the background."""
+        state = self.state(path)
+
+        if state is None or state.status is None or state.status.ahead <= 0:
+            on_ready("")
+            return
+
+        has_upstream = state.status.upstream is not None
+
+        self.app.runner.run(
+            lambda: git.unpushed_commits(path, has_upstream, UNPUSHED_LIMIT),
+            lambda commits: on_ready(push_hint_text(commits)),
+            lambda _exc: on_ready(""),
         )
 
     def fetch(self, path: str) -> None:
@@ -380,6 +424,11 @@ class RepoActions:
             MenuItem("Open repo", command=lambda: self.open_remote(path)),
             MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
+            MenuItem(
+                "Unpushed commits…",
+                command=lambda: self.show_unpushed(path),
+                enabled=has_head,
+            ),
             MenuItem(
                 "Undo last commit…",
                 command=lambda: self.undo_commit(path),

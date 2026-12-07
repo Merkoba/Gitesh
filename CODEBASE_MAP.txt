@@ -70,6 +70,8 @@ app.py                App: main window and controller.
 actions.py            RepoActions: commit, push (notify_push(): desktop notification on success/failure
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
+                      show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file),
+                      push_hint (the Push button's tooltip, built in the background),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
                       (remote web page in the browser), open_url, copy_text,
@@ -83,7 +85,9 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
                       FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
                       ahead count without upstream, mtimes), commit_all, push, fetch, pull,
-                      unpushed_count (asked right before push/tag), commit_count, tag_exists, create_and_push_tag, discard_changes,
+                      unpushed_count (asked right before push/tag), unpushed_range(),
+                      UnpushedCommit / CommittedFile / unpushed_commits() / parse_commit_files() /
+                      unique_files() (the "Unpushed commits" list), commit_count, tag_exists, create_and_push_tag, discard_changes,
                       LastCommit / last_commit() / undo_last_commit() (reset --mixed HEAD~1, checks HEAD),
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page),
@@ -133,7 +137,8 @@ gitesh/widgets/
 __init__.py           Package docstring only.
 common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
                       ghost, ghost_danger, segment, segment_on), PlaceholderEntry (hint text,
-                      flash_error), Tooltip, pointer_inside().
+                      flash_error), Tooltip (on_hover + set_text() for hints built in the background;
+                      empty text shows nothing), pointer_inside().
 wheel.py              Global mouse wheel router: set_wheel_handler(widget, handler) and
                       install_wheel_router(root). wheel_steps() normalizes X11/Tk9 events.
 scroll_frame.py       ScrollFrame: canvas + inner frame, thin auto-hiding scrollbar, wheel support.
@@ -143,18 +148,24 @@ dialogs.py            Modal base (centered, grabs input, restores a parent's gra
 toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
                       and an optional on_click for the whole body (push toast opens the commit).
 menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget; the
-                      previous popup is destroyed when a new one opens).
+                      previous popup is destroyed when a new one opens). The menu's bg is the border
+                      color (Colors.menu_border), each entry paints Colors.menu_bg.
+unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (newest first) with their files,
+                      Copy file list; clicking a file line opens it at that commit (on_open).
+                      list_lines() (ListLayout: text parts + line -> file), summary_text() and
+                      push_hint_text() (Push tooltip) build its text (tested).
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
                       Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
-                      message entry (Up/Down = message history) + Push (N) button, info line, CHANGES header with
+                      message entry (Up/Down = message history) + Push (N) button (tooltip from CardHandler.push_hint), info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.
                       DiffTarget = file shown. Position 0 = working copy, 1..N = commits from the file
                       history. load() runs in the background, render() hands the doc to the view and
                       restore_view() scrolls. notify_change() reloads when the file changes on disk.
+                      show_commit_file() opens a file at a commit (commit_position() in its history).
                       current_line() gives {line} for the editor. Up/Down navigation:
                       navigate() steps through change_groups() (blocks lumped by view height) as one
                       trail across files: past the first/last group it asks App.navigate_file() for
@@ -168,6 +179,7 @@ diff_view.py          DiffView: gutter + text + Minimap + horizontal scrollbar +
                       (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (arrow keys -> navigate).
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
                       click/drag to scroll. Merges lines into pixel rows for long files.
+                      drag_fraction(): dragging to the bottom scrolls to the very end.
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
                       Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm.
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
@@ -181,9 +193,11 @@ test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_do
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text().
-test_git.py           status_letter(), parse_status_v2(), web_url(), and get_status() / file_history()
-                      on a real temporary repo (repo fixture).
-test_small_modules.py build_editor_command(), CommitHistory, the diff toolbar's info_text().
+test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
+                      get_status() / file_history() / unpushed_commits() on a real temporary repo (repo fixture).
+test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
+test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.
+test_small_modules.py build_editor_command(), CommitHistory, the diff toolbar's info_text(), commit_position().
 
 
 gitesh/assets/

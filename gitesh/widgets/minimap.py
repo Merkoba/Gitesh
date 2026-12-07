@@ -232,14 +232,31 @@ class Minimap(tk.Canvas):
 
     def scroll_to_pixel(self, y: float) -> None:
         """Scroll so the rectangle's top sits under the mouse (minus the grab offset)."""
-        fraction = (y - self.drag_offset) / max(self.content_height(), 1)
-        fraction = min(max(fraction, 0.0), max(1.0 - self.drag_span, 0.0))
+        fraction, at_end = drag_fraction(
+            y - self.drag_offset, self.content_height(), self.drag_span
+        )
 
         # Move the rectangle right away, keeping its size fixed during the drag.
         self.first = fraction
         self.last = fraction + self.drag_span
         self.update_view()
-        self.on_scroll_to(fraction)
+
+        # The rectangle's span is an estimate (viewport / line height) and the text
+        # scrolls by whole lines, so pinned at the bottom it asks for the real end
+        # instead of stopping a few pixels short.
+        self.on_scroll_to(1.0 if at_end else fraction)
+
+
+def drag_fraction(top: float, height: float, span: float) -> tuple[float, bool]:
+    """Document fraction for a view rectangle whose top is at pixel top.
+
+    Clamped so the rectangle stays inside the minimap; the flag is True when
+    it's pinned at the bottom (the view should go to the very end).
+    """
+
+    limit = max(1.0 - span, 0.0)
+    fraction = min(max(top / max(height, 1), 0.0), limit)
+    return fraction, fraction >= limit
 
 
 def line_shape(text: str) -> tuple[int, int]:

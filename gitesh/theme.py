@@ -22,6 +22,7 @@ class Colors:
     sash = "#1f232a"
     pill = "#2a2f3a"
     menu_bg = "#1e2129"
+    menu_border = "#454c5c"
     toast_bg = "#20242c"
 
     # Text

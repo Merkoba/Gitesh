@@ -305,10 +305,14 @@ class DiffView(tk.Frame):
         return start, start + span
 
     def scroll_to_fraction(self, fraction: float) -> None:
-        """Minimap jump: put the line at that fraction of the document at the top."""
+        """Minimap jump: put the line at that fraction of the document at the top.
+
+        1.0 means the very end (the last line at the bottom of the view).
+        """
+
         total = self.line_count()
 
-        if total <= 0:
+        if total <= 0 or fraction >= 1.0:
             self.text.yview_moveto(fraction)
             return
 

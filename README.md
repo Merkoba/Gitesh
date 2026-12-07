@@ -44,7 +44,7 @@ tested.
   (untracked files included, no staging). The **Push** button next to the
   box only pushes: it reads **Push (N)** while there are unpushed commits,
   and is disabled when there's nothing to push, no remote, or a detached
-  HEAD. The first push
+  HEAD. Hover it to see how many commits and files it would upload. The first push
   of a new branch sets its upstream. Click the "pushed" notification to
   open the pushed commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the
@@ -84,8 +84,13 @@ tested.
   and pushes it, after a confirmation. Unpushed commits are pushed first.
   If the tag already exists, nothing happens.
 - **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
-  page, e.g. on GitHub), Copy path, Undo last commit, Undo discard,
-  Remove from list.
+  page, e.g. on GitHub), Copy path, Unpushed commits, Undo last commit,
+  Undo discard, Remove from list.
+- **Unpushed commits** (⋯ menu): lists the commits a push would upload,
+  newest first (the order Undo last commit takes them back), with the files
+  each one changed. Click a file to see that commit's version of it in the
+  diff view (then step with Older/Newer). **Copy file list** copies every
+  changed path once.
 - **Undo last commit** (⋯ menu): removes the last commit after a
   confirmation and puts its changes back in the working tree, uncommitted.
   Its message goes back into the message box. Commits that are already

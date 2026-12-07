@@ -293,13 +293,24 @@ class PlaceholderEntry(tk.Entry):
 
 
 class Tooltip:
-    """A small hint shown when hovering a widget for a moment."""
+    """A small hint shown when hovering a widget for a moment.
 
-    def __init__(self, widget: tk.Widget, text: str) -> None:
+    on_hover runs as soon as the pointer enters, so a hint that needs a git call
+    can start it and deliver the text with set_text(). Empty text shows nothing.
+    """
+
+    def __init__(
+        self,
+        widget: tk.Widget,
+        text: str,
+        on_hover: Callable[[], None] | None = None,
+    ) -> None:
         self.widget = widget
         self.text = text
+        self.on_hover = on_hover
         self.job: str | None = None
         self.window: tk.Toplevel | None = None
+        self.label: tk.Label | None = None
         widget.bind("<Enter>", self.schedule, add="+")
         widget.bind("<Leave>", self.hide, add="+")
         widget.bind("<ButtonPress>", self.hide, add="+")
@@ -308,6 +319,19 @@ class Tooltip:
     def schedule(self, _event: tk.Event[tk.Misc]) -> None:
         self.cancel()
         self.job = self.widget.after(TOOLTIP_DELAY_MS, self.show)
+
+        if self.on_hover is not None:
+            self.on_hover()
+
+    def set_text(self, text: str) -> None:
+        """Change the hint, updating it in place if it's on screen."""
+        self.text = text
+
+        if self.label is not None:
+            try:
+                self.label.configure(text=text)
+            except tk.TclError:
+                pass
 
     def cancel(self) -> None:
         if self.job is not None:
@@ -321,7 +345,7 @@ class Tooltip:
     def show(self) -> None:
         self.job = None
 
-        if not self.widget.winfo_exists():
+        if not self.text or not self.widget.winfo_exists():
             return
 
         x = self.widget.winfo_rootx() + 4
@@ -330,7 +354,7 @@ class Tooltip:
         self.window.wm_overrideredirect(True)
         self.window.wm_geometry(f"+{x}+{y}")
 
-        label = tk.Label(
+        self.label = tk.Label(
             self.window,
             text=self.text,
             bg=Colors.menu_bg,
@@ -341,7 +365,7 @@ class Tooltip:
             justify="left",
         )
 
-        label.pack(padx=1, pady=1)
+        self.label.pack(padx=1, pady=1)
 
     def hide(self, _event: tk.Event[tk.Misc] | None = None) -> None:
         self.cancel()
@@ -353,3 +377,4 @@ class Tooltip:
                 pass
 
             self.window = None
+            self.label = None

@@ -105,3 +105,72 @@ def test_get_status_and_history(repo: Path) -> None:
 
 def test_get_status_missing_folder(tmp_path: Path) -> None:
     assert git.get_status(str(tmp_path / "nope")).error == "Folder not found"
+
+
+# `git log --format=COMMIT_LOG_FORMAT --name-status -M` output: a rename, a copy, a merge.
+COMMIT_LOG = (
+    "\x1eaaa111\x1faaa\x1fSecond\x1f2 minutes ago\n\n"
+    "M\tsrc/a.py\nR087\told name.py\tnew name.py\nC075\tbase.py\tcopy.py\nT\tlink\n"
+    "\x1ebbb222\x1fbbb\x1fMerge branch 'x'\x1f1 hour ago\n"
+    "\x1eccc333\x1fccc\x1fFirst\x1f2 hours ago\n\n"
+    "A\tsrc/a.py\nD\tgone.txt\n"
+)
+
+
+def test_parse_commit_files() -> None:
+    commits = git.parse_commit_files(COMMIT_LOG)
+    assert [c.subject for c in commits] == ["Second", "Merge branch 'x'", "First"]
+    assert (commits[0].short, commits[0].date) == ("aaa", "2 minutes ago")
+
+    assert [(f.status, f.path, f.orig_path) for f in commits[0].files] == [
+        ("M", "src/a.py", None),
+        ("R", "new name.py", "old name.py"),
+        ("A", "copy.py", None),
+        ("M", "link", None),
+    ]
+
+    assert commits[1].files == []
+
+    assert [(f.status, f.path) for f in commits[2].files] == [
+        ("A", "src/a.py"),
+        ("D", "gone.txt"),
+    ]
+
+    assert git.unique_files(commits) == [
+        "copy.py",
+        "gone.txt",
+        "link",
+        "new name.py",
+        "src/a.py",
+    ]
+
+
+def test_unpushed_commits(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+    # Without any remote, every commit is unpushed.
+    commits = git.unpushed_commits(str(repo), has_upstream=False)
+
+    assert [(c.subject, [f.path for f in c.files]) for c in commits] == [
+        ("First", ["a.txt"]),
+    ]
+
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    assert git.unpushed_commits(str(repo), has_upstream=True) == []
+
+    (repo / "b.txt").write_text("b\n")
+    run(repo, "add", "b.txt")
+    run(repo, "commit", "-q", "-m", "Add b")
+    (repo / "a.txt").write_text("changed\n")
+    run(repo, "commit", "-q", "-am", "Change a")
+
+    # Newest first, the order "Undo last commit" takes them back.
+    commits = git.unpushed_commits(str(repo), has_upstream=True)
+
+    assert [(c.subject, [f.path for f in c.files]) for c in commits] == [
+        ("Change a", ["a.txt"]),
+        ("Add b", ["b.txt"]),
+    ]
+
+    assert git.unpushed_count(str(repo), has_upstream=True) == 2

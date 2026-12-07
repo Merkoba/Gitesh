@@ -162,6 +162,18 @@ class DiffPane(tk.Frame):
         self.mode = self.default_mode
         self.load(keep_view=False, refresh_history=True)
 
+    def show_commit_file(self, target: DiffTarget, commit: str) -> None:
+        """Show a file as one commit changed it.
+
+        Falls back to the working copy if the commit isn't in the file's history.
+        """
+
+        self.target = target
+        self.history = None
+        self.position = 0
+        self.mode = self.default_mode
+        self.load(keep_view=False, refresh_history=True, commit=commit)
+
     def notify_change(self, change: FileChange | None, has_head: bool) -> None:
         """Called on every status update of the target's repo; reloads if the file changed."""
         target = self.target
@@ -199,9 +211,18 @@ class DiffPane(tk.Frame):
     # ----- Loading and rendering -----
 
     def load(
-        self, keep_view: bool, refresh_history: bool, anchor_line: int | None = None
+        self,
+        keep_view: bool,
+        refresh_history: bool,
+        anchor_line: int | None = None,
+        commit: str | None = None,
     ) -> None:
-        """Build the document in a background thread, then render it."""
+        """Build the document in a background thread, then render it.
+
+        commit (a full sha) picks that commit's version from the history
+        instead of the current position.
+        """
+
         target = self.target
 
         if target is None:
@@ -226,6 +247,9 @@ class DiffPane(tk.Frame):
             )
 
             index = min(position, len(entries))
+
+            if commit is not None:
+                index = commit_position(entries, commit)
 
             if index == 0:
                 doc = load_working_doc(
@@ -424,3 +448,12 @@ class DiffPane(tk.Frame):
         self.nav_doc = self.doc
         self.nav_top = self.view.top_line()
         self.nav_current = line
+
+
+def commit_position(entries: list[HistoryEntry], commit: str) -> int:
+    """Position of a commit in a file's history (1 = newest), 0 if it isn't there."""
+    for index, entry in enumerate(entries):
+        if entry.commit == commit:
+            return index + 1
+
+    return 0

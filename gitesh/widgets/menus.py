@@ -26,17 +26,23 @@ class MenuItem:
 
 
 def build_menu(parent: tk.Misc, items: list[MenuItem]) -> tk.Menu:
-    """Create a tk.Menu from MenuItems."""
+    """Create a tk.Menu from MenuItems.
+
+    A menu's 3D border is shaded from its background, which is nearly invisible on
+    the dark theme. So the menu's own background is the border color, shown by the
+    1px border only, and every entry paints itself with the real menu background.
+    """
+
     menu = tk.Menu(
         parent,
         tearoff=False,
-        bg=Colors.menu_bg,
+        bg=Colors.menu_border,
         fg=Colors.text,
         activebackground=Colors.select,
         activeforeground=Colors.text_bright,
         disabledforeground=Colors.text_faint,
         bd=1,
-        relief="solid",
+        relief="flat",
         activeborderwidth=0,
         font=FONT_UI,
     )
@@ -45,23 +51,30 @@ def build_menu(parent: tk.Misc, items: list[MenuItem]) -> tk.Menu:
         state: Literal["normal", "disabled"] = "normal" if item.enabled else "disabled"
         command = item.command or (lambda: None)
         label = f"  {item.label}    "
+        background = Colors.menu_bg
 
         if item.separator:
-            menu.add_separator()
+            menu.add_separator(background=background)
         elif item.children is not None:
             menu.add_cascade(
-                label=label, menu=build_menu(menu, item.children), state=state
+                label=label,
+                menu=build_menu(menu, item.children),
+                state=state,
+                background=background,
             )
         elif item.danger:
             menu.add_command(
                 label=label,
                 command=command,
                 state=state,
+                background=background,
                 foreground=Colors.danger,
                 activeforeground=Colors.danger,
             )
         else:
-            menu.add_command(label=label, command=command, state=state)
+            menu.add_command(
+                label=label, command=command, state=state, background=background
+            )
 
     return menu
 

@@ -9,7 +9,7 @@ import pytest
 from gitesh.editor import build_editor_command
 from gitesh.git import FileChange, HistoryEntry
 from gitesh.history import MAX_MESSAGES, CommitHistory
-from gitesh.widgets.diff_pane import DiffTarget
+from gitesh.widgets.diff_pane import DiffTarget, commit_position
 from gitesh.widgets.diff_toolbar import info_text
 
 VALUES = {"file": "/r/a b.py", "relfile": "a b.py", "line": "7", "repo": "/r"}
@@ -66,3 +66,14 @@ def test_info_text() -> None:
     assert info_text(target, [entry], 0).endswith("1 commit(s) touched this file")
     assert info_text(target, None, 2) == "Version 2"
     assert info_text(target, [entry], 1).endswith("(as old.py)")
+
+
+def test_commit_position() -> None:
+    entries = [
+        HistoryEntry("c2", "c2", "New", "T", "now", "c1", "a.py", "a.py"),
+        HistoryEntry("c1", "c1", "Old", "T", "then", None, "a.py", "a.py"),
+    ]
+
+    assert commit_position(entries, "c2") == 1
+    assert commit_position(entries, "c1") == 2
+    assert commit_position(entries, "missing") == 0

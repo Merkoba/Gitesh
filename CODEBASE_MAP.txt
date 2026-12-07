@@ -75,8 +75,8 @@ app.py                App: main window and controller.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
                           picks the next/previous changed file across expanded cards (wrap_sound when it wraps).
-actions.py            RepoActions: commit, push (notify_push(): desktop notification on success/failure
-                      when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm -> push -> tag),
+actions.py            RepoActions: commit, push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
+                      when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm if confirm_tag -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
@@ -128,7 +128,8 @@ system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_
                       (from platformdirs: XDG on Linux, ~/Library on macOS, %APPDATA% / %LOCALAPPDATA% on Windows),
                       NO_WINDOW_FLAGS (no console windows for git on Windows), try_lock() (non-blocking
                       exclusive file lock: flock / msvcrt), write_text_atomic() (temp file + replace, used
-                      for the settings, window and message history files), open_command().
+                      for the settings, window and message history files), open_command(),
+                      CONTEXT_MENU_EVENTS (right-click events per OS).
 syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
                       thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,
                       split at hunks. token_kind() maps Pygments tokens to TOKEN_KINDS. Skipped above
@@ -158,7 +159,7 @@ theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, SYN
                       (FONT_UI, FONT_MONO, ...), Fonts (creates and reconfigures them),
                       setup_styles() (dark Tk palette, thin ttk scrollbars).
 confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
-                      create_tag, undo_commit, remove_repo, restore_defaults, discard_edits.
+                      push (confirm_push setting), create_tag, undo_commit, remove_repo, restore_defaults, discard_edits.
 
 
 gitesh/widgets/
@@ -179,8 +180,8 @@ find_bar.py           FindBar: find bar for a tk.Text (query, counter, ↑ ↓ �
                       and the diff pane (Ctrl+F, App binds it on the main window -> DiffPane.open_find()).
 toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
                       and an optional on_click for the whole body (push toast opens the commit).
-menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget; the
-                      previous popup is destroyed when a new one opens). The menu's bg is the border
+menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget),
+                      popup_at_pointer() (context menus); new_popup() destroys the previous popup. The menu's bg is the border
                       color (Colors.menu_border), each entry paints Colors.menu_bg.
 unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (newest first) with their files,
                       Copy file list, Undo last commit… (on_undo; the list reopens after an undo);
@@ -216,6 +217,7 @@ diff_view.py          DiffView: gutter + text + Minimap + horizontal scrollbar +
                       inserts a DiffDoc in one call per widget, keeps the gutter / minimap / scrollbar in sync
                       with the text, answers line queries (top_line, bottom_line, view_lines) and scrolls
                       (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (arrow keys -> navigate).
+                      Right-click menu on the text (show_context_menu): Copy the selection, Select all.
 image_view.py         ImageView (placed over the DiffView for image documents): ImagePanel per version, side by
                       side, refitted on resize (debounced), checkerboard for transparency, animations with after().
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
@@ -241,6 +243,7 @@ test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commi
                       (repo fixture), parse_activity_log(), parse_recent_tags().
 test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
 test_actions.py       RepoActions.push_hint() caching, with a fake App and runner.
+test_confirms.py      Confirmation texts that depend on the repo state (push).
 test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.

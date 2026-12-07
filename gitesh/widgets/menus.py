@@ -79,18 +79,26 @@ def build_menu(parent: tk.Misc, items: list[MenuItem]) -> tk.Menu:
     return menu
 
 
-def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
-    """Show a menu right below the anchor widget, aligned to its right edge."""
-    # A popup can't be destroyed right after tk_popup (it returns while the menu is
-    # still open on X11), so the previous one is destroyed here instead of piling up.
+def new_popup(parent: tk.Widget, items: list[MenuItem]) -> tk.Menu:
+    """Build a popup menu, destroying the previous one.
+
+    A popup can't be destroyed right after tk_popup (it returns while the menu is
+    still open on X11), so the previous one is destroyed here instead of piling up.
+    """
     for old in last_popup:
         try:
             old.destroy()
         except tk.TclError:
             pass
 
-    menu = build_menu(anchor, items)
+    menu = build_menu(parent, items)
     last_popup[:] = [menu]
+    return menu
+
+
+def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
+    """Show a menu right below the anchor widget, aligned to its right edge."""
+    menu = new_popup(anchor, items)
     menu.update_idletasks()
     x = anchor.winfo_rootx() + anchor.winfo_width() - menu.winfo_reqwidth()
     y = anchor.winfo_rooty() + anchor.winfo_height() + 2
@@ -98,3 +106,10 @@ def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
     # On X11 tk_popup returns immediately and the menu keeps a grab while open.
     # That grab is what lets a click outside close it, so it must not be released here.
     menu.tk_popup(max(x, 0), y)
+
+
+def popup_at_pointer(
+    parent: tk.Widget, items: list[MenuItem], event: tk.Event[tk.Misc]
+) -> None:
+    """Show a context menu at the mouse pointer (event is the click that opened it)."""
+    new_popup(parent, items).tk_popup(event.x_root, event.y_root)

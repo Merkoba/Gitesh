@@ -15,8 +15,10 @@ from tkinter import ttk
 
 from gitesh.diff import DiffDoc
 from gitesh.diff_layout import build_render_args, gutter_width, longest_line
+from gitesh.system import CONTEXT_MENU_EVENTS
 from gitesh.theme import FONT_MONO, FONT_UI, SYNTAX_COLORS, Colors
 from gitesh.widgets.image_view import ImageView
+from gitesh.widgets.menus import MenuItem, popup_at_pointer
 from gitesh.widgets.minimap import Minimap
 from gitesh.widgets.wheel import wheel_steps
 
@@ -156,6 +158,9 @@ class DiffView(tk.Frame):
             for key, step in NAV_KEYS.items():
                 widget.bind(key, self.make_arrow_handler(step))
 
+        for event in CONTEXT_MENU_EVENTS:
+            self.text.bind(event, self.show_context_menu)
+
         self.notice = tk.Label(
             self,
             text="",
@@ -183,6 +188,40 @@ class DiffView(tk.Frame):
             return "break"
 
         return handler
+
+    def selected_text(self) -> str:
+        """The text selected with the mouse, or an empty string."""
+        try:
+            return self.text.get("sel.first", "sel.last")
+        except tk.TclError:
+            return ""
+
+    def copy_selection(self) -> None:
+        """Put the selected text on the clipboard."""
+        selected = self.selected_text()
+
+        if selected:
+            self.clipboard_clear()
+            self.clipboard_append(selected)
+
+    def select_all(self) -> None:
+        self.text.tag_add("sel", "1.0", "end-1c")
+
+    def show_context_menu(self, event: tk.Event[tk.Misc]) -> str:
+        """Right-click menu of the text: Copy (the selection) and Select all."""
+        has_text = self.line_count() > 0
+
+        items = [
+            MenuItem(
+                "Copy", command=self.copy_selection, enabled=bool(self.selected_text())
+            ),
+            MenuItem("Select all", command=self.select_all, enabled=has_text),
+        ]
+
+        popup_at_pointer(self.text, items, event)
+
+        # "break" keeps Control+click (macOS) from also starting a selection.
+        return "break"
 
     # ----- Content -----
 

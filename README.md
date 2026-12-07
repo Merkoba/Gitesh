@@ -96,6 +96,8 @@ tested.
   of the file. Only commits that changed the file are shown, and renames
   are followed.
 - **Open** the file in your editor, at the line you're looking at.
+- **Copy**: select text in the diff with the mouse and copy it with
+  **Ctrl+C** or the right-click menu (which also has **Select all**).
 - **Find** (**Ctrl+F**): search the file shown, ignoring case. Every match is
   highlighted; **Enter** / **Shift+Enter** jump to the next or previous one
   and **Escape** closes the bar. The search stays open while you move to
@@ -104,8 +106,9 @@ tested.
   Discards can be undone from the notification or later from the
   repository's **⋯** menu (until Gitesh is closed).
 - **Tag**: tags the current commit with the total commit count (e.g. `1200`)
-  and pushes it, after a confirmation. Unpushed commits are pushed first.
-  If the tag already exists, nothing happens.
+  and pushes it, after a confirmation (unless `confirm_tag` is off).
+  Unpushed commits are pushed first. If the tag already exists, nothing
+  happens.
 - **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
   page, e.g. on GitHub), Copy path, Unpushed commits, Undo last commit,
   Undo discard, Remove from list.
@@ -186,6 +189,8 @@ or previous match, Escape closes it.
 | --- | --- | --- |
 | `editor` | `"code -g {file}:{line}"` | Command used by "Open" (see placeholders below) |
 | `push_on_commit` | `false` | Push automatically after each commit |
+| `confirm_push` | `false` | Ask for confirmation before pushing (automatic pushes from `push_on_commit` never ask) |
+| `confirm_tag` | `true` | Ask for confirmation before creating and pushing a tag |
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |

@@ -21,6 +21,12 @@ from gitesh.info import APP_ID
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 
+# Mouse events that open a context menu. On macOS the right button is Button-2 in
+# Tk 8.6 and Button-3 in Tk 8.7+, and Control+click is the usual alternative.
+CONTEXT_MENU_EVENTS = (
+    ("<Button-2>", "<Button-3>", "<Control-Button-1>") if IS_MAC else ("<Button-3>",)
+)
+
 # Keeps git and other helpers from flashing a console window on Windows.
 if sys.platform == "win32":
     NO_WINDOW_FLAGS = subprocess.CREATE_NO_WINDOW

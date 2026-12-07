@@ -39,6 +39,23 @@ def discard_all(repo_name: str, count: int, untracked: int) -> ConfirmSpec:
     )
 
 
+def push(repo_name: str, branch: str, ahead: int, upstream: str | None) -> ConfirmSpec:
+    """Pushing the current branch (only when the confirm_push setting is on)."""
+    commits = "1 commit" if ahead == 1 else f"{ahead} commits"
+
+    if upstream is None:
+        detail = f"{branch} has no upstream yet: it is pushed to the remote and set to track it."
+    else:
+        detail = f"{commits} on {branch} will be pushed to {upstream}."
+
+    return ConfirmSpec(
+        title="Push",
+        message=f"Push {repo_name}?",
+        detail=detail,
+        confirm_text="Push",
+    )
+
+
 def create_tag(repo_name: str, tag: str, ahead: int) -> ConfirmSpec:
     """Creating and pushing a commit-count tag."""
     detail = f"The tag points to the current commit and is pushed right away.\nThe tag name is the total number of commits ({tag})."

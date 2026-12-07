@@ -108,7 +108,7 @@ class RepoActions:
             state.card.clear_message()
 
             if self.app.settings.push_on_commit:
-                self.push(path)
+                self.push(path, confirm=False)
 
         self.app.run_repo_task(
             path,
@@ -118,8 +118,12 @@ class RepoActions:
             "Commit failed",
         )
 
-    def push(self, path: str) -> None:
-        """Push the current branch (sets the upstream on the first push)."""
+    def push(self, path: str, confirm: bool = True) -> None:
+        """Push the current branch (sets the upstream on the first push).
+
+        Asks first when the confirm_push setting is on, unless confirm is False
+        (automatic pushes after a commit).
+        """
         state = self.state(path)
 
         if state is None:
@@ -127,6 +131,14 @@ class RepoActions:
 
         status = state.status
         has_upstream = status is not None and status.upstream is not None
+
+        if confirm and self.app.settings.confirm_push and status is not None:
+            spec = confirms.push(
+                state.entry.name, status.branch, status.ahead, status.upstream
+            )
+
+            if not ask_confirm(self.app.root, spec):
+                return
 
         # The count is taken in the worker: the status can predate a commit (push_on_commit).
         def work() -> tuple[int, str | None]:
@@ -355,9 +367,9 @@ class RepoActions:
 
                 return
 
-            if not ask_confirm(
-                self.app.root, confirms.create_tag(state.entry.name, name, ahead)
-            ):
+            spec = confirms.create_tag(state.entry.name, name, ahead)
+
+            if self.app.settings.confirm_tag and not ask_confirm(self.app.root, spec):
                 return
 
             def work() -> None:

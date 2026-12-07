@@ -45,6 +45,13 @@ editor = "code -g {file}:{line}"
 # Push automatically after each commit
 push_on_commit = false
 
+# Ask for confirmation before pushing (the Push button and the ⋯ menu).
+# Automatic pushes from push_on_commit never ask.
+confirm_push = false
+
+# Ask for confirmation before creating and pushing a tag (the Tag button)
+confirm_tag = true
+
 # Show a desktop notification when a push or a tag finishes (succeeds or fails)
 # while the window is unfocused. Uses notify-send (libnotify) on Linux,
 # the notification center on macOS. Not available on Windows.
@@ -126,6 +133,8 @@ class Settings:
 
     editor: str = "code -g {file}:{line}"
     push_on_commit: bool = False
+    confirm_push: bool = False
+    confirm_tag: bool = True
     notify_on_push: bool = True
     default_commit_message: str = "Mods"
     poll_interval: float = 2.0
@@ -149,6 +158,8 @@ class Settings:
 SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "editor": (str,),
     "push_on_commit": (bool,),
+    "confirm_push": (bool,),
+    "confirm_tag": (bool,),
     "notify_on_push": (bool,),
     "default_commit_message": (str,),
     "poll_interval": (int, float),

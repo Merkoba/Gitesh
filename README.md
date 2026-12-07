@@ -13,8 +13,6 @@ Linux only.
 
 ![](screenshot.png)
 
----
-
 ## Features
 
 - **Multi-repo panel**: every registered repository gets a card with its

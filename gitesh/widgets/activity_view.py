@@ -77,11 +77,12 @@ class ActivityView(tk.Frame):
             spacing3=2,
             insertwidth=0,
             takefocus=0,
-            selectbackground=Colors.select,
-            selectforeground=Colors.text_bright,
-            inactiveselectbackground=Colors.select,
             state="disabled",
         )
+
+        # Without the Text class bindings the mouse can't select text (drag,
+        # double / triple click). Wheel scrolling goes through the wheel router.
+        text.bindtags(tuple(tag for tag in text.bindtags() if tag != "Text"))
 
         self.scrollbar = ttk.Scrollbar(
             self,
@@ -197,12 +198,11 @@ class ActivityView(tk.Frame):
         line = self.line_at(event)
         self.set_hover(line if line in self.layout.actions else None)
 
-    def on_press(self, event: tk.Event[tk.Misc]) -> str | None:
-        """Arm a clickable line; presses elsewhere select text as usual."""
+    def on_press(self, event: tk.Event[tk.Misc]) -> None:
+        """Arm a clickable line (presses elsewhere do nothing)."""
         line = self.line_at(event)
         self.pressed_line = line if line in self.layout.actions else None
         self.press_xy = (event.x, event.y)
-        return "break" if self.pressed_line is not None else None
 
     def on_release(self, event: tk.Event[tk.Misc]) -> str | None:
         """Act on the clicked line (press and release on the same line)."""

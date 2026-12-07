@@ -30,6 +30,7 @@ from gitesh.theme import Colors
 from gitesh.widgets.activity_view import ActivityView
 from gitesh.widgets.diff_toolbar import DiffToolbar
 from gitesh.widgets.diff_view import CHANGE_CONTEXT, DiffView
+from gitesh.widgets.find_bar import FindBar
 
 # Lines left free at the bottom of the view when lumping changes into one group.
 GROUP_BOTTOM_MARGIN = 2
@@ -126,6 +127,18 @@ class DiffPane(tk.Frame):
         self.view = DiffView(self, on_navigate=self.navigate)
         self.view.pack(fill="both", expand=True)
 
+        # Under the view, hidden until Ctrl+F. Starts from the top line in view.
+        self.find_bar = FindBar(
+            self,
+            self.view.text,
+            placeholder="Find in this file",
+            pack_options={"fill": "x", "side": "bottom", "before": self.view},
+            bg=Colors.toolbar,
+            padx=12,
+            pady=6,
+            start_index="@0,0",
+        )
+
         # Shown over the view while no file is selected (it starts out loading).
         self.activity = ActivityView(self, on_action=on_activity)
         self.activity.place(in_=self.view, x=0, y=0, relwidth=1, relheight=1)
@@ -220,6 +233,7 @@ class DiffPane(tk.Frame):
         self.doc = None
         self.view.clear()
         self.view.hide_notice()
+        self.find_bar.close(focus=False)
         self.update_controls()
         self.activity.place(in_=self.view, x=0, y=0, relwidth=1, relheight=1)
         self.activity.lift()
@@ -227,6 +241,13 @@ class DiffPane(tk.Frame):
 
     def showing_activity(self) -> bool:
         return self.target is None
+
+    def open_find(self) -> None:
+        """Ctrl+F: search the text of the file shown (not the overview or images)."""
+        if self.doc is None or self.doc.images or self.doc.notice:
+            return
+
+        self.find_bar.open()
 
     # ----- Loading and rendering -----
 
@@ -326,6 +347,9 @@ class DiffPane(tk.Frame):
 
         if not doc.notice and not doc.images:
             self.restore_view(doc, view, anchor_line)
+
+        # An open find bar keeps its query and searches the new text.
+        self.find_bar.refresh()
 
     def restore_view(
         self, doc: DiffDoc, view: tuple[float, float] | None, anchor_line: int | None

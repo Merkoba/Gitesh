@@ -96,6 +96,10 @@ tested.
   of the file. Only commits that changed the file are shown, and renames
   are followed.
 - **Open** the file in your editor, at the line you're looking at.
+- **Find** (**Ctrl+F**): search the file shown, ignoring case. Every match is
+  highlighted; **Enter** / **Shift+Enter** jump to the next or previous one
+  and **Escape** closes the bar. The search stays open while you move to
+  other files or versions.
 - **Discard** a single file or **Discard all**, both behind a confirmation.
   Discards can be undone from the notification or later from the
   repository's **⋯** menu (until Gitesh is closed).
@@ -121,7 +125,7 @@ tested.
 - **Live updates**: repositories are checked every couple of seconds while
   the window is focused, and right away when you come back to it. Each card
   also has its own **↻** refresh button.
-- **Text settings**: a commented TOML file edited inside the app, with Save
+- **Text settings**: a commented TOML file edited inside the app, with Save,
   Restore defaults and a Find bar (Ctrl+F).
 
 ## Running
@@ -175,6 +179,8 @@ and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_
 **Restore defaults** resets everything except your repositories.
 **Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter jump to the next
 or previous match, Escape closes it.
+
+![Settings editor](settings.png)
 
 | Setting | Default | Description |
 | --- | --- | --- |

@@ -119,6 +119,8 @@ class App:
         for key, step in NAV_KEYS.items():
             self.root.bind(key, self.make_nav_handler(step))
 
+        self.root.bind("<Control-f>", lambda _event: self.diff_pane.open_find())
+
         if settings_error:
             message = f"{settings_error}\n\nThe defaults are used until the file is fixed (⚙ Settings)."
 

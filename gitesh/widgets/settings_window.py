@@ -26,8 +26,9 @@ from gitesh.theme import (
     FONT_UI_TITLE,
     Colors,
 )
-from gitesh.widgets.common import FlatButton, PlaceholderEntry
+from gitesh.widgets.common import FlatButton
 from gitesh.widgets.dialogs import Modal, ask_confirm
+from gitesh.widgets.find_bar import FindBar
 from gitesh.widgets.repo_wizard import RepoWizard
 
 KEY_RE = re.compile(r"^\s*([A-Za-z0-9_\-]+)\s*=")
@@ -41,38 +42,6 @@ TOML_TAGS = {
     "toml_string": Colors.toml_string,
     "toml_value": Colors.toml_value,
 }
-
-# Find bar highlights: every match, and the one the cursor is on (drawn above the others).
-FIND_TAGS = {
-    "find_match": Colors.find_match,
-    "find_current": Colors.find_current,
-}
-
-
-def find_matches(text: str, query: str) -> list[tuple[int, int]]:
-    """Character spans (start, end) of every case-insensitive occurrence of query."""
-    if not query:
-        return []
-
-    return [
-        (match.start(), match.end())
-        for match in re.finditer(re.escape(query), text, re.IGNORECASE)
-    ]
-
-
-def match_index(
-    matches: list[tuple[int, int]], offset: int, backwards: bool = False
-) -> int | None:
-    """Index of the first match starting at or after offset (or the last one
-    starting before it when going backwards), wrapping around the ends."""
-    if not matches:
-        return None
-
-    if backwards:
-        before = [i for i, (start, _end) in enumerate(matches) if start < offset]
-        return before[-1] if before else len(matches) - 1
-
-    return next((i for i, (start, _end) in enumerate(matches) if start >= offset), 0)
 
 
 def comment_start(line: str) -> int | None:
@@ -137,12 +106,6 @@ class SettingsWindow(Modal):
         super().__init__(parent, "Gitesh settings", resizable=True)
         self.on_saved = on_saved
         self.highlight_job: str | None = None
-        self.find_matches: list[tuple[int, int]] = []
-        self.find_current: int | None = None
-        self.find_query = ""
-
-        # Where the search starts as the query is typed, so the current match stays put.
-        self.find_anchor = 0
 
         try:
             self.original = read_settings_text()
@@ -223,7 +186,7 @@ class SettingsWindow(Modal):
         FlatButton(
             buttons,
             "Find…",
-            self.open_find,
+            lambda: self.find_bar.open(),
             padx=14,
             pady=6,
             tooltip="Find text in the settings (Ctrl+F)",
@@ -231,7 +194,6 @@ class SettingsWindow(Modal):
 
         box = tk.Frame(self, bg=Colors.border)
         box.pack(fill="both", expand=True, padx=20)
-        self.build_find_bar(box)
 
         self.text = tk.Text(
             box,
@@ -265,12 +227,22 @@ class SettingsWindow(Modal):
         for tag, color in TOML_TAGS.items():
             self.text.tag_configure(tag, foreground=color)
 
-        for tag, color in FIND_TAGS.items():
-            self.text.tag_configure(tag, background=color)
+        # Between the text and the footer, hidden until Ctrl+F.
+        self.find_bar = FindBar(
+            self,
+            self.text,
+            placeholder="Find in settings",
+            pack_options={
+                "fill": "x",
+                "side": "bottom",
+                "pady": (10, 0),
+                "before": box,
+            },
+            padx=20,
+        )
 
         self.text.bind("<Control-f>", self.on_find_key)
         self.bind("<Control-f>", self.on_find_key)
-
         self.text.insert("1.0", self.original)
         self.text.edit_reset()
         self.text.bind("<<Modified>>", self.on_modified)
@@ -304,176 +276,12 @@ class SettingsWindow(Modal):
     def run_highlight(self) -> None:
         self.highlight_job = None
         highlight_toml(self.text)
-
-        # Keep the find highlights in step with the edited text (without moving the cursor).
-        if self.find_bar.winfo_ismapped():
-            self.search(self.cursor_offset(), move=False)
-
-    def build_find_bar(self, box: tk.Frame) -> None:
-        """The find bar under the text: query, match count, Prev / Next / Close.
-        Hidden until opened with Ctrl+F or the Find button."""
-        self.find_box = box
-        self.find_bar = tk.Frame(self, bg=Colors.panel, padx=20)
-        self.find_entry = PlaceholderEntry(self.find_bar, "Find in settings")
-        self.find_entry.pack(side="left", fill="x", expand=True)
-
-        self.find_count = tk.Label(
-            self.find_bar,
-            font=FONT_UI_SMALL,
-            fg=Colors.text_dim,
-            bg=Colors.panel,
-            width=12,
-        )
-
-        self.find_count.pack(side="left", padx=(8, 0))
-
-        FlatButton(
-            self.find_bar, "↑", lambda: self.find_step(True), tooltip="Previous match"
-        ).pack(side="left", padx=(4, 0))
-
-        FlatButton(
-            self.find_bar, "↓", lambda: self.find_step(False), tooltip="Next match"
-        ).pack(side="left", padx=(4, 0))
-
-        FlatButton(
-            self.find_bar, "✕", self.close_find, kind="ghost", tooltip="Close (Esc)"
-        ).pack(side="left", padx=(4, 0))
-
-        self.find_entry.bind("<KeyRelease>", self.on_find_typed)
-        self.find_entry.bind("<Return>", lambda _event: self.on_find_enter(False))
-        self.find_entry.bind("<KP_Enter>", lambda _event: self.on_find_enter(False))
-        self.find_entry.bind("<Shift-Return>", lambda _event: self.on_find_enter(True))
-        self.find_entry.bind("<Escape>", self.on_find_escape)
+        self.find_bar.refresh()
 
     def on_find_key(self, _event: tk.Event[tk.Misc]) -> str:
         # "break" stops Tk's own Ctrl+F in the text (move forward one character).
-        self.open_find()
+        self.find_bar.open()
         return "break"
-
-    def open_find(self) -> None:
-        """Show the find bar and focus it, starting with the selected text if any."""
-        if not self.find_bar.winfo_ismapped():
-            self.find_bar.pack(
-                fill="x", side="bottom", pady=(10, 0), before=self.find_box
-            )
-
-        try:
-            selected = self.text.get("sel.first", "sel.last")
-        except tk.TclError:
-            selected = ""
-
-        if selected and "\n" not in selected:
-            self.find_entry.set_value(selected)
-            self.find_anchor = len(self.text.get("1.0", "sel.first"))
-        else:
-            self.find_anchor = self.cursor_offset()
-
-        self.find_entry.focus_set()
-        self.find_entry.select_range(0, "end")
-        self.find_query = self.find_entry.value()
-        self.search(self.find_anchor)
-
-    def close_find(self) -> None:
-        """Hide the find bar, leaving the current match selected in the text."""
-        current = self.current_span()
-        self.find_bar.pack_forget()
-        self.find_query = ""
-        self.find_matches = []
-        self.find_current = None
-
-        for tag in FIND_TAGS:
-            self.text.tag_remove(tag, "1.0", "end")
-
-        if current is not None:
-            self.text.tag_remove("sel", "1.0", "end")
-            self.text.tag_add("sel", *current)
-
-        self.text.focus_set()
-
-    def on_find_escape(self, _event: tk.Event[tk.Misc]) -> str:
-        # "break" keeps Escape from also closing the whole settings window.
-        self.close_find()
-        return "break"
-
-    def on_find_typed(self, _event: tk.Event[tk.Misc]) -> None:
-        # Only search again when the query changed (not on Enter or arrow keys).
-        query = self.find_entry.value()
-
-        if query != self.find_query:
-            self.find_query = query
-            self.search(self.find_anchor)
-
-    def cursor_offset(self) -> int:
-        """The text cursor as a character offset from the start."""
-        return len(self.text.get("1.0", "insert"))
-
-    def offset_index(self, offset: int) -> str:
-        """Tk text index of a character offset."""
-        return f"1.0 + {offset} chars"
-
-    def current_span(self) -> tuple[str, str] | None:
-        """Tk indexes of the current match, if any."""
-        if self.find_current is None:
-            return None
-
-        start, end = self.find_matches[self.find_current]
-        return self.offset_index(start), self.offset_index(end)
-
-    def search(self, offset: int, move: bool = True) -> None:
-        """Highlight every match and make the first one at or after offset current."""
-        self.find_matches = find_matches(self.current_text(), self.find_query)
-        self.text.tag_remove("find_match", "1.0", "end")
-
-        for start, end in self.find_matches:
-            self.text.tag_add(
-                "find_match", self.offset_index(start), self.offset_index(end)
-            )
-
-        self.set_current(match_index(self.find_matches, offset), move)
-
-    def on_find_enter(self, backwards: bool) -> str:
-        self.find_step(backwards)
-        return "break"
-
-    def find_step(self, backwards: bool) -> None:
-        """Move to the next (or previous) match, wrapping around the ends."""
-        if self.find_query != self.find_entry.value():
-            self.find_query = self.find_entry.value()
-            self.search(self.find_anchor)
-
-        if self.find_current is None:
-            return
-
-        start = self.find_matches[self.find_current][0]
-        offset = start if backwards else start + 1
-        self.set_current(match_index(self.find_matches, offset, backwards))
-
-        # Typing more of the query continues from the match reached.
-        if self.find_current is not None:
-            self.find_anchor = self.find_matches[self.find_current][0]
-
-    def set_current(self, index: int | None, move: bool = True) -> None:
-        """Mark a match as current, update the count label and, with move,
-        put the cursor on it and scroll it into view."""
-        self.find_current = index
-        self.text.tag_remove("find_current", "1.0", "end")
-        span = self.current_span()
-
-        if span is not None:
-            self.text.tag_add("find_current", *span)
-
-        if span is not None and move:
-            self.text.mark_set("insert", span[0])
-            self.text.see(span[0])
-
-        if not self.find_query:
-            self.find_count.configure(text="", fg=Colors.text_dim)
-        elif index is None:
-            self.find_count.configure(text="No matches", fg=Colors.danger)
-        else:
-            self.find_count.configure(
-                text=f"{index + 1} of {len(self.find_matches)}", fg=Colors.text_dim
-            )
 
     def save(self) -> None:
         """Validate and save. On errors keep the window open and explain."""

@@ -141,6 +141,8 @@ editor.py             build_editor_command() with placeholders {file} {relfile} 
                       open_in_editor(), open_folder() / open_url() (system_open: xdg-open / open / os.startfile),
                       notify() (notify-send, osascript on macOS),
                       launch() (detached Popen).
+find.py               Tk-free text search for the find bars: find_matches() (case-insensitive spans),
+                      match_index() (next / previous match, wrapping), count_text() ("2 of 7").
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
                       <state dir>/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
@@ -172,6 +174,9 @@ scroll_frame.py       ScrollFrame: canvas + inner frame, thin auto-hiding scroll
 dialogs.py            Modal base (centered, grabs input, restores a parent's grab), ConfirmSpec,
                       ConfirmDialog + ask_confirm() (generic confirm system), ErrorDialog +
                       show_error() (with copyable command output).
+find_bar.py           FindBar: find bar for a tk.Text (query, counter, ↑ ↓ ✕), hidden until open(); highlights
+                      matches with FIND_TAGS, refresh() after the text changes. Used by the settings editor
+                      and the diff pane (Ctrl+F, App binds it on the main window -> DiffPane.open_find()).
 toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
                       and an optional on_click for the whole body (push toast opens the commit).
 menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget; the
@@ -196,7 +201,8 @@ diff_pane.py          DiffPane: the controller of the right pane, made of a Diff
                       restore_view() scrolls. notify_change() reloads when the file changes on disk.
                       show_commit_file() opens a file at a commit (commit_position() in its history).
                       current_line() gives {line} for the editor. clear() shows the ActivityView over the
-                      DiffView (on_activity_shown -> App.refresh_activity), showing_activity(). Up/Down navigation:
+                      DiffView (on_activity_shown -> App.refresh_activity), showing_activity(). open_find()
+                      shows the FindBar under the view (text files only); render() refreshes its matches. Up/Down navigation:
                       navigate() steps through change_groups() (blocks lumped by view height) as one
                       trail across files: past the first/last group it asks App.navigate_file() for
                       another file (pending_land = land on its first/last group), so Prev retraces Next.
@@ -217,7 +223,7 @@ minimap.py            Minimap canvas: line silhouettes and change markers, view 
                       drag_fraction(): dragging to the bottom scrolls to the very end.
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
                       Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm,
-                      find bar (Ctrl+F; find_matches() / match_index() pick the matches, case-insensitive).
+                      FindBar (Ctrl+F or the Find… button).
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
 
@@ -240,7 +246,7 @@ test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
-test_settings_window.py  find_matches() and match_index() (wrapping) of the settings find bar.
+test_find.py          find_matches(), match_index() (wrapping) and count_text() of the find bars.
 test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position().
 
 

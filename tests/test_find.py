@@ -1,8 +1,8 @@
-"""Settings editor helpers: the find bar's matching and match stepping."""
+"""Find bar helpers: matching, match stepping and the counter text."""
 
 from __future__ import annotations
 
-from gitesh.widgets.settings_window import find_matches, match_index
+from gitesh.find import count_text, find_matches, match_index
 
 
 def test_find_matches_case_insensitive() -> None:
@@ -30,3 +30,9 @@ def test_match_index_backward_wraps() -> None:
 
 def test_match_index_no_matches() -> None:
     assert match_index([], 5) is None
+
+
+def test_count_text() -> None:
+    assert count_text("", None, 0) == ""
+    assert count_text("x", None, 0) == "No matches"
+    assert count_text("x", 1, 7) == "2 of 7"

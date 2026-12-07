@@ -226,13 +226,22 @@ def toml_string(value: str) -> str:
 
 
 def check_known_keys(keys: list[str], known: list[str], where: str) -> None:
-    """Reject keys that aren't settings (usually typos), suggesting the closest known one."""
+    """Reject keys that aren't settings: typos, or stale settings that an update
+    renamed or removed. Suggests the closest known key, or the reference."""
     for key in keys:
         if key in known:
             continue
 
         close = difflib.get_close_matches(key, known, n=1)
-        hint = f'. Did you mean "{close[0]}"?' if close else ""
+
+        if close:
+            hint = f'. Did you mean "{close[0]}"?'
+        else:
+            hint = (
+                ". It may have been renamed or removed in an update: "
+                "see Reference for every available setting."
+            )
+
         raise SettingsError(f'Unknown setting "{key}"{where}{hint}')
 
 

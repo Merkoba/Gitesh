@@ -227,6 +227,8 @@ minimap.py            Minimap canvas: line silhouettes and change markers, view 
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
                       Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm,
                       FindBar (Ctrl+F or the Find… button).
+                      reference=True: read-only DEFAULT_SETTINGS_TEXT (every setting + comments) with
+                      only Find… and "Back to editing"; opened over the editor by its Reference button.
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
 

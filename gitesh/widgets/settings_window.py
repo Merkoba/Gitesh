@@ -1,4 +1,5 @@
-"""Settings editor: the TOML settings file in a text editor with Save / Restore defaults."""
+"""Settings editor: the TOML settings file in a text editor with Save / Restore defaults,
+plus a read-only reference mode that shows every available setting."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from tkinter import ttk
 
 from gitesh import confirms
 from gitesh.config import (
+    DEFAULT_SETTINGS_TEXT,
     SETTINGS_PATH,
     Settings,
     SettingsError,
@@ -100,17 +102,28 @@ def highlight_toml(text: tk.Text) -> None:
 
 
 class SettingsWindow(Modal):
-    """Edits ~/.config/gitesh/settings.toml as text. Nothing is applied until Save."""
+    """Edits ~/.config/gitesh/settings.toml as text. Nothing is applied until Save.
+    With reference=True it instead shows the default settings text (every setting
+    with its comments) read only, with Find and a button back to the editor."""
 
-    def __init__(self, parent: tk.Misc, on_saved: Callable[[Settings], None]) -> None:
-        super().__init__(parent, "Gitesh settings", resizable=True)
+    def __init__(
+        self,
+        parent: tk.Misc,
+        on_saved: Callable[[Settings], None] | None = None,
+        reference: bool = False,
+    ) -> None:
+        title = "Gitesh settings reference" if reference else "Gitesh settings"
+        super().__init__(parent, title, resizable=True)
         self.on_saved = on_saved
         self.highlight_job: str | None = None
 
-        try:
-            self.original = read_settings_text()
-        except OSError as exc:
-            self.original = f"# Could not read {SETTINGS_PATH}: {exc}\n"
+        if reference:
+            self.original = DEFAULT_SETTINGS_TEXT
+        else:
+            try:
+                self.original = read_settings_text()
+            except OSError as exc:
+                self.original = f"# Could not read {SETTINGS_PATH}: {exc}\n"
 
         tk.Frame(self, bg=Colors.accent, height=3).pack(fill="x", side="top")
         header = tk.Frame(self, bg=Colors.panel, padx=20, pady=14)
@@ -118,7 +131,7 @@ class SettingsWindow(Modal):
 
         tk.Label(
             header,
-            text="Settings",
+            text="Settings reference" if reference else "Settings",
             font=FONT_UI_TITLE,
             fg=Colors.text_bright,
             bg=Colors.panel,
@@ -126,7 +139,7 @@ class SettingsWindow(Modal):
 
         tk.Label(
             header,
-            text=str(SETTINGS_PATH),
+            text="Read only" if reference else str(SETTINGS_PATH),
             font=FONT_UI_SMALL,
             fg=Colors.text_faint,
             bg=Colors.panel,
@@ -135,9 +148,19 @@ class SettingsWindow(Modal):
         footer = tk.Frame(self, bg=Colors.panel, padx=20, pady=14)
         footer.pack(fill="x", side="bottom")
 
+        edit_message = (
+            "Edit the text and press Save. Lines starting with # are comments."
+        )
+
+        reference_message = (
+            "Every available setting with its default value. Copy what you need."
+        )
+
+        message = reference_message if reference else edit_message
+
         self.message_label = tk.Label(
             footer,
-            text="Edit the text and press Save. Lines starting with # are comments.",
+            text=message,
             font=FONT_UI,
             fg=Colors.text_dim,
             bg=Colors.panel,
@@ -150,6 +173,45 @@ class SettingsWindow(Modal):
         buttons = tk.Frame(footer, bg=Colors.panel)
         buttons.pack(fill="x")
 
+        if reference:
+            self.build_reference_buttons(buttons)
+        else:
+            self.build_edit_buttons(buttons)
+
+        box = tk.Frame(self, bg=Colors.border)
+        box.pack(fill="both", expand=True, padx=20)
+        self.build_text(box)
+
+        # Between the text and the footer, hidden until Ctrl+F.
+        self.find_bar = FindBar(
+            self,
+            self.text,
+            placeholder="Find in settings",
+            pack_options={
+                "fill": "x",
+                "side": "bottom",
+                "pady": (10, 0),
+                "before": box,
+            },
+            padx=20,
+        )
+
+        self.text.bind("<Control-f>", self.on_find_key)
+        self.bind("<Control-f>", self.on_find_key)
+        self.text.insert("1.0", self.original)
+        self.text.edit_reset()
+        highlight_toml(self.text)
+
+        # The reference can't be edited, but it still allows selecting, copying and Find.
+        if reference:
+            self.text.configure(state="disabled")
+        else:
+            self.text.bind("<<Modified>>", self.on_modified)
+
+        self.after_idle(self.text.focus_set)
+
+    def build_edit_buttons(self, buttons: tk.Frame) -> None:
+        """Footer buttons of the editor."""
         FlatButton(
             buttons,
             "Save",
@@ -183,6 +245,32 @@ class SettingsWindow(Modal):
             tooltip="Reset everything except the [[repo]] entries",
         ).pack(side="left", padx=(8, 0))
 
+        self.build_find_button(buttons)
+
+        FlatButton(
+            buttons,
+            "Reference",
+            self.open_reference,
+            padx=14,
+            pady=6,
+            tooltip="Every available setting with its comments and default value (read only)",
+        ).pack(side="left", padx=(8, 0))
+
+    def build_reference_buttons(self, buttons: tk.Frame) -> None:
+        """Footer buttons of the read-only reference: only Find and the way back."""
+        FlatButton(
+            buttons,
+            "Back to editing",
+            self.close,
+            kind="accent",
+            font=FONT_UI_BOLD,
+            padx=20,
+            pady=6,
+        ).pack(side="right")
+
+        self.build_find_button(buttons, first=True)
+
+    def build_find_button(self, buttons: tk.Frame, first: bool = False) -> None:
         FlatButton(
             buttons,
             "Find…",
@@ -190,11 +278,10 @@ class SettingsWindow(Modal):
             padx=14,
             pady=6,
             tooltip="Find text in the settings (Ctrl+F)",
-        ).pack(side="left", padx=(8, 0))
+        ).pack(side="left", padx=(0 if first else 8, 0))
 
-        box = tk.Frame(self, bg=Colors.border)
-        box.pack(fill="both", expand=True, padx=20)
-
+    def build_text(self, box: tk.Frame) -> None:
+        """The text widget with its scrollbar and highlight colors."""
         self.text = tk.Text(
             box,
             font=FONT_MONO,
@@ -211,6 +298,9 @@ class SettingsWindow(Modal):
             wrap="none",
             spacing1=1,
             spacing3=1,
+            # A small requested width: the text fills the space left by the
+            # scrollbar instead of asking for 80 columns and pushing it out.
+            width=1,
         )
 
         scrollbar = ttk.Scrollbar(
@@ -220,34 +310,13 @@ class SettingsWindow(Modal):
             style="Thin.Vertical.TScrollbar",
         )
 
+        # The scrollbar is packed first so it keeps its place when the window is narrow.
         self.text.configure(yscrollcommand=scrollbar.set)
-        self.text.pack(side="left", fill="both", expand=True, padx=1, pady=1)
         scrollbar.pack(side="right", fill="y")
+        self.text.pack(side="left", fill="both", expand=True, padx=1, pady=1)
 
         for tag, color in TOML_TAGS.items():
             self.text.tag_configure(tag, foreground=color)
-
-        # Between the text and the footer, hidden until Ctrl+F.
-        self.find_bar = FindBar(
-            self,
-            self.text,
-            placeholder="Find in settings",
-            pack_options={
-                "fill": "x",
-                "side": "bottom",
-                "pady": (10, 0),
-                "before": box,
-            },
-            padx=20,
-        )
-
-        self.text.bind("<Control-f>", self.on_find_key)
-        self.bind("<Control-f>", self.on_find_key)
-        self.text.insert("1.0", self.original)
-        self.text.edit_reset()
-        self.text.bind("<<Modified>>", self.on_modified)
-        highlight_toml(self.text)
-        self.after_idle(self.text.focus_set)
 
     def show_settings(self) -> None:
         """Open the editor and block until it's closed."""
@@ -296,7 +365,14 @@ class SettingsWindow(Modal):
 
         self.original = self.current_text()
         self.close()
-        self.on_saved(settings)
+
+        if self.on_saved is not None:
+            self.on_saved(settings)
+
+    def open_reference(self) -> None:
+        """Show the read-only reference over the editor. Closing it comes back
+        here with the edits untouched."""
+        SettingsWindow(self, reference=True).show_settings()
 
     def restore_defaults(self) -> None:
         if ask_confirm(self, confirms.restore_defaults()):

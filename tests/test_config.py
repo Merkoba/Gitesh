@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import tomllib
+
 import pytest
 
 from gitesh.config import (
     DEFAULT_SETTINGS_TEXT,
+    SETTING_TYPES,
     SettingsError,
     Settings,
     add_repo_text,
@@ -23,6 +26,21 @@ def test_default_text_matches_dataclass() -> None:
 def test_unknown_key_suggests_close_match() -> None:
     with pytest.raises(SettingsError, match='Did you mean "push_on_commit"'):
         parse_settings("push_on_comit = true")
+
+
+def test_default_text_lists_every_setting() -> None:
+    # The default text doubles as the settings reference, so no setting may be missing.
+    assert set(tomllib.loads(DEFAULT_SETTINGS_TEXT)) == set(SETTING_TYPES)
+
+
+def test_stale_key_points_to_reference() -> None:
+    with pytest.raises(SettingsError, match=r"renamed or removed.*Reference"):
+        parse_settings("totally_gone_setting = 5")
+
+
+def test_stale_key_in_repo_block_is_rejected() -> None:
+    with pytest.raises(SettingsError, match='Unknown setting "branch" in repo #1'):
+        parse_settings("[[repo]]\npath = '/tmp/x'\nbranch = 'main'")
 
 
 @pytest.mark.parametrize(

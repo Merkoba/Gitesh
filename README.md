@@ -178,8 +178,13 @@ Settings live in `settings.toml` in the settings folder (`~/.config/gitesh` on
 Linux, see [above](#where-files-are-kept)). The file is created on first
 run with comments that explain every option. Open it with **⚙ Settings**,
 edit the text and press **Save**. Invalid settings are reported and not saved,
-and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_commit"?*).
+and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_commit"?*,
+or settings an update renamed or removed).
 **Restore defaults** resets everything except your repositories.
+**Reference** shows every available setting with its comments and default value,
+read only (Find works there too); **Back to editing** returns to your file.
+New settings added by updates don't appear in an existing file (they use their
+defaults until you set them), so check the Reference to find them.
 **Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter jump to the next
 or previous match, Escape closes it.
 

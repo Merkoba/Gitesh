@@ -1,4 +1,4 @@
-<p align="center"><img src="gitesh/assets/icon.png" alt="gitesh icon" width="192"></p>
+<p align="center"><img src="gitesh/assets/icon.png" alt="gitesh icon" width="256"></p>
 
 # gitesh
 

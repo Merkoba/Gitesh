@@ -60,14 +60,6 @@ tested.
   On start, the first changed file (from the top card) is shown right away.
   When a file you're looking at stops being a change (discarded, committed),
   the view goes back to the recent activity.
-- **Recent activity**: with no file selected (on start with nothing
-  changed, or with the **⌂** button), the diff pane shows the last 7 days
-  of commits across every repository (see `activity_days`), newest first and
-  grouped by day: time, repo, message, lines added/removed and file count.
-  Commits by other people show their author, unpushed ones a **↑**, and new
-  tags appear in the timeline. Click a commit to list its files, and a file
-  to see that commit's version of it. Repos with unpushed commits get a
-  line on top that opens their **Unpushed commits** list.
 
   Code is syntax highlighted with [Pygments](https://pygments.org/), so
   every language it knows is colored, picked from the file name. Long lines don't wrap: a
@@ -77,6 +69,17 @@ tested.
   file" notice, read with [Pillow](https://python-pillow.org/): a changed
   image shows Before and After side by side, scaled down to fit the pane,
   and animated GIFs play.
+- **Recent activity**: with no file selected (on start with nothing
+  changed, or with the **⌂** button), the diff pane shows the last 7 days
+  of commits across every repository (see `activity_days`), newest first and
+  grouped by day: time, repo, message, lines added/removed and file count.
+  Commits by other people show their author, unpushed ones a **↑**, and new
+  tags appear in the timeline. Click a commit to list its files, and a file
+  to see that commit's version of it. Repos with unpushed commits get a
+  line on top that opens their **Unpushed commits** list.
+
+  ![Recent activity overview](overview.png)
+
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
   on screen together count as one). After the last change of a file it

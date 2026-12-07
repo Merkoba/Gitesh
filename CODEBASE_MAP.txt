@@ -216,7 +216,8 @@ minimap.py            Minimap canvas: line silhouettes and change markers, view 
                       click/drag to scroll. Merges lines into pixel rows for long files.
                       drag_fraction(): dragging to the bottom scrolls to the very end.
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
-                      Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm.
+                      Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm,
+                      find bar (Ctrl+F; find_matches() / match_index() pick the matches, case-insensitive).
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
 
@@ -239,6 +240,7 @@ test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
+test_settings_window.py  find_matches() and match_index() (wrapping) of the settings find bar.
 test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position().
 
 

@@ -104,6 +104,10 @@ class Colors:
     toml_string = "#9ece6a"
     toml_value = "#ff9e64"
 
+    # Settings editor find bar (match backgrounds)
+    find_match = "#3a3424"
+    find_current = "#6b5626"
+
 
 # Color and human label for each file status letter (see git.status_letter).
 STATUS_COLORS = {

@@ -122,7 +122,7 @@ tested.
   the window is focused, and right away when you come back to it. Each card
   also has its own **↻** refresh button.
 - **Text settings**: a commented TOML file edited inside the app, with Save
-  and Restore defaults.
+  Restore defaults and a Find bar (Ctrl+F).
 
 ## Running
 
@@ -173,6 +173,8 @@ run with comments that explain every option. Open it with **⚙ Settings**,
 edit the text and press **Save**. Invalid settings are reported and not saved,
 and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_commit"?*).
 **Restore defaults** resets everything except your repositories.
+**Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter jump to the next
+or previous match, Escape closes it.
 
 | Setting | Default | Description |
 | --- | --- | --- |

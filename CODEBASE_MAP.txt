@@ -55,7 +55,8 @@ app.py                App: main window and controller.
                         - RepoState (entry, card, status, busy) per repo, in App.repos (keyed by path).
                         - build_layout(): PanedWindow with Sidebar | DiffPane.
                         - sync_repos(): makes the cards match settings.repos.
-                        - Polling: poll() / schedule_poll() / poll_now() / should_poll(). After the first
+                        - Polling: poll() / schedule_poll() / poll_now() / should_poll(). Repos are checked
+                          in parallel (poll_pool, POLL_WORKERS); the overview refreshes once per poll. After the first
                           poll, show_first_file() opens the first changed file if nothing is shown.
                           (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
                         - is_focused(): window focused and not minimized (polling, push notifications).
@@ -93,7 +94,8 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
                       restore_defaults_text() are line-based edits that keep comments.
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
                       FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
-                      ahead count without upstream, mtimes), commit_all, push, fetch, pull,
+                      ahead count without upstream via unpublished_count(), cached in ahead_cache
+                      until HEAD or a remote branch moves, mtimes), commit_all, push, fetch, pull,
                       unpushed_count (asked right before push/tag), unpushed_range(),
                       UnpushedCommit / CommittedFile / unpushed_commits() / parse_commit_files() /
                       unique_files() (the "Unpushed commits" list), commit_count, tag_exists, create_and_push_tag, discard_changes,
@@ -119,17 +121,22 @@ diff.py               DiffLine (with syntax spans) / DiffDoc model and parse_uni
                       and unchanged files (notices or plain content). Image files (images.is_image_path)
                       become image_doc(): DiffDoc.images = Before / After (or the one version there is).
 images.py             Image previews, Tk-free (Pillow): ImageVersion, decode_image() (in the load thread:
-                      RGBA frames shrunk to MAX_SIDE, animation frames + durations, errors kept in .error),
+                      frames shrunk to MAX_SIDE before the RGBA conversion (shrink_rgba, JPEG draft),
+                      animation frames + durations, errors kept in .error),
                       fit_size(), image_caption(), checkerboard() (behind transparent images).
 system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_dir() / cache_dir()
                       (from platformdirs: XDG on Linux, ~/Library on macOS, %APPDATA% / %LOCALAPPDATA% on Windows),
-                      NO_WINDOW_FLAGS (no console windows for git on Windows), open_command().
+                      NO_WINDOW_FLAGS (no console windows for git on Windows), try_lock() (non-blocking
+                      exclusive file lock: flock / msvcrt), write_text_atomic() (temp file + replace, used
+                      for the settings, window and message history files), open_command().
 syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
                       thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,
                       split at hunks. token_kind() maps Pygments tokens to TOKEN_KINDS. Skipped above
                       MAX_HIGHLIGHT_CHARS.
-discards.py           DiscardStore: backs up files to <cache dir>/discards before a discard and
-                      restores them on undo. Session-only (cleared at startup), thread-safe.
+discards.py           DiscardStore: backs up files to <cache dir>/discards/<instance> before a discard and
+                      restores them on undo. Session-only, thread-safe. Each running instance has its own
+                      folder, locked by <instance>.lock (try_lock) while it runs; remove_stale_folders()
+                      clears unlocked ones at startup, close() removes its own on quit.
 editor.py             build_editor_command() with placeholders {file} {relfile} {line} {repo},
                       open_in_editor(), open_folder() / open_url() (system_open: xdg-open / open / os.startfile),
                       notify() (notify-send, osascript on macOS),
@@ -225,13 +232,14 @@ test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, ad
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
                       (repo fixture), parse_activity_log(), parse_recent_tags().
+test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
 test_actions.py       RepoActions.push_hint() caching, with a fake App and runner.
 test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
-test_small_modules.py build_editor_command(), CommitHistory, the diff toolbar's info_text(), commit_position().
+test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position().
 
 
 gitesh/assets/
@@ -246,4 +254,5 @@ Folders come from system.py (Linux paths shown; see the README table for macOS /
 ~/.config/gitesh/settings.toml   Settings and the [[repo]] list.
 ~/.local/state/gitesh/commit_history.json   Commit message history per repo.
 ~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width.
-~/.cache/gitesh/discards/        Backups for undoing discards (cleared on every start).
+~/.cache/gitesh/discards/        Backups for undoing discards, one folder + .lock per running instance
+                                 (removed on quit, or at the next start after a crash).

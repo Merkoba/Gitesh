@@ -129,6 +129,24 @@ def test_paths_are_not_patterns(repo: Path) -> None:
     assert (repo / "file1.txt").read_text() == "b\nB\n"
 
 
+def test_ahead_count_without_upstream(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """The cached ahead count follows new commits and remote branches that move."""
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    assert git.get_status(str(repo)).ahead == 1
+
+    run(repo, "commit", "-q", "--allow-empty", "-m", "Second")
+    assert git.get_status(str(repo)).ahead == 2
+
+    # A remote branch gets the commits (like a fetch after someone pushed them), still no upstream.
+    run(repo, "update-ref", "refs/remotes/origin/other", "HEAD")
+    status = git.get_status(str(repo))
+    assert (status.upstream, status.ahead) == (None, 0)
+
+
 def test_get_status_missing_folder(tmp_path: Path) -> None:
     assert git.get_status(str(tmp_path / "nope")).error == "Folder not found"
 

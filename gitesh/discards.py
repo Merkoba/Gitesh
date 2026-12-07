@@ -2,7 +2,11 @@
 
 Before a discard, every affected path is copied to the "discards" folder in
 the cache folder (see system.cache_dir), or recorded as "absent". Undo puts
-each path back to exactly that state. Batches only live for the session: the folder is cleared on startup.
+each path back to exactly that state. Batches only live for the session.
+
+Each running Gitesh gets its own subfolder, locked by a "<name>.lock" file next
+to it while it runs, so several instances never touch each other's backups.
+At startup, folders whose lock nobody holds (instances that quit or crashed) are removed.
 """
 
 from __future__ import annotations
@@ -11,10 +15,12 @@ import itertools
 import shutil
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
-from gitesh.system import cache_dir
+from gitesh.system import cache_dir, try_lock
 
 CACHE_DIR = cache_dir() / "discards"
 
@@ -47,12 +53,27 @@ class DiscardBatch:
 class DiscardStore:
     """Keeps the most recent discard batches. Safe to use from worker threads."""
 
-    def __init__(self, limit: int) -> None:
+    def __init__(self, limit: int, root: Path = CACHE_DIR) -> None:
         self.limit = limit
         self.batches: list[DiscardBatch] = []
         self.lock = threading.Lock()
         self.counter = itertools.count(1)
-        shutil.rmtree(CACHE_DIR, ignore_errors=True)
+        remove_stale_folders(root)
+
+        # Locked before the folder holds anything, so other instances leave it alone.
+        name = uuid.uuid4().hex
+        self.folder = root / name
+        self.lock_path = root / f"{name}.lock"
+        self.lock_file: BinaryIO | None = open_lock(self.lock_path)
+
+    def close(self) -> None:
+        """Delete this session's backups and release the lock (on quit)."""
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+        if self.lock_file is not None:
+            self.lock_file.close()
+            self.lock_file = None
+            self.lock_path.unlink(missing_ok=True)
 
     def snapshot(
         self, repo_path: str, label: str, rel_paths: list[str]
@@ -62,7 +83,7 @@ class DiscardStore:
         with self.lock:
             batch_id = next(self.counter)
 
-        folder = CACHE_DIR / f"{batch_id:05d}"
+        folder = self.folder / f"{batch_id:05d}"
         entries: list[SavedPath] = []
 
         for index, rel_path in enumerate(dict.fromkeys(rel_paths)):
@@ -137,3 +158,49 @@ class DiscardStore:
 
         shutil.rmtree(batch.folder, ignore_errors=True)
         return len(batch.entries)
+
+
+def open_lock(path: Path) -> BinaryIO | None:
+    """Create and lock an instance's lock file. None if that fails (backups still work)."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = path.open("wb")
+    except OSError:
+        return None
+
+    try_lock(handle)
+    return handle
+
+
+def remove_stale_folders(root: Path) -> None:
+    """Remove the backups of instances that aren't running anymore.
+
+    An instance is gone when its lock file can be locked, or is missing.
+    Folders of running instances are left alone.
+    """
+    try:
+        children = list(root.iterdir())
+    except OSError:
+        return
+
+    names = {
+        child.stem if child.suffix == ".lock" else child.name for child in children
+    }
+
+    for name in names:
+        lock_path = root / f"{name}.lock"
+
+        if lock_path.exists() and not lock_is_free(lock_path):
+            continue
+
+        shutil.rmtree(root / name, ignore_errors=True)
+        lock_path.unlink(missing_ok=True)
+
+
+def lock_is_free(path: Path) -> bool:
+    """Whether no running instance holds this lock file."""
+    try:
+        with path.open("ab") as handle:
+            return try_lock(handle)
+    except OSError:
+        return False

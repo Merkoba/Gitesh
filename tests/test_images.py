@@ -72,6 +72,18 @@ def test_decode_jpeg_shrinks_large_images() -> None:
     assert version.frames[0].width == MAX_SIDE
 
 
+def test_decode_large_png_keeps_its_look() -> None:
+    """Shrunk before the RGBA conversion: same colors, original size in the caption."""
+    data = encode(Image.new("RGB", (MAX_SIDE * 3, MAX_SIDE), (10, 200, 30)), "PNG")
+    version = decode_image(data, "")
+    assert (version.width, version.height) == (MAX_SIDE * 3, MAX_SIDE)
+    frame = version.frames[0]
+    assert frame.mode == "RGBA"
+    assert frame.size == (MAX_SIDE, round(MAX_SIDE / 3))
+    assert frame.getpixel((5, 5)) == (10, 200, 30, 255)
+    assert not version.transparent
+
+
 def test_decode_animated_gif() -> None:
     frames = [Image.new("RGB", (8, 8), color) for color in ("red", "green", "blue")]
 

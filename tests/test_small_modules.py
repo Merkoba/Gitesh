@@ -1,4 +1,4 @@
-"""Small helpers: editor command templates, commit message history, the diff toolbar's info line."""
+"""Small helpers: editor command templates, commit message history, the diff toolbar's info line, atomic file writes."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import pytest
 from gitesh.editor import build_editor_command
 from gitesh.git import FileChange, HistoryEntry
 from gitesh.history import MAX_MESSAGES, CommitHistory
+from gitesh.system import write_text_atomic
 from gitesh.widgets.diff_pane import DiffTarget, commit_position
 from gitesh.widgets.diff_toolbar import info_text
 
@@ -77,3 +78,12 @@ def test_commit_position() -> None:
     assert commit_position(entries, "c2") == 1
     assert commit_position(entries, "c1") == 2
     assert commit_position(entries, "missing") == 0
+
+
+def test_write_text_atomic(tmp_path: Path) -> None:
+    """Replaces the file (creating its folder) and leaves no temporary file behind."""
+    path = tmp_path / "state" / "file.json"
+    write_text_atomic(path, "one")
+    write_text_atomic(path, "two")
+    assert path.read_text() == "two"
+    assert [child.name for child in path.parent.iterdir()] == ["file.json"]

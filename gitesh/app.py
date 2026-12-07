@@ -12,6 +12,7 @@ import sys
 import time
 import tkinter as tk
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
 
@@ -47,6 +48,9 @@ FOCUS_POLL_GAP = 1.0
 
 # Milliseconds without moves/resizes before the window layout is saved.
 WINDOW_SAVE_DELAY = 1000
+
+# Repositories whose status is checked at the same time during a poll.
+POLL_WORKERS = 6
 
 
 @dataclass
@@ -95,6 +99,7 @@ class App:
         self.repos: dict[str, RepoState] = {}
         self.activity_cache = ActivityCache()
         self.poll_job: str | None = None
+        self.poll_pool = ThreadPoolExecutor(POLL_WORKERS, thread_name_prefix="poll")
         self.poll_running = False
         self.poll_again = False
         self.last_poll = 0.0
@@ -191,6 +196,8 @@ class App:
             self.root.after_cancel(self.window_save_job)
 
         self.save_window()
+        self.discards.close()
+        self.poll_pool.shutdown(wait=False, cancel_futures=True)
         self.root.destroy()
 
     # ----- Window size and position -----
@@ -419,8 +426,13 @@ class App:
         self.poll_running = True
         self.last_poll = time.monotonic()
 
+        # Each repo in its own pool thread, so one slow repo doesn't hold up the others.
         def work() -> dict[str, RepoStatus]:
-            return {path: git.get_status(path) for path in generations}
+            paths = list(generations)
+
+            return dict(
+                zip(paths, self.poll_pool.map(git.get_status, paths), strict=True)
+            )
 
         def finish() -> None:
             self.poll_running = False
@@ -435,11 +447,16 @@ class App:
             # finish() must run even if applying a status fails, or polling would stop for good.
             try:
                 for path, status in results.items():
-                    self.apply_status(path, status, generations[path])
+                    self.apply_status(
+                        path, status, generations[path], refresh_overview=False
+                    )
 
+                # Once for the whole poll, not once per repo.
                 if self.first_poll:
                     self.first_poll = False
                     self.show_first_file()
+                else:
+                    self.refresh_activity()
             finally:
                 finish()
 
@@ -483,12 +500,19 @@ class App:
             lambda status: self.apply_status(path, status, generation),
         )
 
-    def apply_status(self, path: str, status: RepoStatus, generation: int) -> None:
+    def apply_status(
+        self,
+        path: str,
+        status: RepoStatus,
+        generation: int,
+        refresh_overview: bool = True,
+    ) -> None:
         """Show a status on its card and refresh the diff pane if its file changed.
 
         generation is the repo's generation when the check started. If an
         operation ran since then, the status may predate it and is dropped
-        (the operation's own refresh brings the right one).
+        (the operation's own refresh brings the right one). refresh_overview=False
+        leaves the overview to the caller (a poll refreshes it once for every repo).
         """
         state = self.repos.get(path)
 
@@ -512,7 +536,7 @@ class App:
                 self.show_activity()
             else:
                 self.diff_pane.notify_change(change, status.has_head)
-        elif target is None:
+        elif target is None and refresh_overview:
             self.refresh_activity()
 
     # ----- Background repo operations -----

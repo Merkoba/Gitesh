@@ -31,6 +31,10 @@ MAX_FRAME_SIDE = 1024
 # Frames of an animation beyond this are dropped.
 MAX_FRAMES = 300
 
+# Modes Pillow resizes well as they are. Shrinking those before converting to RGBA
+# avoids a full-size RGBA copy (400 MB for a 100-megapixel photo).
+RESIZE_FIRST_MODES = frozenset({"RGB", "RGBA", "L", "LA"})
+
 # Browsers play frames that ask for 0-10 ms at this speed, so do the same.
 DEFAULT_FRAME_MS = 100
 MIN_FRAME_MS = 20
@@ -89,13 +93,15 @@ def decode_image(data: bytes, label: str) -> ImageVersion:
             animated = getattr(image, "n_frames", 1) > 1
             side = MAX_FRAME_SIDE if animated else MAX_SIDE
 
+            # JPEGs can be decoded at 1/2, 1/4 or 1/8 scale directly (a no-op for other formats).
+            if not animated:
+                image.draft(None, fit_size(image.width, image.height, side, side))
+
             for index, frame in enumerate(ImageSequence.Iterator(image)):
                 if index >= MAX_FRAMES:
                     break
 
-                rgba = frame.convert("RGBA")
-                rgba.thumbnail((side, side), Image.Resampling.LANCZOS)
-                version.frames.append(rgba)
+                version.frames.append(shrink_rgba(frame, side))
                 version.durations.append(frame_duration(frame.info.get("duration")))
 
                 if not animated:
@@ -111,6 +117,24 @@ def decode_image(data: bytes, label: str) -> ImageVersion:
 
     version.transparent = any(has_transparency(frame) for frame in version.frames)
     return version
+
+
+def shrink_rgba(frame: Image.Image, side: int) -> Image.Image:
+    """A new RGBA copy of a frame, shrunk to fit a side x side box.
+
+    Palette and other modes are converted first, since they can't be resized smoothly.
+    """
+    size = fit_size(frame.width, frame.height, side, side)
+
+    if frame.mode in RESIZE_FIRST_MODES and frame.size != size:
+        frame = frame.resize(size, Image.Resampling.LANCZOS, reducing_gap=3.0)
+
+    rgba = frame.convert("RGBA")
+
+    if rgba.size != size:
+        rgba = rgba.resize(size, Image.Resampling.LANCZOS, reducing_gap=3.0)
+
+    return rgba
 
 
 def fit_size(

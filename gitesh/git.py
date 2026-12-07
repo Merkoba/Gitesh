@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,6 +22,12 @@ NETWORK_TIMEOUT = 300
 
 # Max arguments per git call when passing many paths at once.
 PATH_CHUNK = 200
+
+# Ahead counts of branches without an upstream, per repo: ((HEAD sha, remote branch tips), count).
+# Counting walks the history, so it only runs again when HEAD or a remote branch moves.
+# Status checks of several repos run in parallel threads, hence the lock.
+ahead_cache: dict[str, tuple[tuple[str, str], int]] = {}
+ahead_cache_lock = threading.Lock()
 
 
 class GitError(Exception):
@@ -157,6 +164,10 @@ def run_git_bytes(
             timeout=timeout,
             check=False,
             creationflags=NO_WINDOW_FLAGS,
+            # A new session has no controlling terminal: ssh can't wait on a passphrase or
+            # host-key prompt in the terminal Gitesh was started from (the push would hang
+            # until NETWORK_TIMEOUT). It uses SSH_ASKPASS or fails at once instead. POSIX only.
+            start_new_session=True,
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(args, f"Timed out after {timeout:g} seconds", -1) from exc
@@ -265,13 +276,7 @@ def get_status(repo: str) -> RepoStatus:
             )
 
             if status.has_remote and status.has_head:
-                count = run_git(
-                    repo,
-                    ["rev-list", "--count", "HEAD", "--not", "--remotes"],
-                    optional_locks=False,
-                )
-
-                status.ahead = int(count.strip() or 0)
+                status.ahead = unpublished_count(repo, status.head)
     except (GitError, ValueError):
         pass
 
@@ -284,6 +289,40 @@ def get_status(repo: str) -> RepoStatus:
             pass
 
     return status
+
+
+def unpublished_count(repo: str, head: str) -> int:
+    """Commits on HEAD that no remote branch has, cached until HEAD or a remote branch moves.
+
+    Listing the remote branch tips is cheap. The count can walk the whole history
+    (a remote that was never fetched), so it isn't repeated on every poll.
+    """
+    tips = run_git(
+        repo,
+        ["for-each-ref", "--format=%(objectname)", "refs/remotes"],
+        optional_locks=False,
+    )
+
+    key = (head, tips)
+
+    with ahead_cache_lock:
+        cached = ahead_cache.get(repo)
+
+    if cached is not None and cached[0] == key:
+        return cached[1]
+
+    count = run_git(
+        repo,
+        ["rev-list", "--count", "HEAD", "--not", "--remotes"],
+        optional_locks=False,
+    )
+
+    value = int(count.strip() or 0)
+
+    with ahead_cache_lock:
+        ahead_cache[repo] = (key, value)
+
+    return value
 
 
 def repo_toplevel(path: str) -> str | None:
@@ -674,21 +713,22 @@ def recent_activity(repo: str, since: int, limit: int) -> RepoActivity:
             "-z",
             "-M",
             "--numstat",
-            f"--since=@{since}",
+            f"--max-age={since}",
             f"--max-count={limit}",
             f"--format={ACTIVITY_LOG_FORMAT}",
             "--branches",
         ],
     )
 
-    # --since only stops the walk early: with --branches git can still list older tips.
+    # --max-age (a raw timestamp: --since=@N is only read as one for large N, @0 means "now")
+    # only stops the walk early: with --branches git can still list older tips.
     commits = [commit for commit in parse_activity_log(raw) if commit.time >= since]
 
     if commits and run_git(repo, ["remote"]).strip():
         unpushed = set(
             run_git(
                 repo,
-                ["rev-list", f"--since=@{since}", "--branches", "--not", "--remotes"],
+                ["rev-list", f"--max-age={since}", "--branches", "--not", "--remotes"],
             ).split()
         )
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from gitesh.system import state_dir
+from gitesh.system import state_dir, write_text_atomic
 
 STATE_DIR = state_dir()
 HISTORY_PATH = STATE_DIR / "commit_history.json"
@@ -45,8 +45,7 @@ class CommitHistory:
     def save(self) -> None:
         """Write the file. A failure only loses the history, so it's ignored."""
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.messages, indent=2), encoding="utf-8")
+            write_text_atomic(self.path, json.dumps(self.messages, indent=2))
         except OSError:
             pass
 

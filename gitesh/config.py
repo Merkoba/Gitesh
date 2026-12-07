@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from gitesh.system import config_dir
+from gitesh.system import config_dir, write_text_atomic
 
 CONFIG_DIR = config_dir()
 SETTINGS_PATH = CONFIG_DIR / "settings.toml"
@@ -317,10 +317,7 @@ def read_settings_text() -> str:
 def save_settings_text(text: str) -> Settings:
     """Validate and write the settings text atomically. Raises SettingsError."""
     settings = parse_settings(text)
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    temp = SETTINGS_PATH.with_suffix(".toml.tmp")
-    temp.write_text(text, encoding="utf-8")
-    temp.replace(SETTINGS_PATH)
+    write_text_atomic(SETTINGS_PATH, text)
     return settings
 
 

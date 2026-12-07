@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from gitesh.history import STATE_DIR
+from gitesh.system import write_text_atomic
 
 WINDOW_PATH = STATE_DIR / "window.json"
 
@@ -81,7 +82,6 @@ def load_window_state(path: Path = WINDOW_PATH) -> WindowState:
 def save_window_state(state: WindowState, path: Path = WINDOW_PATH) -> None:
     """Write the file. A failure only means the next start uses the old values."""
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(state), indent=2), encoding="utf-8")
+        write_text_atomic(path, json.dumps(asdict(state), indent=2))
     except OSError:
         pass

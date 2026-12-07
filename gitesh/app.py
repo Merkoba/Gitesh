@@ -45,6 +45,9 @@ class RepoState:
     status: RepoStatus | None = None
     busy: bool = False
 
+    # Bumped when an operation starts, so status checks begun before it are dropped.
+    generation: int = 0
+
 
 class App:
     """The Gitesh application. Also implements the RepoCard handler protocol."""
@@ -198,12 +201,12 @@ class App:
             self.schedule_poll(self.poll_delay())
             return
 
-        paths = [path for path, state in self.repos.items() if not state.busy]
+        generations = {path: state.generation for path, state in self.repos.items() if not state.busy}
         self.poll_running = True
         self.last_poll = time.monotonic()
 
         def work() -> dict[str, RepoStatus]:
-            return {path: git.get_status(path) for path in paths}
+            return {path: git.get_status(path) for path in generations}
 
         def finish() -> None:
             self.poll_running = False
@@ -216,7 +219,7 @@ class App:
 
         def done(results: dict[str, RepoStatus]) -> None:
             for path, status in results.items():
-                self.apply_status(path, status)
+                self.apply_status(path, status, generations[path])
 
             finish()
 
@@ -240,13 +243,24 @@ class App:
 
     def refresh_repo(self, path: str) -> None:
         """Refresh a single repository now."""
-        self.runner.run(lambda: git.get_status(path), lambda status: self.apply_status(path, status))
-
-    def apply_status(self, path: str, status: RepoStatus) -> None:
-        """Show a status on its card and refresh the diff pane if its file changed."""
         state = self.repos.get(path)
 
-        if state is None or state.busy:
+        if state is None:
+            return
+
+        generation = state.generation
+        self.runner.run(lambda: git.get_status(path), lambda status: self.apply_status(path, status, generation))
+
+    def apply_status(self, path: str, status: RepoStatus, generation: int) -> None:
+        """Show a status on its card and refresh the diff pane if its file changed.
+
+        generation is the repo's generation when the check started. If an
+        operation ran since then, the status may predate it and is dropped
+        (the operation's own refresh brings the right one).
+        """
+        state = self.repos.get(path)
+
+        if state is None or state.busy or state.generation != generation:
             return
 
         state.status = status
@@ -279,6 +293,7 @@ class App:
             return
 
         state.busy = True
+        state.generation += 1
         state.card.set_busy(busy_text)
 
         def finish() -> None:

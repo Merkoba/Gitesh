@@ -48,6 +48,8 @@ app.py                App: main window and controller.
                           (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
                         - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.
+                          Drops statuses whose check started before the repo's last operation
+                          (RepoState.generation, bumped by run_repo_task).
                         - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
                           afterwards, shows errors (optional on_error runs before the blocking dialog).
                           One operation per repo at a time.

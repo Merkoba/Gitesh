@@ -150,7 +150,8 @@ def status_letter(xy: str) -> str:
     if "R" in xy or "C" in xy[:1]:
         return "R"
 
-    if xy[0] == "A":
+    # "A." / "AM" / "AD" are staged new files, ".A" is an intent-to-add (git add -N).
+    if "A" in xy:
         return "A"
 
     if "D" in xy:

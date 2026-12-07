@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Entry point for gitesh."""
+"""Entry point for Gitesh."""
 
 from gitesh.app import main
 

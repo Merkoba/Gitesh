@@ -6,7 +6,7 @@
 
 ## Project Notes
 
-- gitesh is a Python + Tkinter desktop app, Linux only. Entry point: `main.py` → `gitesh/app.py`.
+- Gitesh is a Python + Tkinter desktop app, Linux only. Entry point: `main.py` → `gitesh/app.py`.
 - Git calls are blocking and must run in background threads through `TaskRunner` (`gitesh/tasks.py`). Never touch Tk widgets from a worker thread.
 - Repository actions go in `gitesh/actions.py`. New entries for a repo's "⋯" menu go in `RepoActions.menu_items()`.
 - Confirmations use the generic system: add a preset to `gitesh/confirms.py` and show it with `ask_confirm()`.
@@ -116,7 +116,7 @@ At the end of a task, after summarizing what was done:
 
 ## Dependencies
 
-When adding or removing dependencies, edit both requirements.txt and flake.nix. gitesh currently has no third-party Python dependencies (stdlib only); avoid adding any without asking.
+When adding or removing dependencies, edit both requirements.txt and flake.nix. Gitesh currently has no third-party Python dependencies (stdlib only); avoid adding any without asking.
 
 ## Readme
 

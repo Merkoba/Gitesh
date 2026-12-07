@@ -436,7 +436,7 @@ def file_history(repo: str, path: str, limit: int = 1000) -> list[HistoryEntry]:
 
 
 def diff_args(context: int) -> list[str]:
-    """Common arguments for diffs that gitesh parses."""
+    """Common arguments for diffs that Gitesh parses."""
     return ["diff", "--no-color", "--no-ext-diff", "-M", f"--unified={context}"]
 
 

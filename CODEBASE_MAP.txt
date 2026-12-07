@@ -1,4 +1,4 @@
-gitesh - CODEBASE MAP
+Gitesh - CODEBASE MAP
 =====================
 
 A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, Linux only.
@@ -32,14 +32,14 @@ prompt.txt            The original feature request.
 utils/check2.sh       ruff check + mypy --strict + pyright (no formatting). Use this one.
 utils/check.sh        Same but runs `ruff format` first (don't use, see AGENTS.md).
 utils/fix.sh          ruff format + ruff check --fix + type checks.
-utils/tag.sh          Tag the gitesh repo itself with its commit count and push the tag.
+utils/tag.sh          Tag the Gitesh repo itself with its commit count and push the tag.
 utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
 
 
 gitesh/  (core, no widgets except app.py)
 -------
 __init__.py           Package docstring only.
-info.py               APP_NAME, VERSION.
+info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION.
 app.py                App: main window and controller.
                         - RepoState (entry, card, status, busy) per repo, in App.repos (keyed by path).
                         - build_layout(): PanedWindow with Sidebar | DiffPane.

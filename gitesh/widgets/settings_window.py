@@ -91,7 +91,7 @@ class SettingsWindow(Modal):
     """Edits ~/.config/gitesh/settings.toml as text. Nothing is applied until Save."""
 
     def __init__(self, parent: tk.Misc, on_saved: Callable[[Settings], None]) -> None:
-        super().__init__(parent, "gitesh settings", resizable=True)
+        super().__init__(parent, "Gitesh settings", resizable=True)
         self.on_saved = on_saved
         self.highlight_job: str | None = None
 

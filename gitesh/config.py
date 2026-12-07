@@ -20,7 +20,7 @@ REPO_HEADER = "[[repo]]"
 VIEW_MODES = ("full", "changes")
 
 DEFAULT_SETTINGS_TEXT = """\
-# gitesh settings
+# Gitesh settings
 # ---------------
 # This file is TOML. Lines starting with # are comments.
 # Edit it here and press Save. Invalid values are reported and not saved.

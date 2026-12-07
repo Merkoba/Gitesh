@@ -38,7 +38,7 @@ def build_editor_command(template: str, values: dict[str, str]) -> list[str]:
 
 
 def launch(command: list[str], cwd: str) -> None:
-    """Start a program detached from gitesh, ignoring its output."""
+    """Start a program detached from Gitesh, ignoring its output."""
     subprocess.Popen(
         command,
         cwd=cwd,

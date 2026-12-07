@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from gitesh.widgets.dialogs import ConfirmSpec
 
-UNDO_HINT = "You can undo this from the notification, or later from the ⋯ menu of the repository (until gitesh is closed)."
+UNDO_HINT = "You can undo this from the notification, or later from the ⋯ menu of the repository (until Gitesh is closed)."
 
 
 def discard_file(path: str, untracked: bool) -> ConfirmSpec:
@@ -54,7 +54,7 @@ def remove_repo(repo_name: str, path: str) -> ConfirmSpec:
     """Removing a repository from the list (settings only)."""
     return ConfirmSpec(
         title="Remove repository",
-        message=f"Remove {repo_name} from gitesh?",
+        message=f"Remove {repo_name} from Gitesh?",
         detail=f"This only removes its [[repo]] block from the settings file.\nThe folder and the repository are not touched:\n\n{path}",
         confirm_text="Remove",
         danger=True,

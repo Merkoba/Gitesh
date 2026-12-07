@@ -21,7 +21,7 @@ from gitesh.config import RepoEntry, Settings, load_settings
 from gitesh.discards import DiscardStore
 from gitesh.git import FileChange, GitError, RepoStatus
 from gitesh.history import CommitHistory
-from gitesh.info import APP_NAME
+from gitesh.info import APP_ID, APP_NAME
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
 from gitesh.widgets.diff_pane import NAV_KEYS, DiffPane, DiffTarget
@@ -51,10 +51,10 @@ class RepoState:
 
 
 class App:
-    """The gitesh application. Also implements the RepoCard handler protocol."""
+    """The Gitesh application. Also implements the RepoCard handler protocol."""
 
     def __init__(self) -> None:
-        self.root = tk.Tk(className=APP_NAME)
+        self.root = tk.Tk(className=APP_ID)
         self.root.title(APP_NAME)
         self.icon = self.load_icon()
         self.root.geometry("1440x880")
@@ -396,7 +396,7 @@ class App:
 
 
 def main() -> None:
-    """Start gitesh."""
+    """Start Gitesh."""
 
     # Ctrl+C during startup (before the main loop installs its handler) exits quietly too.
     try:

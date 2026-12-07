@@ -1,1 +1,1 @@
-"""gitesh: a mouse-driven git overview for multiple repositories."""
+"""Gitesh: a mouse-driven git overview for multiple repositories."""

@@ -1,10 +1,10 @@
-<p align="center"><img src="gitesh/assets/icon.png" alt="gitesh icon" width="256"></p>
+<p align="center"><img src="gitesh/assets/icon.png" alt="Gitesh icon" width="256"></p>
 
-# gitesh
+# Gitesh
 
 A mouse-driven git overview for the repositories you work on, made with Python and Tkinter.
 
-gitesh shows the changes of several repositories side by side, like the VS Code
+Gitesh shows the changes of several repositories side by side, like the VS Code
 source control panel, but as its own app. It covers a personal workflow:
 look at changes, commit them with a short message, push when ready, tag, and
 discard what you don't want. It doesn't try to cover every git feature.
@@ -44,7 +44,7 @@ Linux only.
 - **Open** the file in your editor, at the line you're looking at.
 - **Discard** a single file or **Discard all**, both behind a confirmation.
   Discards can be undone from the notification or later from the
-  repository's **⋯** menu (until gitesh is closed).
+  repository's **⋯** menu (until Gitesh is closed).
 - **Tag**: tags the current commit with the total commit count (e.g. `1200`)
   and pushes it, after a confirmation. Unpushed commits are pushed first.
   If the tag already exists, nothing happens.

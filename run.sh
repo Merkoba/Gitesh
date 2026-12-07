@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run gitesh from the source tree.
+# Run Gitesh from the source tree.
 # Uses the system Python when it has tkinter, otherwise the flake's dev shell.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
@@ -8,6 +8,6 @@ if python3 -c "import sys, tkinter; sys.exit(sys.version_info < (3, 12))" 2>/dev
 elif command -v nix >/dev/null 2>&1; then
   exec nix develop --command python3 main.py "$@"
 else
-  echo "gitesh needs Python 3.12+ with tkinter, and git." >&2
+  echo "Gitesh needs Python 3.12+ with tkinter, and git." >&2
   exit 1
 fi

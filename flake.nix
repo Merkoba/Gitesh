@@ -1,5 +1,5 @@
 {
-  description = "gitesh - a mouse-driven git overview for multiple repositories";
+  description = "Gitesh - a mouse-driven git overview for multiple repositories";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

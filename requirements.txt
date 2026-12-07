@@ -1,2 +1,2 @@
-# gitesh has no third-party runtime dependencies.
+# Gitesh has no third-party runtime dependencies.
 # It only needs Python 3.12+ (standard library, including tkinter and tomllib) and git.

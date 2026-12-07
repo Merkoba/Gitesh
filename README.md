@@ -29,7 +29,7 @@ Made on and for Linux. It also runs on Windows and macOS (data folders,
 opening files and links, sounds and notifications adapt), but those are less
 tested.
 
-![](screenshot.png)
+![](img/screenshot.png)
 
 ## Features
 
@@ -78,7 +78,7 @@ tested.
   to see that commit's version of it. Repos with unpushed commits get a
   line on top that opens their **Unpushed commits** list.
 
-  ![Recent activity overview](overview.png)
+  ![Recent activity overview](img/overview.png)
 
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
@@ -119,7 +119,7 @@ tested.
   changed path once. **Undo last commit…** takes back the top commit (same
   confirm as the ⋯ menu) and reopens the list, to undo commits one by one.
 
-  ![Unpushed commits window](unpushed.png)
+  ![Unpushed commits window](img/unpushed.png)
 
 - **Undo last commit** (⋯ menu): removes the last commit after a
   confirmation and puts its changes back in the working tree, uncommitted.
@@ -188,7 +188,7 @@ defaults until you set them), so check the Reference to find them.
 **Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter jump to the next
 or previous match, Escape closes it.
 
-![Settings editor](settings.png)
+![Settings editor](img/settings.png)
 
 | Setting | Default | Description |
 | --- | --- | --- |

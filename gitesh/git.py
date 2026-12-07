@@ -103,6 +103,10 @@ def git_env(optional_locks: bool) -> dict[str, str]:
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["LC_ALL"] = "C"
 
+    # Paths after "--" are file names, not patterns: without this, discarding
+    # "file[1].txt" would also discard "file1.txt" (and diffs would mix them).
+    env["GIT_LITERAL_PATHSPECS"] = "1"
+
     # Background status checks must not take the index lock, otherwise they
     # could make the user's own git commands fail with "index.lock exists".
     if not optional_locks:

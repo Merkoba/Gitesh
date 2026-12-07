@@ -105,6 +105,30 @@ def test_get_status_and_history(repo: Path) -> None:
     assert [entry.subject for entry in history] == ["First"]
 
 
+def test_paths_are_not_patterns(repo: Path) -> None:
+    """A file name with glob characters only matches itself (discard, diff, history)."""
+    (repo / "file[1].txt").write_text("a\n")
+    (repo / "file1.txt").write_text("b\n")
+    run(repo, "add", ".")
+    run(repo, "commit", "-q", "-m", "Second")
+    (repo / "file[1].txt").write_text("a\nA\n")
+    (repo / "file1.txt").write_text("b\nB\n")
+    status = git.get_status(str(repo))
+    change = status.find("file[1].txt")
+    assert change is not None
+
+    diff = git.working_diff(str(repo), change, change.path, True, 3)
+    assert "file1.txt" not in diff
+
+    assert [entry.path for entry in git.file_history(str(repo), "file[1].txt")] == [
+        "file[1].txt"
+    ]
+
+    git.discard_changes(str(repo), [change], True)
+    assert [c.path for c in git.get_status(str(repo)).files] == ["file1.txt"]
+    assert (repo / "file1.txt").read_text() == "b\nB\n"
+
+
 def test_get_status_missing_folder(tmp_path: Path) -> None:
     assert git.get_status(str(tmp_path / "nope")).error == "Folder not found"
 

@@ -294,3 +294,21 @@ def test_recent_activity(repo: Path, tmp_path_factory: pytest.TempPathFactory) -
     # Nothing in the window.
     future = git.recent_activity(str(repo), 2**32, 100)
     assert (future.commits, future.tags) == ([], [])
+
+
+def test_valid_tag_name(repo: Path) -> None:
+    for name in ["1200", "v1.2.0", "release/2026-12"]:
+        assert git.valid_tag_name(str(repo), name), name
+
+    for name in [
+        "",
+        "-v1",
+        "two words",
+        "a..b",
+        "a//b",
+        "end.",
+        "x.lock",
+        "a~1",
+        "a:b",
+    ]:
+        assert not git.valid_tag_name(str(repo), name), name

@@ -49,7 +49,8 @@ push_on_commit = false
 # Automatic pushes from push_on_commit never ask.
 confirm_push = false
 
-# Ask for confirmation before creating and pushing a tag (the Tag button)
+# Ask for confirmation before creating and pushing a tag (the Tag button).
+# The dialog lets you name the tag; when off, the total commit count is used
 confirm_tag = true
 
 # Show a desktop notification when a push or a tag finishes (succeeds or fails)

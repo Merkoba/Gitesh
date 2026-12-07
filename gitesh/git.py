@@ -782,6 +782,26 @@ def commit_count(repo: str) -> int:
     return int(run_git(repo, ["rev-list", "--count", "HEAD"]).strip())
 
 
+def valid_tag_name(repo: str, name: str) -> bool:
+    """Check that name is a usable tag name (git's ref name rules, as typed).
+
+    Names starting with "-" are refused too, since git would read them as options.
+    """
+
+    if not name or name.startswith("-"):
+        return False
+
+    # --normalize prints the cleaned ref (or nothing when invalid). A name that it
+    # changes (e.g. "a//b") is refused so the tag is created exactly as typed.
+    ref = f"refs/tags/{name}"
+
+    normalized = run_git(
+        repo, ["check-ref-format", "--normalize", ref], ok_codes=(0, 1)
+    ).strip()
+
+    return normalized == ref
+
+
 def tag_exists(repo: str, name: str, remote: str) -> bool:
     """Check whether a tag exists locally or on the remote."""
 

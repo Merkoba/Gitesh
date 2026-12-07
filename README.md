@@ -105,10 +105,11 @@ tested.
 - **Discard** a single file or **Discard all**, both behind a confirmation.
   Discards can be undone from the notification or later from the
   repository's **⋯** menu (until Gitesh is closed).
-- **Tag**: tags the current commit with the total commit count (e.g. `1200`)
-  and pushes it, after a confirmation (unless `confirm_tag` is off).
-  Unpushed commits are pushed first. If the tag already exists, nothing
-  happens.
+- **Tag**: tags the current commit and pushes it. The confirmation has an
+  optional name field: type a name (e.g. `v1.2.0`), or leave it empty to use
+  the total commit count (e.g. `1200`). With `confirm_tag` off there is no
+  dialog and the commit count is used. Unpushed commits are pushed first. If
+  the name is invalid or the tag already exists, nothing happens.
 - **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
   page, e.g. on GitHub), Copy path, Unpushed commits, Undo last commit,
   Undo discard, Remove from list.
@@ -195,7 +196,7 @@ or previous match, Escape closes it.
 | `editor` | `"code -g {file}:{line}"` | Command used by "Open" (see placeholders below) |
 | `push_on_commit` | `false` | Push automatically after each commit |
 | `confirm_push` | `false` | Ask for confirmation before pushing (automatic pushes from `push_on_commit` never ask) |
-| `confirm_tag` | `true` | Ask for confirmation before creating and pushing a tag |
+| `confirm_tag` | `true` | Ask for confirmation (with an optional tag name) before creating and pushing a tag. Off: the commit count is used |
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |

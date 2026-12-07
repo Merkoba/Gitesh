@@ -56,9 +56,9 @@ def push(repo_name: str, branch: str, ahead: int, upstream: str | None) -> Confi
     )
 
 
-def create_tag(repo_name: str, tag: str, ahead: int) -> ConfirmSpec:
-    """Creating and pushing a commit-count tag."""
-    detail = f"The tag points to the current commit and is pushed right away.\nThe tag name is the total number of commits ({tag})."
+def create_tag(repo_name: str, ahead: int) -> ConfirmSpec:
+    """Creating and pushing a tag, named by the user or after the commit count."""
+    detail = "The tag points to the current commit and is pushed right away.\nLeave the name empty to use the total number of commits."
 
     if ahead:
         commits = "1 unpushed commit" if ahead == 1 else f"{ahead} unpushed commits"
@@ -66,9 +66,10 @@ def create_tag(repo_name: str, tag: str, ahead: int) -> ConfirmSpec:
 
     return ConfirmSpec(
         title="Create tag",
-        message=f"Tag {repo_name} as {tag} and push it?",
+        message=f"Tag {repo_name} and push it?",
         detail=detail,
-        confirm_text=f"Tag {tag}",
+        confirm_text="Create tag",
+        input_placeholder="Commit count",
     )
 
 

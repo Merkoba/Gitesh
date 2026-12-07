@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from tkinter import ttk
 
 from gitesh.theme import FONT_MONO, FONT_UI, FONT_UI_BOLD, FONT_UI_TITLE, Colors
-from gitesh.widgets.common import FlatButton, copy_to_clipboard
+from gitesh.widgets.common import FlatButton, PlaceholderEntry, copy_to_clipboard
 
 WRAP = 440
 
@@ -27,6 +27,7 @@ class Modal(tk.Toplevel):
         self.transient(self.parent_window)
         self.resizable(resizable, resizable)
         self.previous_grab = str(self.tk.call("grab", "current"))
+        self.initial_focus: tk.Misc = self
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda _event: self.close())
 
@@ -55,7 +56,7 @@ class Modal(tk.Toplevel):
         except tk.TclError:
             pass
 
-        self.focus_set()
+        self.initial_focus.focus_set()
         self.wait_window()
 
     def close(self) -> None:
@@ -80,14 +81,22 @@ class ConfirmSpec:
     confirm_text: str = "Confirm"
     cancel_text: str = "Cancel"
     danger: bool = False
+    # When set, the dialog shows a single-line input with this hint (read it with ask_confirm_input).
+    input_placeholder: str | None = None
 
 
 class ConfirmDialog(Modal):
-    """Shows a ConfirmSpec. Cancel is focused, Enter does nothing on purpose."""
+    """Shows a ConfirmSpec. Cancel is focused, Enter does nothing on purpose.
+
+    With an input (spec.input_placeholder), the input is focused instead and
+    Enter in it confirms, since typing there is already a deliberate choice.
+    """
 
     def __init__(self, parent: tk.Misc, spec: ConfirmSpec) -> None:
         super().__init__(parent, spec.title)
         self.confirmed = False
+        self.value = ""
+        self.entry: PlaceholderEntry | None = None
 
         tk.Frame(
             self, bg=Colors.danger if spec.danger else Colors.accent, height=3
@@ -121,6 +130,12 @@ class ConfirmDialog(Modal):
 
             detail.pack(fill="x", pady=(10, 0))
 
+        if spec.input_placeholder is not None:
+            self.entry = PlaceholderEntry(body, placeholder=spec.input_placeholder)
+            self.entry.pack(fill="x", pady=(14, 0))
+            self.entry.bind("<Return>", lambda _event: self.on_confirm())
+            self.initial_focus = self.entry
+
         buttons = tk.Frame(body, bg=Colors.panel)
         buttons.pack(fill="x", pady=(22, 0))
         kind = "danger" if spec.danger else "accent"
@@ -140,6 +155,9 @@ class ConfirmDialog(Modal):
         )
 
     def on_confirm(self) -> None:
+        if self.entry is not None:
+            self.value = self.entry.value().strip()
+
         self.confirmed = True
         self.close()
 
@@ -149,6 +167,13 @@ def ask_confirm(parent: tk.Misc, spec: ConfirmSpec) -> bool:
     dialog = ConfirmDialog(parent, spec)
     dialog.show()
     return dialog.confirmed
+
+
+def ask_confirm_input(parent: tk.Misc, spec: ConfirmSpec) -> str | None:
+    """Show a confirmation with an input. Returns the typed text (stripped, maybe empty), or None if canceled."""
+    dialog = ConfirmDialog(parent, spec)
+    dialog.show()
+    return dialog.value if dialog.confirmed else None
 
 
 class ErrorDialog(Modal):

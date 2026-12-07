@@ -76,7 +76,7 @@ app.py                App: main window and controller.
                         - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
                           picks the next/previous changed file across expanded cards (wrap_sound when it wraps).
 actions.py            RepoActions: commit, push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
-                      when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm if confirm_tag -> push -> tag),
+                      when unfocused and notify_on_push, also for tag), fetch, pull, tag (confirm with optional name if confirm_tag, no busy state -> create_tag() in the background: commit count only if no name, validate + exists check -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
@@ -176,7 +176,8 @@ wheel.py              Global mouse wheel router: set_wheel_handler(widget, handl
                       install_wheel_router(root). wheel_steps() normalizes X11/Tk9 events.
 scroll_frame.py       ScrollFrame: canvas + inner frame, thin auto-hiding scrollbar, wheel support.
 dialogs.py            Modal base (centered, grabs input, restores a parent's grab), ConfirmSpec,
-                      ConfirmDialog + ask_confirm() (generic confirm system), ErrorDialog +
+                      ConfirmDialog + ask_confirm() (generic confirm system; with spec.input_placeholder
+                      it shows an input, read with ask_confirm_input()), ErrorDialog +
                       show_error() (with copyable command output).
 find_bar.py           FindBar: find bar for a tk.Text (query, counter, ↑ ↓ ✕), hidden until open(); highlights
                       matches with FIND_TAGS, refresh() after the text changes. Used by the settings editor

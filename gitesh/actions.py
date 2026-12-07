@@ -23,7 +23,7 @@ from gitesh.discards import DiscardBatch
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
 from gitesh.widgets.common import copy_to_clipboard
-from gitesh.widgets.dialogs import ask_confirm
+from gitesh.widgets.dialogs import ask_confirm, ask_confirm_input
 from gitesh.widgets.menus import MenuItem
 from gitesh.widgets.repo_wizard import RepoWizard
 from gitesh.widgets.unpushed_dialog import push_hint_text, show_unpushed
@@ -333,67 +333,87 @@ class RepoActions:
     # ----- Tag -----
 
     def tag(self, path: str) -> None:
-        """Tag HEAD with the total commit count and push it, after a confirm.
+        """Tag HEAD and push it, after a confirm where the tag can be named.
 
-        If the tag already exists (locally or on the remote) nothing happens.
-        Unpushed commits are pushed before the tag.
+        The dialog opens right away (no busy state): its unpushed count comes from
+        the status snapshot. The git work happens afterwards, in create_tag().
+        Without confirm_tag there's no dialog and the commit count is the name.
+        """
+        state = self.state(path)
+
+        if state is None or state.busy:
+            return
+
+        name = ""
+
+        if self.app.settings.confirm_tag:
+            status = state.status
+            ahead = status.ahead if status is not None else 0
+
+            typed = ask_confirm_input(
+                self.app.root, confirms.create_tag(state.entry.name, ahead)
+            )
+
+            if typed is None:
+                return
+
+            name = typed
+
+        self.create_tag(path, name)
+
+    def create_tag(self, path: str, name: str) -> None:
+        """In the background: pick the name (commit count when empty), check it,
+        push unpushed commits, then create and push the tag.
+
+        Invalid or existing names (locally or on the remote) only show a warning,
+        and nothing is pushed then.
         """
         state = self.state(path)
 
         if state is None:
             return
 
+        repo_name = state.entry.name
         status = state.status
         has_upstream = status is not None and status.upstream is not None
 
-        def check() -> tuple[str, str, bool, int]:
+        # Returns (tag name, warning). The warning is set when the tag can't be made.
+        def work() -> tuple[str, str | None]:
+            # The commit count is only asked for when it's going to be the name.
+            tag = name or str(git.commit_count(path))
+
+            if not git.valid_tag_name(path, tag):
+                return tag, f"{tag} is not a valid tag name. Nothing done."
+
             remote = git.preferred_remote(path)
-            name = str(git.commit_count(path))
 
-            return (
-                name,
-                remote,
-                git.tag_exists(path, name, remote),
-                git.unpushed_count(path, has_upstream),
-            )
+            if git.tag_exists(path, tag, remote):
+                return tag, f"Tag {tag} already exists in {repo_name}. Nothing done."
 
-        def checked(result: tuple[str, str, bool, int]) -> None:
-            name, remote, exists, ahead = result
+            # Asked now rather than trusting the status snapshot, which can predate a commit.
+            if git.unpushed_count(path, has_upstream):
+                git.push(path, has_upstream)
 
-            if exists:
-                self.app.toasts.show(
-                    f"Tag {name} already exists in {state.entry.name}. Nothing done.",
-                    "warning",
-                )
+            git.create_and_push_tag(path, tag, remote)
+            return tag, None
 
+        def done(result: tuple[str, str | None]) -> None:
+            tag, warning = result
+
+            if warning is not None:
+                self.app.toasts.show(warning, "warning")
                 return
 
-            spec = confirms.create_tag(state.entry.name, name, ahead)
+            message = f"Tagged {repo_name} as {tag} and pushed it"
+            self.app.toasts.show(message, "success")
+            self.notify_push(message, path)
 
-            if self.app.settings.confirm_tag and not ask_confirm(self.app.root, spec):
-                return
+        def failed(exc: Exception) -> None:
+            label = f"Tag {name}" if name else "Tag"
+            self.notify_push(f"{repo_name}: {label} failed", error_summary(exc))
 
-            def work() -> None:
-                if ahead:
-                    git.push(path, has_upstream)
-
-                git.create_and_push_tag(path, name, remote)
-
-            def done(_result: None) -> None:
-                message = f"Tagged {state.entry.name} as {name} and pushed it"
-                self.app.toasts.show(message, "success")
-                self.notify_push(message, path)
-
-            def failed(exc: Exception) -> None:
-                self.notify_push(
-                    f"{state.entry.name}: Tag {name} failed", error_summary(exc)
-                )
-
-            self.app.run_repo_task(
-                path, f"Tagging {name}…", work, done, "Tag failed", failed
-            )
-
-        self.app.run_repo_task(path, "Checking tags…", check, checked, "Tag failed")
+        busy = f"Tagging {name}…" if name else "Tagging…"
+        self.app.run_repo_task(path, busy, work, done, "Tag failed", failed)
 
     # ----- Discard / undo -----
 

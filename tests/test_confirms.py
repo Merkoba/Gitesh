@@ -18,3 +18,15 @@ def test_push_single_commit() -> None:
 
 def test_push_without_upstream() -> None:
     assert "no upstream yet" in confirms.push("r", "dev", 0, None).detail
+
+
+def test_create_tag_has_name_input() -> None:
+    spec = confirms.create_tag("gitesh", 0)
+    assert spec.input_placeholder == "Commit count"
+    assert "pushed first" not in spec.detail
+
+
+def test_create_tag_with_unpushed_commits() -> None:
+    assert (
+        "2 unpushed commits will be pushed first." in confirms.create_tag("r", 2).detail
+    )

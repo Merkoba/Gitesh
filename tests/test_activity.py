@@ -173,6 +173,16 @@ def test_activity_lines_opened_commit_lists_files() -> None:
     )
 
 
+def test_activity_lines_same_input_same_layout() -> None:
+    # The view skips rebuilding (and keeps hover and clicks) when the layout is equal.
+    feeds = [feed("a", [commit("a1", stamp(7, 14), files=3)])]
+    first = activity_lines(feeds, 7, NOW, {("a", "a1")}, set())
+    second = activity_lines(feeds, 7, NOW, {("a", "a1")}, set())
+    assert first.parts == second.parts
+    assert first.actions == second.actions
+    assert activity_lines(feeds, 7, NOW, set(), set()).parts != first.parts
+
+
 def test_activity_lines_empty_states() -> None:
     assert (
         text_of(activity_lines([], 7, NOW, set(), set(), loading=True).parts)[2]

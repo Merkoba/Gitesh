@@ -83,6 +83,10 @@ class App:
         self.poll_running = False
         self.poll_again = False
         self.last_poll = 0.0
+
+        # Until the first status check is done: it shows the first changed file (see show_first_file).
+        self.first_poll = True
+
         self.build_layout()
         install_wheel_router(self.root)
         self.sync_repos()
@@ -349,6 +353,10 @@ class App:
             for path, status in results.items():
                 self.apply_status(path, status, generations[path])
 
+            if self.first_poll:
+                self.first_poll = False
+                self.show_first_file()
+
             finish()
 
         def failed(exc: Exception) -> None:
@@ -356,6 +364,14 @@ class App:
             finish()
 
         self.runner.run(work, done, failed)
+
+    def show_first_file(self) -> None:
+        """At startup, show the first changed file instead of an empty diff pane.
+
+        Skipped if the user already picked a file while the first check ran.
+        """
+        if self.diff_pane.target is None:
+            self.navigate_file(1)
 
     def poll_now(self) -> None:
         if self.poll_job is not None:

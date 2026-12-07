@@ -39,6 +39,8 @@ tested.
     highlighted in place.
   - **Changes**: only the changed parts with a few lines of context.
 
+  On start, the first changed file (from the top card) is shown right away.
+
   Code is syntax highlighted with [Pygments](https://pygments.org/), so
   every language it knows is colored, picked from the file name. Long lines don't wrap: a
   horizontal scrollbar appears, and Shift + wheel scrolls sideways.

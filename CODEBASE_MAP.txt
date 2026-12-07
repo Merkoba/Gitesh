@@ -47,7 +47,8 @@ app.py                App: main window and controller.
                         - RepoState (entry, card, status, busy) per repo, in App.repos (keyed by path).
                         - build_layout(): PanedWindow with Sidebar | DiffPane.
                         - sync_repos(): makes the cards match settings.repos.
-                        - Polling: poll() / schedule_poll() / poll_now() / should_poll()
+                        - Polling: poll() / schedule_poll() / poll_now() / should_poll(). After the first
+                          poll, show_first_file() opens the first changed file if nothing is shown.
                           (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
                         - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.

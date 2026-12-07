@@ -78,14 +78,14 @@ class RepoActions:
             self.app.toasts.show(f"Nothing to commit in {state.entry.name}", "warning")
             return
 
+        # No toast on success: the cleared message box and the Push (N) button already
+        # show the commit. Only pushes announce themselves.
         def done(_result: None) -> None:
             self.app.commit_history.add(path, message)
             state.card.clear_message()
 
             if self.app.settings.push_on_commit:
                 self.push(path)
-            else:
-                self.app.toasts.show(f"Committed to {state.entry.name}", "success")
 
         self.app.run_repo_task(path, "Committing…", lambda: git.commit_all(path, message), done, "Commit failed")
 

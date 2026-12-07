@@ -18,13 +18,14 @@ Linux only.
 - **Multi-repo panel**: every registered repository gets a card with its
   branch, unpushed/incoming commit counts and changed files. The panel
   scrolls with the mouse wheel and cards can be collapsed.
+- **Remembered window**: size, position, maximized state and sidebar width
+  are restored on the next start (kept in `~/.local/state/gitesh/window.json`).
 - **Commit / Push**: type a message and press Enter to commit *all* changes
-  (untracked files included, no staging). While there are unpushed commits
-  the button reads **Push (N)**. Enter always commits; pushing always needs
-  a click. Clicking **Commit** with an empty box uses the
-  `default_commit_message` setting ("Mods"). The first push of a new branch
-  sets its upstream. Click the "pushed" notification to open the pushed
-  commit on the remote's web page.
+  (untracked files included, no staging). The **Push** button next to the
+  box only pushes: it reads **Push (N)** while there are unpushed commits,
+  and is disabled when there's nothing to push or no remote. The first push
+  of a new branch sets its upstream. Click the "pushed" notification to
+  open the pushed commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
   `~/.local/state/gitesh/commit_history.json`). With no history yet, Up
@@ -101,7 +102,7 @@ edit the text and press **Save**. Invalid settings are reported and not saved.
 | `editor` | `"code -g {file}:{line}"` | Command used by "Open" (see placeholders below) |
 | `push_on_commit` | `false` | Push automatically after each commit |
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
-| `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history, and used when Commit is clicked with an empty box (empty = none) |
+| `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
 | `default_view` | `"full"` | `"full"` or `"changes"` |

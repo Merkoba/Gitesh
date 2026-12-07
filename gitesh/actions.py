@@ -61,20 +61,14 @@ class RepoActions:
 
     # ----- Commit / push -----
 
-    def commit(self, path: str, message: str, use_default: bool = False) -> None:
-        """Commit every change (untracked included). Pushes too if push_on_commit.
-
-        With use_default, an empty message falls back to default_commit_message.
-        """
+    def commit(self, path: str, message: str) -> None:
+        """Commit every change (untracked included). Pushes too if push_on_commit."""
         state = self.state(path)
 
         if state is None:
             return
 
         message = message.strip()
-
-        if not message and use_default:
-            message = self.app.settings.default_commit_message.strip()
 
         if not message:
             state.card.flash_message()

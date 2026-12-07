@@ -48,7 +48,6 @@ push_on_commit = false
 notify_on_push = true
 
 # Message offered by Up in the commit box when a repo has no history yet.
-# Also used when the Commit button is clicked with an empty message box.
 # An empty string means nothing is offered and an empty commit box is refused.
 default_commit_message = "Mods"
 

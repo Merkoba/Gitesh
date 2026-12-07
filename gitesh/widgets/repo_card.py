@@ -29,7 +29,7 @@ MAX_FILES_SHOWN = 300
 class CardHandler(Protocol):
     """What a card asks the application to do. Implemented by App."""
 
-    def on_commit(self, repo_path: str, message: str, use_default: bool = False) -> None: ...
+    def on_commit(self, repo_path: str, message: str) -> None: ...
 
     def message_history(self, repo_path: str) -> list[str]: ...
 
@@ -160,7 +160,7 @@ class RepoCard(tk.Frame):
         self.body.grid_columnconfigure(0, weight=1)
         message_row = tk.Frame(self.body, bg=Colors.card)
         message_row.grid(row=0, column=0, sticky="ew")
-        self.primary_button = FlatButton(message_row, "Commit", self.on_primary_click, kind="accent", font=FONT_UI_BOLD, padx=14, pady=0)
+        self.primary_button = FlatButton(message_row, "Push", lambda: self.handler.on_push(self.entry.path), kind="accent", font=FONT_UI_BOLD, padx=14, pady=0)
 
         # Stretched to the entry's height, inset a bit more than its barely visible
         # border, so the bright button doesn't look taller than the entry.
@@ -219,7 +219,7 @@ class RepoCard(tk.Frame):
         self.branch_label.configure(text=text)
 
     def update_primary(self) -> None:
-        """The main button reads Push (N) while there are unpushed commits, else Commit."""
+        """The main button always pushes: Push (N) while there are unpushed commits, else disabled."""
         status = self.status
         idle = self.busy_text is None
         self.tag_button.set_enabled(idle)
@@ -229,15 +229,12 @@ class RepoCard(tk.Frame):
         if not idle:
             self.primary_button.set_text(self.busy_text or "")
             self.primary_button.set_enabled(False)
-        elif status is None or status.error:
-            self.primary_button.set_text("Commit")
-            self.primary_button.set_enabled(False)
-        elif status.ahead > 0 and status.has_remote:
+        elif status is not None and not status.error and status.ahead > 0 and status.has_remote:
             self.primary_button.set_text(f"Push ({status.ahead})")
             self.primary_button.set_enabled(True)
         else:
-            self.primary_button.set_text("Commit")
-            self.primary_button.set_enabled(bool(status.files))
+            self.primary_button.set_text("Push")
+            self.primary_button.set_enabled(False)
 
     def update_info(self) -> None:
         """Small status line: busy text, errors and hints. Hidden when empty."""
@@ -394,17 +391,8 @@ class RepoCard(tk.Frame):
         self.handler.on_menu(self.entry.path, self.menu_button)
 
     def on_enter_key(self, _event: tk.Event[tk.Misc]) -> str:
-        # Enter always commits, even when the button currently says Push.
+        # Enter commits; the button next to the box only pushes.
         if self.busy_text is None:
             self.handler.on_commit(self.entry.path, self.message.value())
 
         return "break"
-
-    def on_primary_click(self) -> None:
-        status = self.status
-
-        if status is not None and status.ahead > 0 and status.has_remote:
-            self.handler.on_push(self.entry.path)
-        else:
-            # A click with an empty box commits with the default message (Enter doesn't).
-            self.handler.on_commit(self.entry.path, self.message.value(), use_default=True)

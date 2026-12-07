@@ -92,6 +92,9 @@ history.py            CommitHistory: commit messages per repo (newest first, ded
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
 sound.py              play() a sound file (pw-play / paplay / aplay, first found), WRAP_SOUND.
+window_state.py       WindowState + load/save of ~/.local/state/gitesh/window.json. App.restore_window()
+                      applies it at startup; save_window() stores it (frame offset corrected, skipped if
+                      unchanged) 1 s after the last move/resize/sash drag (debounced) and on quit.
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
                       on the Tk thread through a queue pumped with after().
 theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, named font constants
@@ -119,7 +122,7 @@ menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
                       Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, Tag, ↻, ⋯),
-                      message entry (Up/Down = message history) + Commit/Push (N) button, info line, CHANGES header with
+                      message entry (Up/Down = message history) + Push (N) button, info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: toolbar (Older/Newer | Prev/Next change | Full file/Changes | Open), info line,
@@ -148,4 +151,5 @@ RUNTIME FILES
 -------------
 ~/.config/gitesh/settings.toml   Settings and the [[repo]] list.
 ~/.local/state/gitesh/commit_history.json   Commit message history per repo.
+~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width.
 ~/.cache/gitesh/discards/        Backups for undoing discards (cleared on every start).

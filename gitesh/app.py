@@ -31,9 +31,13 @@ from gitesh.widgets.settings_window import SettingsWindow
 from gitesh.widgets.sidebar import Sidebar
 from gitesh.widgets.toast import ToastManager
 from gitesh.widgets.wheel import install_wheel_router
+from gitesh.window_state import WindowState, load_window_state, parse_geometry, save_window_state
 
 # Minimum seconds between polls triggered by the window gaining focus.
 FOCUS_POLL_GAP = 1.0
+
+# Milliseconds without moves/resizes before the window layout is saved.
+WINDOW_SAVE_DELAY = 1000
 
 
 @dataclass
@@ -56,8 +60,14 @@ class App:
         self.root = tk.Tk(className=APP_ID)
         self.root.title(APP_NAME)
         self.icon = self.load_icon()
-        self.root.geometry("1440x880")
         self.root.minsize(900, 520)
+        self.window_state = load_window_state()
+
+        # Window decoration size (title bar, borders), measured after mapping. See restore_window().
+        self.frame_offset = (0, 0)
+        self.window_save_job: str | None = None
+
+        self.restore_window()
         setup_styles(self.root)
         self.root.configure(bg=Colors.bg)
         self.fonts = Fonts(self.root)
@@ -77,6 +87,8 @@ class App:
         install_wheel_router(self.root)
         self.sync_repos()
         self.root.bind("<FocusIn>", self.on_focus_in, add="+")
+        self.root.protocol("WM_DELETE_WINDOW", self.quit)
+        self.root.bind("<Configure>", self.on_configure, add="+")
 
         # Main window only (dialogs are other toplevels). The diff text handles the
         # keys itself and stops them before they get here.
@@ -94,7 +106,7 @@ class App:
         self.paned.pack(fill="both", expand=True)
         self.sidebar = Sidebar(self.paned, on_add=self.actions.add_repo, on_refresh_all=self.poll_now, on_settings=self.open_settings)
         self.diff_pane = DiffPane(self.paned, self.runner, on_open=self.actions.open_file, on_navigate_file=self.navigate_file)
-        self.paned.add(self.sidebar, minsize=320, width=420, stretch="never")
+        self.paned.add(self.sidebar, minsize=320, width=self.window_state.sidebar_width, stretch="never")
         self.paned.add(self.diff_pane, minsize=420, stretch="always")
         self.diff_pane.apply_settings(self.settings)
 
@@ -114,9 +126,119 @@ class App:
         # Python only runs signal handlers between bytecodes, which happens often
         # enough here because TaskRunner.pump() wakes up every few milliseconds.
         # Destroying the root window ends the main loop, like closing the window.
-        signal.signal(signal.SIGINT, lambda _signum, _frame: self.root.destroy())
+        signal.signal(signal.SIGINT, lambda _signum, _frame: self.quit())
 
         self.root.mainloop()
+
+    def quit(self) -> None:
+        """Remember the window layout, then close the window (ending the main loop)."""
+
+        if self.window_save_job is not None:
+            self.root.after_cancel(self.window_save_job)
+
+        self.save_window()
+        self.root.destroy()
+
+    # ----- Window size and position -----
+
+    def restore_window(self) -> None:
+        """Apply the remembered size, position and maximized state.
+
+        The position is dropped when it would put the window off screen
+        (e.g. a monitor that is no longer connected), letting the WM place it.
+        """
+        state = self.window_state
+        screen_width = self.root.winfo_screenwidth()
+        screen_height = self.root.winfo_screenheight()
+        width = min(state.width, screen_width)
+        height = min(state.height, screen_height)
+        geometry = f"{width}x{height}"
+
+        if state.x is not None and state.y is not None:
+            on_screen = 0 <= state.x <= screen_width - 100 and 0 <= state.y <= screen_height - 100
+
+            if on_screen:
+                geometry += f"+{state.x}+{state.y}"
+                self.root.bind("<Map>", lambda event: self.on_first_map(event, state.x, state.y), add="+")
+
+        self.root.geometry(geometry)
+
+        if state.maximized:
+            self.set_maximized(True)
+
+    def on_first_map(self, event: tk.Event[tk.Misc], x: int | None, y: int | None) -> None:
+        """Measure the decoration size once the WM has placed the window.
+
+        Tk positions the window by its frame (decorations included) but reports
+        the position of its inside, so a saved position would move down by the
+        title bar height on every start. The offset between the requested frame
+        position and the actual inside position is subtracted when saving.
+        """
+        if event.widget is not self.root or x is None or y is None:
+            return
+
+        self.root.unbind("<Map>")
+
+        def measure() -> None:
+            dx = self.root.winfo_rootx() - x
+            dy = self.root.winfo_rooty() - y
+
+            # Anything else means the WM moved the window on its own.
+            if 0 <= dx <= 100 and 0 <= dy <= 200:
+                self.frame_offset = (dx, dy)
+
+        self.root.after(200, measure)
+
+    def is_maximized(self) -> bool:
+        try:
+            return bool(self.root.attributes("-zoomed"))
+        except tk.TclError:
+            return False
+
+    def set_maximized(self, maximized: bool) -> None:
+        # -zoomed is X11 only; elsewhere the window just opens at its normal size.
+        try:
+            self.root.attributes("-zoomed", maximized)
+        except tk.TclError:
+            pass
+
+    def on_configure(self, event: tk.Event[tk.Misc]) -> None:
+        """Schedule a layout save after the window or the sidebar is moved or resized.
+
+        <Configure> fires continuously while dragging, so the save is debounced:
+        each event pushes it back, and it runs once things settle.
+        """
+
+        # The root binding also gets the events of every child widget. The sidebar's
+        # own events cover dragging the sash.
+        if event.widget is not self.root and event.widget is not self.sidebar:
+            return
+
+        if self.window_save_job is not None:
+            self.root.after_cancel(self.window_save_job)
+
+        self.window_save_job = self.root.after(WINDOW_SAVE_DELAY, self.save_window)
+
+    def save_window(self) -> None:
+        """Store the current layout, skipping the write when nothing changed.
+
+        While maximized, the last normal size and position are kept.
+        """
+        self.window_save_job = None
+        old = self.window_state
+        maximized = self.is_maximized()
+        sidebar_width = self.paned.sash_coord(0)[0]
+        state = WindowState(old.width, old.height, old.x, old.y, maximized, sidebar_width)
+        parsed = None if maximized else parse_geometry(self.root.geometry())
+
+        if parsed is not None:
+            width, height, x, y = parsed
+            dx, dy = self.frame_offset
+            state.width, state.height, state.x, state.y = width, height, x - dx, y - dy
+
+        if state != old:
+            self.window_state = state
+            save_window_state(state)
 
     # ----- Settings -----
 
@@ -327,8 +449,8 @@ class App:
 
     # ----- RepoCard handler protocol -----
 
-    def on_commit(self, repo_path: str, message: str, use_default: bool = False) -> None:
-        self.actions.commit(repo_path, message, use_default)
+    def on_commit(self, repo_path: str, message: str) -> None:
+        self.actions.commit(repo_path, message)
 
     def message_history(self, repo_path: str) -> list[str]:
         return self.commit_history.get(repo_path, self.settings.default_commit_message)

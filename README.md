@@ -11,6 +11,10 @@ discard what you don't want. It doesn't try to cover every git feature.
 
 Linux only.
 
+![](screenshot.png)
+
+---
+
 ## Features
 
 - **Multi-repo panel**: every registered repository gets a card with its

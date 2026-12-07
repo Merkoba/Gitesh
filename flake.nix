@@ -7,7 +7,7 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      runtimePackages = ps: [ ps.tkinter ps.platformdirs ps.pygments ];
+      runtimePackages = ps: [ ps.tkinter ps.platformdirs ps.pygments ps.pillow ];
       pythonFor = pkgs: pkgs.python3.withPackages runtimePackages;
 
       # The dev shell's Python also has pytest (utils/test.sh).

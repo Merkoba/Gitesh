@@ -8,8 +8,6 @@ from dataclasses import dataclass
 
 from gitesh.theme import FONT_UI, FONT_UI_SMALL, Colors
 
-TOOLTIP_DELAY_MS = 550
-
 
 @dataclass(frozen=True)
 class ButtonStyle:
@@ -297,7 +295,10 @@ class Tooltip:
 
     on_hover runs as soon as the pointer enters, so a hint that needs a git call
     can start it and deliver the text with set_text(). Empty text shows nothing.
+    delay_ms is shared by every tooltip (the tooltip_delay setting, set by the app).
     """
+
+    delay_ms = 1000
 
     def __init__(
         self,
@@ -318,7 +319,7 @@ class Tooltip:
 
     def schedule(self, _event: tk.Event[tk.Misc]) -> None:
         self.cancel()
-        self.job = self.widget.after(TOOLTIP_DELAY_MS, self.show)
+        self.job = self.widget.after(Tooltip.delay_ms, self.show)
 
         if self.on_hover is not None:
             self.on_hover()

@@ -16,6 +16,7 @@ from tkinter import ttk
 from gitesh.diff import DiffDoc
 from gitesh.diff_layout import build_render_args, gutter_width, longest_line
 from gitesh.theme import FONT_MONO, FONT_UI, SYNTAX_COLORS, Colors
+from gitesh.widgets.image_view import ImageView
 from gitesh.widgets.minimap import Minimap
 from gitesh.widgets.wheel import wheel_steps
 
@@ -164,6 +165,9 @@ class DiffView(tk.Frame):
             justify="center",
         )
 
+        # Covers the whole view when the document is an image file.
+        self.image_view = ImageView(self)
+
         self.update_tabs()
 
     def update_tabs(self) -> None:
@@ -191,6 +195,12 @@ class DiffView(tk.Frame):
             return
 
         self.hide_notice()
+
+        if doc.images:
+            self.image_view.place(x=0, y=0, relwidth=1, relheight=1)
+            self.image_view.show(doc.images)
+            return
+
         args = build_render_args(doc.lines)
         self.gutter.configure(width=gutter_width(args.digits))
 
@@ -219,6 +229,8 @@ class DiffView(tk.Frame):
 
         self.doc_width = 0
         self.minimap.set_lines([], [])
+        self.image_view.clear()
+        self.image_view.place_forget()
 
     def show_notice(self, message: str) -> None:
         self.notice.configure(text=message)

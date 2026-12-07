@@ -23,6 +23,7 @@ from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, ICON_PATH
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
+from gitesh.widgets.common import Tooltip
 from gitesh.widgets.diff_pane import DiffPane, DiffTarget
 from gitesh.widgets.diff_view import NAV_KEYS
 from gitesh.widgets.dialogs import show_error
@@ -79,6 +80,7 @@ class App:
         self.fonts = Fonts(self.root)
         self.settings, settings_error = load_settings()
         self.apply_fonts()
+        Tooltip.delay_ms = round(self.settings.tooltip_delay * 1000)
 
         self.runner = TaskRunner(
             self.root, lambda exc: self.show_error("Something went wrong", exc)
@@ -322,6 +324,7 @@ class App:
         """Use new settings everywhere (called after saving the settings file)."""
         self.settings = settings
         self.apply_fonts()
+        Tooltip.delay_ms = round(settings.tooltip_delay * 1000)
         self.discards.limit = settings.discard_history
         self.diff_pane.apply_settings(settings)
         self.sync_repos()

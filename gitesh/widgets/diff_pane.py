@@ -304,7 +304,7 @@ class DiffPane(tk.Frame):
         self.doc = doc
         self.view.render(doc)
 
-        if not doc.notice:
+        if not doc.notice and not doc.images:
             self.restore_view(doc, view, anchor_line)
 
     def restore_view(

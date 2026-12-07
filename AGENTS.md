@@ -130,7 +130,7 @@ Third-party dependencies are allowed. Gitesh is not a stdlib-only project.
 - Only ask first when a dependency is heavy (large, native extensions, a whole framework) or replaces just a few trivial lines.
 - When adding or removing one, edit both `requirements.txt` and `flake.nix` (the `pythonFor` package list), and update this list.
 - Pygments has no type hints: libraries without them need an `ignore_missing_imports` section in `mypy.ini`.
-- Current third-party dependencies: `platformdirs`, `pygments`. Development only: `pytest` (`requirements-dev.txt` and the dev shell's `pythonDevFor` in `flake.nix`).
+- Current third-party dependencies: `platformdirs`, `pygments`, `pillow`. Development only: `pytest` (`requirements-dev.txt` and the dev shell's `pythonDevFor` in `flake.nix`).
 
 ## Readme
 

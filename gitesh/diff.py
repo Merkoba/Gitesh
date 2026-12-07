@@ -15,6 +15,7 @@ from pathlib import Path
 
 from gitesh import git
 from gitesh.git import FileChange, HistoryEntry
+from gitesh.images import ImageVersion, decode_image, is_image_path
 
 # Context used for the "full" mode: larger than any file we would render.
 FULL_CONTEXT = 1_000_000
@@ -38,10 +39,14 @@ class DiffLine:
 
 @dataclass
 class DiffDoc:
-    """A rendered document, or a notice explaining why there is none."""
+    """A rendered document, or a notice explaining why there is none.
+
+    Image files have images (Before / After) instead of lines.
+    """
 
     lines: list[DiffLine] = field(default_factory=list)
     notice: str | None = None
+    images: list[ImageVersion] = field(default_factory=list)
 
     def first_change(self) -> int | None:
         """Index of the first added or deleted line."""
@@ -171,6 +176,31 @@ def build_doc(
     return DiffDoc(lines=plain_lines(content))
 
 
+def image_doc(old: bytes | None, new: bytes | None) -> DiffDoc:
+    """Document for an image file: Before and After when it changed, else the one version there is."""
+    if old is not None and old == new:
+        old = None
+
+    if old is None and new is None:
+        return DiffDoc(notice="This file doesn't exist in this version.")
+
+    if old is None:
+        return DiffDoc(images=[decode_image(new or b"", "")])
+
+    if new is None:
+        return DiffDoc(images=[decode_image(old, "Deleted")])
+
+    return DiffDoc(images=[decode_image(old, "Before"), decode_image(new, "After")])
+
+
+def read_bytes(path: Path) -> bytes | None:
+    """Read a working-tree file as bytes, or None if it doesn't exist."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def read_text(path: Path) -> str | None:
     """Read a working-tree file as text, or None if it doesn't exist."""
     try:
@@ -190,6 +220,15 @@ def load_working_doc(
 ) -> DiffDoc:
     """Document for the working copy of a file (uncommitted changes vs HEAD)."""
     full_path = Path(repo) / path
+
+    if is_image_path(path):
+        old = None
+
+        # Files without uncommitted changes show only their current version.
+        if change is not None and has_head:
+            old = git.show_file_bytes(repo, "HEAD", change.orig_path or path)
+
+        return image_doc(old, read_bytes(full_path))
 
     try:
         size = full_path.stat().st_size
@@ -215,6 +254,15 @@ def load_commit_doc(
     repo: str, entry: HistoryEntry, mode: str, context: int, max_bytes: int
 ) -> DiffDoc:
     """Document for a file as changed by a commit from its history."""
+
+    if is_image_path(entry.path):
+        old = None
+
+        if entry.parent is not None:
+            old = git.show_file_bytes(repo, entry.parent, entry.old_path)
+
+        return image_doc(old, git.show_file_bytes(repo, entry.commit, entry.path))
+
     lines = FULL_CONTEXT if mode == "full" else context
     raw = git.commit_diff(repo, entry, lines)
 

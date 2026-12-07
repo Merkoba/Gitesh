@@ -67,6 +67,10 @@ class Colors:
     hunk_bg = "#1a2131"
     hunk_fg = "#7aa2f7"
 
+    # Checkerboard behind transparent images
+    checker_light = "#2c3039"
+    checker_dark = "#1f232a"
+
     # Syntax highlighting in the diff view (see syntax.TOKEN_KINDS)
     syn_keyword = "#bb9af7"
     syn_constant = "#ff9e64"

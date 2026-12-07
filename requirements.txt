@@ -3,3 +3,5 @@
 # pygments: syntax highlighting in the diff view (see gitesh/syntax.py).
 platformdirs
 pygments
+# pillow: image previews in the diff view (see gitesh/images.py).
+pillow

@@ -83,6 +83,9 @@ diff_font_size = 13
 ui_font_family = ""
 ui_font_size = 12
 
+# Seconds the pointer must rest on a button before its tooltip shows
+tooltip_delay = 1.0
+
 # Play a soft sound when Prev/Next wraps around the list of changed files
 # (from the last file back to the first, or the reverse).
 # Uses pw-play, paplay or aplay on Linux (whichever is installed).
@@ -131,6 +134,7 @@ class Settings:
     diff_font_size: int = 13
     ui_font_family: str = ""
     ui_font_size: int = 12
+    tooltip_delay: float = 1.0
     wrap_sound: bool = True
     discard_history: int = 20
     repos: list[RepoEntry] = field(default_factory=list)
@@ -152,6 +156,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "diff_font_size": (int,),
     "ui_font_family": (str,),
     "ui_font_size": (int,),
+    "tooltip_delay": (int, float),
     "wrap_sound": (bool,),
     "discard_history": (int,),
 }
@@ -166,6 +171,7 @@ SETTING_MINIMUMS: dict[str, float] = {
     "max_file_kb": 1,
     "diff_font_size": 6,
     "ui_font_size": 6,
+    "tooltip_delay": 0,
     "discard_history": 1,
 }
 
@@ -242,6 +248,7 @@ def parse_settings(text: str) -> Settings:
             setattr(settings, key, data[key])
 
     settings.poll_interval = float(settings.poll_interval)
+    settings.tooltip_delay = float(settings.tooltip_delay)
 
     if settings.default_view not in VIEW_MODES:
         raise SettingsError('"default_view" must be "full" or "changes"')

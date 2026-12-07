@@ -119,7 +119,28 @@ def run_git(
     timeout: float | None = None,
     optional_locks: bool = True,
 ) -> str:
-    """Run git inside repo and return stdout. Raises GitError on failure."""
+    """Run git inside repo and return stdout as text. Raises GitError on failure."""
+
+    output = run_git_bytes(
+        repo,
+        args,
+        ok_codes=ok_codes,
+        timeout=timeout,
+        optional_locks=optional_locks,
+    )
+
+    return output.decode("utf-8", errors="replace")
+
+
+def run_git_bytes(
+    repo: str,
+    args: list[str],
+    *,
+    ok_codes: tuple[int, ...] = (0,),
+    timeout: float | None = None,
+    optional_locks: bool = True,
+) -> bytes:
+    """Run git inside repo and return stdout untouched (binary content). Raises GitError on failure."""
     command = ["git", "-c", "core.quotepath=false", "-c", "color.ui=never", *args]
 
     try:
@@ -138,13 +159,12 @@ def run_git(
     except OSError as exc:
         raise GitError(args, str(exc), -1) from exc
 
-    stdout = proc.stdout.decode("utf-8", errors="replace")
-
     if proc.returncode not in ok_codes:
+        stdout = proc.stdout.decode("utf-8", errors="replace")
         stderr = proc.stderr.decode("utf-8", errors="replace")
         raise GitError(args, f"{stderr}\n{stdout}", proc.returncode)
 
-    return stdout
+    return proc.stdout
 
 
 def chunks(items: list[str]) -> list[list[str]]:
@@ -718,5 +738,13 @@ def show_file(repo: str, commit: str, path: str) -> str | None:
     """Content of a file at a commit, or None if it doesn't exist there."""
     try:
         return run_git(repo, ["show", f"{commit}:{path}"])
+    except GitError:
+        return None
+
+
+def show_file_bytes(repo: str, commit: str, path: str) -> bytes | None:
+    """Raw content of a file at a commit (images), or None if it doesn't exist there."""
+    try:
+        return run_git_bytes(repo, ["show", f"{commit}:{path}"])
     except GitError:
         return None

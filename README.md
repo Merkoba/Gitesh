@@ -62,6 +62,11 @@ tested.
   Code is syntax highlighted with [Pygments](https://pygments.org/), so
   every language it knows is colored, picked from the file name. Long lines don't wrap: a
   horizontal scrollbar appears, and Shift + wheel scrolls sideways.
+
+  Images (PNG, JPG, GIF, WebP, BMP, ICO) are shown instead of a "binary
+  file" notice, read with [Pillow](https://python-pillow.org/): a changed
+  image shows Before and After side by side, scaled down to fit the pane,
+  and animated GIFs play.
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
   on screen together count as one). After the last change of a file it
@@ -116,7 +121,7 @@ nix develop            # shell with python+tkinter, git, ruff, mypy, pyright, py
 Without Nix you need Python 3.12+ with tkinter, and git. Then:
 
 ```sh
-pip install -r requirements.txt   # platformdirs, pygments
+pip install -r requirements.txt   # platformdirs, pygments, pillow
 ./run.sh               # Linux / macOS
 python main.py         # Windows (pythonw main.py to run without a console)
 ```
@@ -159,10 +164,11 @@ and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
 | `default_view` | `"full"` | `"full"` or `"changes"` |
 | `context_lines` | `3` | Context lines in the "changes" view |
-| `max_file_kb` | `2048` | Larger files are not rendered |
+| `max_file_kb` | `2048` | Larger text files are not rendered (images have their own, larger limit) |
 | `syntax_highlighting` | `true` | Color code in the diff view by language (from the file name, very large files stay plain) |
 | `diff_font_family` / `diff_font_size` | `""` / `13` | Font of the diff view (empty = automatic) |
 | `ui_font_family` / `ui_font_size` | `""` / `12` | Font of the interface (empty = automatic) |
+| `tooltip_delay` | `1.0` | Seconds the pointer must rest on a button before its tooltip shows |
 | `wrap_sound` | `true` | Soft sound when Prev/Next wraps around the list of changed files |
 | `discard_history` | `20` | How many discards can be undone per session |
 

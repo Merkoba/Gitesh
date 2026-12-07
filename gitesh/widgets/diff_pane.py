@@ -35,6 +35,12 @@ TEXT_MARGIN = 12
 # Must match the text widget's spacing1 + spacing3 (pixels added to every line).
 LINE_SPACING = 2
 
+# Lines kept above a change when scrolling to it.
+CHANGE_CONTEXT = 6
+
+# Lines left free at the bottom of the view when lumping changes into one group.
+GROUP_BOTTOM_MARGIN = 2
+
 TEXT_TAGS = {
     "ctx": {"lmargincolor": Colors.diff_bg},
     "add": {"background": Colors.add_bg, "lmargincolor": Colors.add_bg},
@@ -81,10 +87,17 @@ class LoadResult:
 class DiffPane(tk.Frame):
     """The content pane. The app calls show_file(), notify_change() and clear()."""
 
-    def __init__(self, master: tk.Misc, runner: TaskRunner, on_open: Callable[[DiffTarget, int], None]) -> None:
+    def __init__(
+        self,
+        master: tk.Misc,
+        runner: TaskRunner,
+        on_open: Callable[[DiffTarget, int], None],
+        on_navigate_file: Callable[[int], bool],
+    ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.runner = runner
         self.on_open = on_open
+        self.on_navigate_file = on_navigate_file
         self.target: DiffTarget | None = None
         self.history: list[HistoryEntry] | None = None
         self.position = 0
@@ -98,6 +111,20 @@ class DiffPane(tk.Frame):
         self.doc_width = 0
 
         self.generation = 0
+        self.loading = False
+
+        # Up/Down navigation between groups of changes. Groups are identified by the
+        # index of their first line. nav_top is the top line the last jump left in
+        # view: if it differs, the user scrolled by hand and the cycle starts over.
+        self.nav_doc: DiffDoc | None = None
+        self.nav_top = -1
+        self.nav_current: int | None = None
+        self.nav_start: int | None = None
+        self.nav_step = 0
+
+        # Set before moving to another file: land on its "first" or "last" group.
+        self.pending_land: str | None = None
+
         self.build_toolbar()
         self.build_body()
         self.update_controls()
@@ -201,6 +228,12 @@ class DiffPane(tk.Frame):
         self.gutter.bind("<MouseWheel>", self.on_gutter_wheel)
         self.gutter.bind("<Button-4>", self.on_gutter_wheel)
         self.gutter.bind("<Button-5>", self.on_gutter_wheel)
+
+        # Replace the Text class bindings, which would move the hidden cursor and scroll.
+        for widget in (self.text, self.gutter):
+            widget.bind("<Down>", lambda _event: self.on_arrow_key(1))
+            widget.bind("<Up>", lambda _event: self.on_arrow_key(-1))
+
         self.notice = tk.Label(self.body, text="", bg=Colors.diff_bg, fg=Colors.text_dim, font=FONT_UI, justify="center")
         self.update_tabs()
 
@@ -262,6 +295,8 @@ class DiffPane(tk.Frame):
     def clear(self) -> None:
         """Show nothing (e.g. after the repo was removed)."""
         self.generation += 1
+        self.loading = False
+        self.pending_land = None
         self.target = None
         self.history = None
         self.doc = None
@@ -302,6 +337,7 @@ class DiffPane(tk.Frame):
             if generation != self.generation:
                 return
 
+            self.loading = False
             self.history = result.history
             self.position = result.position
             self.render(result.doc, view, anchor_line)
@@ -309,9 +345,12 @@ class DiffPane(tk.Frame):
 
         def failed(exc: Exception) -> None:
             if generation == self.generation:
+                self.loading = False
+                self.pending_land = None
                 self.clear_text()
                 self.show_notice(f"Could not load this file:\n{exc}")
 
+        self.loading = True
         self.update_controls()
         self.runner.run(work, done, failed)
 
@@ -376,6 +415,15 @@ class DiffPane(tk.Frame):
         """Scroll after rendering: keep the old position, go to a line, or to the first change."""
         total = max(len(doc.lines), 1)
 
+        if self.pending_land is not None:
+            edge = self.pending_land
+            self.pending_land = None
+            groups = self.change_groups()
+
+            if groups:
+                self.jump_to_group(groups[0] if edge == "first" else groups[-1], start=True)
+                return
+
         if view is not None:
             self.text.yview_moveto(view[0])
             self.text.xview_moveto(view[1])
@@ -389,7 +437,7 @@ class DiffPane(tk.Frame):
         if index is None and self.mode == "full":
             index = doc.first_change()
 
-        self.text.yview_moveto(max((index or 0) - 6, 0) / total if index else 0.0)
+        self.text.yview_moveto(max((index or 0) - CHANGE_CONTEXT, 0) / total if index else 0.0)
         self.text.xview_moveto(0.0)
 
     def clear_text(self) -> None:
@@ -468,6 +516,122 @@ class DiffPane(tk.Frame):
     def open_file(self) -> None:
         if self.target is not None:
             self.on_open(self.target, self.current_line())
+
+    # ----- Up/Down navigation -----
+
+    def on_arrow_key(self, step: int) -> str:
+        self.navigate(step)
+        return "break"
+
+    def navigate(self, step: int) -> None:
+        """Down (step 1) / Up (step -1): jump to the next / previous group of changes.
+
+        Groups wrap around. Once the cycle is back at the group where it started,
+        the next / previous file is shown instead.
+        """
+        if self.loading:
+            return
+
+        if self.target is None or self.doc is None:
+            self.leave_file(step)
+            return
+
+        groups = self.change_groups()
+
+        if not groups:
+            self.leave_file(step)
+            return
+
+        self.sync_nav(groups)
+
+        # Turning around starts a new cycle, otherwise Down then Up would hit the start.
+        if step != self.nav_step:
+            self.nav_step = step
+            self.nav_start = self.nav_current
+
+        if self.nav_current is None:
+            self.jump_to_group(groups[0] if step > 0 else groups[-1], start=True)
+            return
+
+        index = groups.index(self.nav_current)
+        target = groups[(index + step) % len(groups)]
+
+        if target == self.nav_start:
+            self.leave_file(step)
+            return
+
+        self.jump_to_group(target, start=False)
+
+    def leave_file(self, step: int) -> None:
+        """Ask the app for the next / previous file, landing on its first / last group."""
+        self.pending_land = "first" if step > 0 else "last"
+
+        if not self.on_navigate_file(step):
+            self.pending_land = None
+
+    def change_groups(self) -> list[int]:
+        """First line index of every group of changes.
+
+        A block of consecutive added/deleted lines joins the current group when
+        it would still be on screen after jumping to that group, so changes that
+        are visible together count as one stop.
+        """
+        doc = self.doc
+
+        if doc is None or doc.notice:
+            return []
+
+        line_height = tkfont.nametofont(FONT_MONO).metrics("linespace") + LINE_SPACING
+        view_lines = max(self.text.winfo_height() // line_height, 1)
+        span = max(view_lines - CHANGE_CONTEXT - GROUP_BOTTOM_MARGIN, 1)
+        groups: list[int] = []
+        previous_changed = False
+
+        for index, line in enumerate(doc.lines):
+            changed = line.kind in ("add", "del")
+
+            if changed and not previous_changed and (not groups or index >= groups[-1] + span):
+                groups.append(index)
+
+            previous_changed = changed
+
+        return groups
+
+    def sync_nav(self, groups: list[int]) -> None:
+        """Restart the cycle from what is visible if the view moved since the last jump."""
+        top = self.top_line()
+
+        if self.nav_doc is self.doc and self.nav_top == top and self.nav_current in groups and self.nav_start in groups:
+            return
+
+        lines = self.doc.lines if self.doc else []
+        bottom = int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
+        visible = next((i for i in range(top, min(bottom + 1, len(lines))) if lines[i].kind in ("add", "del")), None)
+        anchor = top if visible is None else visible
+        current = next((group for group in reversed(groups) if group <= anchor), None)
+        self.nav_doc = self.doc
+        self.nav_top = top
+        self.nav_current = current
+        self.nav_start = current
+
+    def jump_to_group(self, line: int, start: bool) -> None:
+        """Scroll a group into view with some context above it."""
+        self.text.yview(f"{max(line - CHANGE_CONTEXT, 0) + 1}.0")
+        self.text.xview_moveto(0.0)
+
+        # Near the end Tk can't put the line at the top: remember where it really went.
+        self.text.update_idletasks()
+
+        self.nav_doc = self.doc
+        self.nav_top = self.top_line()
+        self.nav_current = line
+
+        if start:
+            self.nav_start = line
+
+    def top_line(self) -> int:
+        """Index (0-based) of the first visible line."""
+        return int(self.text.index("@0,0").split(".")[0]) - 1
 
     def current_line(self) -> int:
         """Line to open the editor at: first visible change, else the top visible line."""

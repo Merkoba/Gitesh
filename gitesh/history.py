@@ -13,9 +13,6 @@ from pathlib import Path
 STATE_DIR = Path.home() / ".local" / "state" / "gitesh"
 HISTORY_PATH = STATE_DIR / "commit_history.json"
 
-# Offered by Up when a repo has no history yet.
-DEFAULT_COMMIT_MESSAGE = "mods"
-
 # Messages remembered per repo.
 MAX_MESSAGES = 50
 
@@ -51,9 +48,12 @@ class CommitHistory:
         except OSError:
             pass
 
-    def get(self, repo: str) -> list[str]:
-        """Messages for a repo (newest first), or the default if there are none."""
-        return self.messages.get(repo) or [DEFAULT_COMMIT_MESSAGE]
+    def get(self, repo: str, default: str) -> list[str]:
+        """Messages for a repo (newest first), or the default if there are none.
+
+        An empty default means a repo without history offers nothing.
+        """
+        return self.messages.get(repo) or ([default] if default else [])
 
     def add(self, repo: str, message: str) -> None:
         """Remember a message as the newest one (moving it up if already known)."""

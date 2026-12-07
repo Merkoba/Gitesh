@@ -43,6 +43,10 @@ editor = "code -g {file}:{line}"
 # Push automatically after each commit
 push_on_commit = false
 
+# Message offered by Up in the commit box when a repo has no history yet.
+# An empty string means nothing is offered.
+default_commit_message = "Mods"
+
 # Seconds between automatic checks for changes in the registered repos
 poll_interval = 2.0
 
@@ -62,11 +66,11 @@ max_file_kb = 2048
 
 # Font of the diff view. An empty family means automatic.
 diff_font_family = ""
-diff_font_size = 11
+diff_font_size = 13
 
 # Font of the rest of the interface. An empty family means automatic.
 ui_font_family = ""
-ui_font_size = 10
+ui_font_size = 12
 
 # How many discards are remembered (per session) so they can be undone
 discard_history = 20
@@ -99,15 +103,16 @@ class Settings:
 
     editor: str = "code -g {file}:{line}"
     push_on_commit: bool = False
+    default_commit_message: str = "Mods"
     poll_interval: float = 2.0
     poll_when_unfocused: bool = False
     default_view: str = "full"
     context_lines: int = 3
     max_file_kb: int = 2048
     diff_font_family: str = ""
-    diff_font_size: int = 11
+    diff_font_size: int = 13
     ui_font_family: str = ""
-    ui_font_size: int = 10
+    ui_font_size: int = 12
     discard_history: int = 20
     repos: list[RepoEntry] = field(default_factory=list)
 
@@ -116,6 +121,7 @@ class Settings:
 SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "editor": (str,),
     "push_on_commit": (bool,),
+    "default_commit_message": (str,),
     "poll_interval": (int, float),
     "poll_when_unfocused": (bool,),
     "default_view": (str,),

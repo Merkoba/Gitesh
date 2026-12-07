@@ -21,11 +21,17 @@ Linux only.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
   `~/.local/state/gitesh/commit_history.json`). With no history yet, Up
-  fills in `mods`.
+  fills in `Mods` (see `default_commit_message`).
 - **Diff view** with two modes:
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.
   - **Changes**: only the changed parts with a few lines of context.
+- **Keyboard navigation**: with a file shown, **Down** jumps to the next
+  group of changes (changes that fit on screen together count as one) and
+  wraps around to the top. Once it's back where it started, it moves on to
+  the next changed file, and from the last file to the first one. **Up**
+  does the same backwards. Files in collapsed cards are skipped. Scrolling
+  by hand restarts the cycle from what's visible.
 - **Minimap scrollbar**: an overview of the file next to the diff that
   marks additions and deletions. Click to jump, drag to scroll.
 - **Go back in time**: **‹ Older** / **Newer ›** step through the versions
@@ -76,13 +82,14 @@ edit the text and press **Save**. Invalid settings are reported and not saved.
 | --- | --- | --- |
 | `editor` | `"code -g {file}:{line}"` | Command used by "Open file" (see placeholders below) |
 | `push_on_commit` | `false` | Push automatically after each commit |
+| `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
 | `default_view` | `"full"` | `"full"` or `"changes"` |
 | `context_lines` | `3` | Context lines in the "changes" view |
 | `max_file_kb` | `2048` | Larger files are not rendered |
-| `diff_font_family` / `diff_font_size` | `""` / `11` | Font of the diff view (empty = automatic) |
-| `ui_font_family` / `ui_font_size` | `""` / `10` | Font of the interface (empty = automatic) |
+| `diff_font_family` / `diff_font_size` | `""` / `13` | Font of the diff view (empty = automatic) |
+| `ui_font_family` / `ui_font_size` | `""` / `12` | Font of the interface (empty = automatic) |
 | `discard_history` | `20` | How many discards can be undone per session |
 
 ### Editor placeholders

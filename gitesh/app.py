@@ -26,7 +26,7 @@ from gitesh.theme import Colors, Fonts, setup_styles
 from gitesh.widgets.diff_pane import DiffPane, DiffTarget
 from gitesh.widgets.dialogs import show_error
 from gitesh.widgets.menus import popup_menu
-from gitesh.widgets.repo_card import RepoCard
+from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard
 from gitesh.widgets.settings_window import SettingsWindow
 from gitesh.widgets.sidebar import Sidebar
 from gitesh.widgets.toast import ToastManager
@@ -74,6 +74,11 @@ class App:
         self.sync_repos()
         self.root.bind("<FocusIn>", self.on_focus_in, add="+")
 
+        # Main window only (dialogs are other toplevels). The message entry and the
+        # diff text handle the keys themselves and stop them before they get here.
+        self.root.bind("<Down>", lambda _event: self.diff_pane.navigate(1))
+        self.root.bind("<Up>", lambda _event: self.diff_pane.navigate(-1))
+
         if settings_error:
             message = f"{settings_error}\n\nThe defaults are used until the file is fixed (⚙ Settings)."
             self.root.after(300, lambda: self.show_error("The settings file has errors", message))
@@ -84,7 +89,7 @@ class App:
         self.paned = tk.PanedWindow(self.root, orient="horizontal", sashwidth=5, bg=Colors.sash, bd=0, sashrelief="flat", opaqueresize=True, showhandle=False)
         self.paned.pack(fill="both", expand=True)
         self.sidebar = Sidebar(self.paned, on_add=self.actions.add_repo, on_refresh_all=self.poll_now, on_settings=self.open_settings)
-        self.diff_pane = DiffPane(self.paned, self.runner, on_open=self.actions.open_file)
+        self.diff_pane = DiffPane(self.paned, self.runner, on_open=self.actions.open_file, on_navigate_file=self.navigate_file)
         self.paned.add(self.sidebar, minsize=320, width=420, stretch="never")
         self.paned.add(self.diff_pane, minsize=420, stretch="always")
         self.diff_pane.apply_settings(self.settings)
@@ -293,7 +298,7 @@ class App:
         self.actions.commit(repo_path, message)
 
     def message_history(self, repo_path: str) -> list[str]:
-        return self.commit_history.get(repo_path)
+        return self.commit_history.get(repo_path, self.settings.default_commit_message)
 
     def on_push(self, repo_path: str) -> None:
         self.actions.push(repo_path)
@@ -321,10 +326,45 @@ class App:
             return
 
         has_head = state.status.has_head if state.status else True
+
+        # Take the focus away from a message box, so Up/Down move through the changes.
+        self.diff_pane.focus_set()
+
         self.diff_pane.show_file(DiffTarget(repo_path, state.entry.name, change.path, change, has_head))
 
         for other in self.repos.values():
             other.card.set_selected(change.path if other is state else None)
+
+    def navigate_file(self, step: int) -> bool:
+        """Select the next (step 1) or previous (step -1) changed file, wrapping around.
+
+        Files of collapsed cards are skipped. Returns False when there is no file.
+        """
+        files: list[tuple[str, FileChange]] = []
+
+        for entry in self.settings.repos:
+            state = self.repos.get(entry.path)
+
+            if state is None or state.status is None or state.card.collapsed:
+                continue
+
+            files.extend((entry.path, change) for change in state.status.files[:MAX_FILES_SHOWN])
+
+        if not files:
+            return False
+
+        target = self.diff_pane.target
+        keys = [(path, change.path) for path, change in files]
+        current = (target.repo_path, target.path) if target else None
+
+        if current in keys:
+            index = (keys.index(current) + step) % len(files)
+        else:
+            index = 0 if step > 0 else len(files) - 1
+
+        path, change = files[index]
+        self.on_select_file(path, change)
+        return True
 
 
 def main() -> None:

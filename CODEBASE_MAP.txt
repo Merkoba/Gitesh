@@ -51,6 +51,8 @@ app.py                App: main window and controller.
                           afterwards, shows errors. One operation per repo at a time.
                         - apply_settings() / open_settings().
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
+                        - Up/Down bound on the root window -> DiffPane.navigate(); navigate_file()
+                          picks the next/previous changed file across expanded cards.
 actions.py            RepoActions: commit, push, fetch, pull, tag (count -> confirm -> push -> tag),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, copy_text,
@@ -76,7 +78,7 @@ editor.py             build_editor_command() with placeholders {file} {relfile} 
                       open_in_editor(), open_folder() (xdg-open), launch() (detached Popen).
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
                       ~/.local/state/gitesh/commit_history.json. get() falls back to
-                      DEFAULT_COMMIT_MESSAGE ("mods"). Recorded by RepoActions.commit, recalled with
+                      the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
                       on the Tk thread through a queue pumped with after().
@@ -110,7 +112,10 @@ diff_pane.py          DiffPane: toolbar (Older/Newer, Full file/Changes, Open fi
                       gutter + text + Minimap. DiffTarget = file shown. Position 0 = working copy,
                       1..N = commits from the file history. load() runs in the background and
                       render() inserts text in chunks. notify_change() reloads when the file changes
-                      on disk. current_line() gives {line} for the editor.
+                      on disk. current_line() gives {line} for the editor. Up/Down navigation:
+                      navigate() steps through change_groups() (blocks lumped by view height),
+                      wraps, and past the cycle start asks App.navigate_file() for another file
+                      (pending_land = land on its first/last group).
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
                       click/drag to scroll. Merges lines into pixel rows for long files.
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),

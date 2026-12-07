@@ -100,8 +100,7 @@ m = "another line"
 
 ## Linting & Checks
 
-- Do **not** run `utils/check.sh` (or `ruff format` directly) (Unless requested by a skill). `ruff format` can wrap single-line statements into multi-line ones (or collapse them), which can violate the vertical spacing rules above.
-- Run `utils/check2.sh` instead — it runs the same checks (`ruff check`, `mypy --strict main.py gitesh`, and `pyright`) without invoking `ruff format`. The tools are available in `nix develop`.
+Use the `check-and-format` skill at the end to ensure space formatting is correct and other issues are fixed.
 
 ## Sanity Checks & Pushback
 

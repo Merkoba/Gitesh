@@ -57,7 +57,7 @@ app.py                App: main window and controller.
 actions.py            RepoActions: commit, push, fetch, pull, tag (count -> confirm -> push -> tag),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
-                      (remote web page in the browser), copy_text,
+                      (remote web page in the browser), open_url, copy_text,
                       open_file (editor), add_repo (wizard -> settings file), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
@@ -69,7 +69,8 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       ahead count without upstream, mtimes), commit_all, push, fetch, pull,
                       commit_count, tag_exists, create_and_push_tag, discard_changes,
                       file_history (--follow, only commits touching the file), working_diff,
-                      commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page).
+                      commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page),
+                      head_commit_web_url() (HEAD's /commit/<sha> page, for the push toast).
 diff.py               DiffLine / DiffDoc model and parse_unified(). "full" mode = diff with a huge
                       context (whole file in one hunk), "changes" mode = normal context with hunk
                       separators. load_working_doc() / load_commit_doc() also handle binary, too large
@@ -103,7 +104,8 @@ scroll_frame.py       ScrollFrame: canvas + inner frame, thin auto-hiding scroll
 dialogs.py            Modal base (centered, grabs input, restores a parent's grab), ConfirmSpec,
                       ConfirmDialog + ask_confirm() (generic confirm system), ErrorDialog +
                       show_error() (with copyable command output).
-toast.py              ToastManager: bottom-right notifications with an optional action button (Undo).
+toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
+                      and an optional on_click for the whole body (push toast opens the commit).
 menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget).
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, Tag, ↻, ⋯),

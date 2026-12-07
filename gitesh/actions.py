@@ -78,11 +78,18 @@ class RepoActions:
         has_upstream = status is not None and status.upstream is not None
         count = status.ahead if status else 0
 
-        def done(_result: None) -> None:
-            pushed = plural(count, "commit") if count else "Branch"
-            self.app.toasts.show(f"{state.entry.name}: {pushed} pushed", "success")
+        def work() -> str | None:
+            git.push(path, has_upstream)
 
-        self.app.run_repo_task(path, "Pushing…", lambda: git.push(path, has_upstream), done, "Push failed")
+            # Look up the pushed commit's web page here, still in the worker thread.
+            return git.head_commit_web_url(path)
+
+        def done(commit_url: str | None) -> None:
+            pushed = plural(count, "commit") if count else "Branch"
+            on_click = None if commit_url is None else lambda: self.open_url(commit_url, path)
+            self.app.toasts.show(f"{state.entry.name}: {pushed} pushed", "success", on_click=on_click)
+
+        self.app.run_repo_task(path, "Pushing…", work, done, "Push failed")
 
     def fetch(self, path: str) -> None:
         state = self.state(path)
@@ -234,17 +241,18 @@ class RepoActions:
     def open_remote(self, path: str) -> None:
         """Open the web page of the repo's remote (e.g. on GitHub) in the browser."""
 
-        def opened(url: str) -> None:
-            try:
-                editor.open_url(url, path)
-            except OSError as exc:
-                self.app.show_error("Could not open the browser", str(exc))
-
         self.app.runner.run(
             lambda: git.remote_web_url(path),
-            opened,
+            lambda url: self.open_url(url, path),
             lambda exc: self.app.show_error("Could not open the remote", exc),
         )
+
+    def open_url(self, url: str, path: str) -> None:
+        """Open a URL in the browser, showing an error if that fails."""
+        try:
+            editor.open_url(url, path)
+        except OSError as exc:
+            self.app.show_error("Could not open the browser", str(exc))
 
     def copy_text(self, text: str) -> None:
         self.app.root.clipboard_clear()

@@ -298,6 +298,19 @@ def remote_web_url(repo: str) -> str:
     return page
 
 
+def head_commit_web_url(repo: str) -> str | None:
+    """Web page of the HEAD commit on the preferred remote, or None if there is none.
+
+    Uses the /commit/<sha> path, which GitHub, Gitea/Forgejo and Codeberg serve
+    directly and GitLab redirects to its /-/commit/<sha> page.
+    """
+    try:
+        sha = run_git(repo, ["rev-parse", "HEAD"]).strip()
+        return f"{remote_web_url(repo)}/commit/{sha}"
+    except GitError:
+        return None
+
+
 def commit_all(repo: str, message: str) -> None:
     """Stage everything (including untracked files) and commit."""
     run_git(repo, ["add", "-A"])

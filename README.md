@@ -1,3 +1,5 @@
+<p align="center"><img src="gitesh/assets/icon.png" alt="gitesh icon" width="192"></p>
+
 # gitesh
 
 A mouse-driven git overview for the repositories you work on, made with Python and Tkinter.
@@ -26,12 +28,13 @@ Linux only.
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.
   - **Changes**: only the changed parts with a few lines of context.
-- **Keyboard navigation**: with a file shown, **Down** jumps to the next
-  group of changes (changes that fit on screen together count as one) and
-  wraps around to the top. Once it's back where it started, it moves on to
-  the next changed file, and from the last file to the first one. **Up**
-  does the same backwards. Files in collapsed cards are skipped. Scrolling
-  by hand restarts the cycle from what's visible.
+- **Change navigation**: with a file shown, **Down** (or **Right**, or the
+  **Next ↓** button) jumps to the next group of changes (changes that fit
+  on screen together count as one) and wraps around to the top. Once it's
+  back where it started, it moves on to the next changed file, and from the
+  last file to the first one. **Up** (or **Left**, or **↑ Prev**) does the
+  same backwards. Files in collapsed cards are skipped. Scrolling by hand
+  restarts the cycle from what's visible.
 - **Minimap scrollbar**: an overview of the file next to the diff that
   marks additions and deletions. Click to jump, drag to scroll.
 - **Go back in time**: **‹ Older** / **Newer ›** step through the versions
@@ -44,7 +47,8 @@ Linux only.
 - **Tag**: tags the current commit with the total commit count (e.g. `1200`)
   and pushes it, after a confirmation. Unpushed commits are pushed first.
   If the tag already exists, nothing happens.
-- **⋯ menu**: Fetch, Pull, Push, Open folder, Copy path, Undo discard,
+- **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
+  page, e.g. on GitHub), Copy path, Undo discard,
   Remove from list.
 - **Live updates**: repositories are checked every couple of seconds while
   the window is focused, and right away when you come back to it. Each card

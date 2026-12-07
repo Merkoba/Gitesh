@@ -13,6 +13,7 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from gitesh import git
 from gitesh.actions import RepoActions
@@ -23,7 +24,7 @@ from gitesh.history import CommitHistory
 from gitesh.info import APP_NAME
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
-from gitesh.widgets.diff_pane import DiffPane, DiffTarget
+from gitesh.widgets.diff_pane import NAV_KEYS, DiffPane, DiffTarget
 from gitesh.widgets.dialogs import show_error
 from gitesh.widgets.menus import popup_menu
 from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard
@@ -34,6 +35,9 @@ from gitesh.widgets.wheel import install_wheel_router
 
 # Minimum seconds between polls triggered by the window gaining focus.
 FOCUS_POLL_GAP = 1.0
+
+# Window icon, shipped inside the package so it works from source and from the nix build.
+ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
 
 
 @dataclass
@@ -52,6 +56,7 @@ class App:
     def __init__(self) -> None:
         self.root = tk.Tk(className=APP_NAME)
         self.root.title(APP_NAME)
+        self.icon = self.load_icon()
         self.root.geometry("1440x880")
         self.root.minsize(900, 520)
         setup_styles(self.root)
@@ -74,10 +79,10 @@ class App:
         self.sync_repos()
         self.root.bind("<FocusIn>", self.on_focus_in, add="+")
 
-        # Main window only (dialogs are other toplevels). The message entry and the
-        # diff text handle the keys themselves and stop them before they get here.
-        self.root.bind("<Down>", lambda _event: self.diff_pane.navigate(1))
-        self.root.bind("<Up>", lambda _event: self.diff_pane.navigate(-1))
+        # Main window only (dialogs are other toplevels). The diff text handles the
+        # keys itself and stops them before they get here.
+        for key, step in NAV_KEYS.items():
+            self.root.bind(key, self.make_nav_handler(step))
 
         if settings_error:
             message = f"{settings_error}\n\nThe defaults are used until the file is fixed (⚙ Settings)."
@@ -93,6 +98,16 @@ class App:
         self.paned.add(self.sidebar, minsize=320, width=420, stretch="never")
         self.paned.add(self.diff_pane, minsize=420, stretch="always")
         self.diff_pane.apply_settings(self.settings)
+
+    def load_icon(self) -> tk.PhotoImage | None:
+        """Set the window icon (also used by dialogs). Returns the image to keep it alive."""
+        try:
+            icon = tk.PhotoImage(file=str(ICON_PATH))
+        except tk.TclError:
+            return None
+
+        self.root.iconphoto(True, icon)
+        return icon
 
     def run(self) -> None:
         """Run the main loop until the window closes or Ctrl+C is pressed."""
@@ -334,6 +349,19 @@ class App:
 
         for other in self.repos.values():
             other.card.set_selected(change.path if other is state else None)
+
+    def make_nav_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], None]:
+        """Up/Down/Left/Right handler outside the diff text: step through the changes."""
+
+        def handler(event: tk.Event[tk.Misc]) -> None:
+            # In the message box the arrows keep moving the cursor (Up/Down already
+            # stop there, since they recall messages).
+            if isinstance(event.widget, tk.Entry):
+                return
+
+            self.diff_pane.navigate(step)
+
+        return handler
 
     def navigate_file(self, step: int) -> bool:
         """Select the next (step 1) or previous (step -1) changed file, wrapping around.

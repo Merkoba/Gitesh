@@ -56,6 +56,9 @@ GUTTER_TAGS = {
 
 SIGNS = {"add": "+", "del": "-", "ctx": " ", "hunk": " "}
 
+# Keys that step through the changes (navigate): -1 = previous, 1 = next.
+NAV_KEYS = {"<Up>": -1, "<Left>": -1, "<Down>": 1, "<Right>": 1}
+
 
 @dataclass
 class DiffTarget:
@@ -143,6 +146,12 @@ class DiffPane(tk.Frame):
         self.full_button.pack(side="left")
         self.changes_button = FlatButton(modes, "Changes", lambda: self.set_mode("changes"), kind="segment", padx=12, pady=5, tooltip="Only the changed parts")
         self.changes_button.pack(side="left", padx=(1, 0))
+        changes = tk.Frame(row, bg=Colors.toolbar)
+        changes.pack(side="right", padx=(0, 14))
+        self.prev_button = FlatButton(changes, "\u2191 Prev", lambda: self.navigate(-1), kind="normal", padx=10, pady=5, tooltip="Previous change, or previous file (Up / Left)")
+        self.prev_button.pack(side="left")
+        self.next_button = FlatButton(changes, "Next \u2193", lambda: self.navigate(1), kind="normal", padx=10, pady=5, tooltip="Next change, or next file (Down / Right)")
+        self.next_button.pack(side="left", padx=(1, 0))
         history = tk.Frame(row, bg=Colors.toolbar)
         history.pack(side="right", padx=(0, 14))
         self.older_button = FlatButton(history, "\u2039 Older", self.go_older, kind="normal", padx=10, pady=5, tooltip="Previous version of this file")
@@ -231,8 +240,8 @@ class DiffPane(tk.Frame):
 
         # Replace the Text class bindings, which would move the hidden cursor and scroll.
         for widget in (self.text, self.gutter):
-            widget.bind("<Down>", lambda _event: self.on_arrow_key(1))
-            widget.bind("<Up>", lambda _event: self.on_arrow_key(-1))
+            for key, step in NAV_KEYS.items():
+                widget.bind(key, self.make_arrow_handler(step))
 
         self.notice = tk.Label(self.body, text="", bg=Colors.diff_bg, fg=Colors.text_dim, font=FONT_UI, justify="center")
         self.update_tabs()
@@ -519,9 +528,14 @@ class DiffPane(tk.Frame):
 
     # ----- Up/Down navigation -----
 
-    def on_arrow_key(self, step: int) -> str:
-        self.navigate(step)
-        return "break"
+    def make_arrow_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], str]:
+        """Key handler for the diff text: navigate and stop the Text class bindings."""
+
+        def handler(_event: tk.Event[tk.Misc]) -> str:
+            self.navigate(step)
+            return "break"
+
+        return handler
 
     def navigate(self, step: int) -> None:
         """Down (step 1) / Up (step -1): jump to the next / previous group of changes.

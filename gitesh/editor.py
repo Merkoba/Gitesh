@@ -64,3 +64,8 @@ def open_in_editor(template: str, repo: str, rel_path: str, line: int) -> None:
 def open_folder(path: str) -> None:
     """Open a folder in the desktop's file manager."""
     launch(["xdg-open", path], path)
+
+
+def open_url(url: str, cwd: str) -> None:
+    """Open a URL in the default browser."""
+    launch(["xdg-open", url], cwd)

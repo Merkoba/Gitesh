@@ -214,6 +214,7 @@ class RepoActions:
             MenuItem("Push", command=lambda: self.push(path), enabled=not busy),
             MenuItem(separator=True),
             MenuItem("Open folder", command=lambda: self.open_folder(path)),
+            MenuItem("Open repo", command=lambda: self.open_remote(path)),
             MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
             MenuItem("Undo discard", children=undo_items, enabled=bool(undo_items) and not busy),
@@ -229,6 +230,21 @@ class RepoActions:
             editor.open_folder(path)
         except OSError as exc:
             self.app.show_error("Could not open the folder", str(exc))
+
+    def open_remote(self, path: str) -> None:
+        """Open the web page of the repo's remote (e.g. on GitHub) in the browser."""
+
+        def opened(url: str) -> None:
+            try:
+                editor.open_url(url, path)
+            except OSError as exc:
+                self.app.show_error("Could not open the browser", str(exc))
+
+        self.app.runner.run(
+            lambda: git.remote_web_url(path),
+            opened,
+            lambda exc: self.app.show_error("Could not open the remote", exc),
+        )
 
     def copy_text(self, text: str) -> None:
         self.app.root.clipboard_clear()

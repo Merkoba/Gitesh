@@ -133,6 +133,9 @@ class FlatButton(tk.Label):
 # Space between an entry's border and its text (tk.Entry has no padx option).
 ENTRY_PADDING = 6
 
+# Width of an entry's border (its highlight ring).
+ENTRY_BORDER = 1
+
 
 class PlaceholderEntry(tk.Entry):
     """A themed single-line input that shows a dim hint while empty."""
@@ -147,7 +150,7 @@ class PlaceholderEntry(tk.Entry):
             # A flat border is painted with the input color, so it works as inner padding.
             relief="flat",
             bd=ENTRY_PADDING,
-            highlightthickness=1,
+            highlightthickness=ENTRY_BORDER,
             highlightbackground=Colors.border,
             highlightcolor=Colors.accent,
             selectbackground=Colors.select,

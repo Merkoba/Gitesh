@@ -20,7 +20,7 @@ from gitesh.theme import (
     STATUS_LABELS,
     Colors,
 )
-from gitesh.widgets.common import FlatButton, PlaceholderEntry, Tooltip, pointer_inside
+from gitesh.widgets.common import ENTRY_BORDER, FlatButton, PlaceholderEntry, Tooltip, pointer_inside
 
 # Rendering thousands of rows would make the pane sluggish.
 MAX_FILES_SHOWN = 300
@@ -160,8 +160,12 @@ class RepoCard(tk.Frame):
         self.body.grid_columnconfigure(0, weight=1)
         message_row = tk.Frame(self.body, bg=Colors.card)
         message_row.grid(row=0, column=0, sticky="ew")
-        self.primary_button = FlatButton(message_row, "Commit", self.on_primary_click, kind="accent", font=FONT_UI_BOLD, padx=14, pady=5)
-        self.primary_button.pack(side="right", padx=(6, 0))
+        self.primary_button = FlatButton(message_row, "Commit", self.on_primary_click, kind="accent", font=FONT_UI_BOLD, padx=14, pady=0)
+
+        # Stretched to the entry's height, inset a bit more than its barely visible
+        # border, so the bright button doesn't look taller than the entry.
+        self.primary_button.pack(side="right", fill="y", padx=(6, 0), pady=ENTRY_BORDER + 1)
+
         self.message = PlaceholderEntry(message_row, placeholder="Message (Enter to commit)")
         self.message.pack(side="left", fill="x", expand=True)
         self.message.bind("<Return>", self.on_enter_key)

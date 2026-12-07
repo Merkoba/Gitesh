@@ -252,6 +252,52 @@ def preferred_remote(repo: str) -> str:
     return "origin" if "origin" in remotes else remotes[0]
 
 
+def web_url(remote_url: str) -> str | None:
+    """Turn a remote URL into the https page of the repository, if it looks like one.
+
+    Handles scp-like SSH (git@host:user/repo.git), ssh:// / git:// URLs and
+    http(s) URLs with credentials. Local paths and file:// URLs give None.
+    """
+    url = remote_url.strip()
+
+    if url.startswith(("http://", "https://", "ssh://", "git://", "git+ssh://")):
+        scheme, rest = url.split("://", 1)
+        host, _, path = rest.partition("/")
+
+        # Drop credentials, and the port of SSH URLs (it isn't the web port).
+        host = host.rpartition("@")[2]
+
+        if not scheme.startswith("http"):
+            host = host.split(":")[0]
+            scheme = "https"
+    elif "://" not in url and ":" in url and "/" not in url.partition(":")[0]:
+        # scp-like syntax: [user@]host:path
+        host, _, path = url.partition(":")
+        host = host.rpartition("@")[2]
+        scheme = "https"
+    else:
+        return None
+
+    path = path.strip("/").removesuffix(".git")
+
+    if not host or not path:
+        return None
+
+    return f"{scheme}://{host}/{path}"
+
+
+def remote_web_url(repo: str) -> str:
+    """Web page of the preferred remote. Raises GitError if there is none."""
+    remote = preferred_remote(repo)
+    url = run_git(repo, ["remote", "get-url", remote]).strip()
+    page = web_url(url)
+
+    if page is None:
+        raise GitError(["remote", "get-url", remote], f"The remote URL has no web page: {url}", 1)
+
+    return page
+
+
 def commit_all(repo: str, message: str) -> None:
     """Stage everything (including untracked files) and commit."""
     run_git(repo, ["add", "-A"])

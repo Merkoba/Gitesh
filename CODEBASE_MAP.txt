@@ -50,12 +50,14 @@ app.py                App: main window and controller.
                         - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
                           afterwards, shows errors. One operation per repo at a time.
                         - apply_settings() / open_settings().
+                        - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
-                        - Up/Down bound on the root window -> DiffPane.navigate(); navigate_file()
+                        - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
                           picks the next/previous changed file across expanded cards.
 actions.py            RepoActions: commit, push, fetch, pull, tag (count -> confirm -> push -> tag),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
-                      menu_items() (the "⋯" menu, add new repo actions here), open_folder, copy_text,
+                      menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
+                      (remote web page in the browser), copy_text,
                       open_file (editor), add_repo (wizard -> settings file), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
@@ -67,7 +69,7 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       ahead count without upstream, mtimes), commit_all, push, fetch, pull,
                       commit_count, tag_exists, create_and_push_tag, discard_changes,
                       file_history (--follow, only commits touching the file), working_diff,
-                      commit_diff, show_file.
+                      commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page).
 diff.py               DiffLine / DiffDoc model and parse_unified(). "full" mode = diff with a huge
                       context (whole file in one hunk), "changes" mode = normal context with hunk
                       separators. load_working_doc() / load_commit_doc() also handle binary, too large
@@ -75,7 +77,7 @@ diff.py               DiffLine / DiffDoc model and parse_unified(). "full" mode 
 discards.py           DiscardStore: backs up files to ~/.cache/gitesh/discards before a discard and
                       restores them on undo. Session-only (cleared at startup), thread-safe.
 editor.py             build_editor_command() with placeholders {file} {relfile} {line} {repo},
-                      open_in_editor(), open_folder() (xdg-open), launch() (detached Popen).
+                      open_in_editor(), open_folder() / open_url() (xdg-open), launch() (detached Popen).
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
                       ~/.local/state/gitesh/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
@@ -108,7 +110,7 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch �
                       message entry (Up/Down = message history) + Commit/Push (N) button, info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
-diff_pane.py          DiffPane: toolbar (Older/Newer, Full file/Changes, Open file), info line,
+diff_pane.py          DiffPane: toolbar (Prev/Next change, Older/Newer, Full file/Changes, Open file), info line,
                       gutter + text + Minimap. DiffTarget = file shown. Position 0 = working copy,
                       1..N = commits from the file history. load() runs in the background and
                       render() inserts text in chunks. notify_change() reloads when the file changes
@@ -122,6 +124,11 @@ settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (v
                       Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm.
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
+
+
+gitesh/assets/
+--------------
+icon.png              App icon (256x256), set as the window icon in App.load_icon() and shown in the README.
 
 
 RUNTIME FILES

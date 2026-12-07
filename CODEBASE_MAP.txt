@@ -237,7 +237,7 @@ test_small_modules.py build_editor_command(), CommitHistory, the diff toolbar's 
 gitesh/assets/
 --------------
 wrap.wav              Soft chime for Prev/Next wrapping around the files (sound.WRAP_SOUND).
-icon.png              App icon (256x256), set as the window icon in App.load_icon(), used by push notifications, shown in the README.
+icon.png              App icon, set as the window icon in App.load_icon(), used by push notifications, shown in the README.
 
 
 RUNTIME FILES

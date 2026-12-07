@@ -134,6 +134,10 @@ nix develop            # shell with python+tkinter, git, ruff, mypy, pyright, py
 ./run.sh               # run from the source tree
 ```
 
+The Nix package also installs a `gitesh.desktop` entry with the app icon, so
+Gitesh shows up in app launchers (rofi, GNOME, KDE, ...) once it's in your
+system or home-manager packages.
+
 Without Nix you need Python 3.12+ with tkinter, and git. Then:
 
 ```sh

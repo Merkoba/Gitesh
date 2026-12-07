@@ -14,15 +14,37 @@
       pythonDevFor = pkgs: pkgs.python3.withPackages (ps: runtimePackages ps ++ [ ps.pytest ]);
     in
     {
-      packages = forAllSystems (pkgs: {
-        default = pkgs.writeShellApplication {
-          name = "gitesh";
-          # zenity is optional: it gives a native folder picker in the "Add repo" wizard.
-          # libnotify (notify-send) is optional: desktop notifications for pushes.
-          runtimeInputs = [ (pythonFor pkgs) pkgs.git pkgs.xdg-utils pkgs.zenity pkgs.libnotify ];
-          text = ''exec python3 ${self}/main.py "$@"'';
-        };
-      });
+      packages = forAllSystems (pkgs:
+        let
+          launcher = pkgs.writeShellApplication {
+            name = "gitesh";
+            # zenity is optional: it gives a native folder picker in the "Add repo" wizard.
+            # libnotify (notify-send) is optional: desktop notifications for pushes.
+            runtimeInputs = [ (pythonFor pkgs) pkgs.git pkgs.xdg-utils pkgs.zenity pkgs.libnotify ];
+            text = ''exec python3 ${self}/main.py "$@"'';
+          };
+
+          # Menu entry for app launchers (rofi, GNOME, KDE, ...).
+          # StartupWMClass matches Tk's WM_CLASS class (APP_ID "gitesh" capitalized by Tk).
+          desktopItem = pkgs.makeDesktopItem {
+            name = "gitesh";
+            desktopName = "Gitesh";
+            genericName = "Git Overview";
+            comment = "A mouse-driven git overview for multiple repositories";
+            exec = "gitesh";
+            # Absolute path: the icon isn't a standard theme size, and every launcher accepts a path.
+            icon = "${self}/gitesh/assets/icon.png";
+            categories = [ "Development" "RevisionControl" ];
+            startupWMClass = "Gitesh";
+          };
+        in
+        {
+          default = pkgs.symlinkJoin {
+            name = "gitesh";
+            paths = [ launcher desktopItem ];
+            meta.mainProgram = "gitesh";
+          };
+        });
 
       apps = forAllSystems (pkgs: {
         default = {

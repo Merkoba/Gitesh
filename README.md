@@ -98,6 +98,9 @@ tested.
   diff view (then step with Older/Newer). **Copy file list** copies every
   changed path once. **Undo last commit…** takes back the top commit (same
   confirm as the ⋯ menu) and reopens the list, to undo commits one by one.
+
+  ![Unpushed commits window](unpushed.png)
+
 - **Undo last commit** (⋯ menu): removes the last commit after a
   confirmation and puts its changes back in the working tree, uncommitted.
   Its message goes back into the message box. Commits that are already

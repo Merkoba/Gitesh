@@ -144,6 +144,9 @@ class UnpushedDialog(Modal):
         self.commits = commits
         self.on_open = on_open
         self.layout = list_lines(commits)
+
+        # File line under the last button press, opened if the release is on it too.
+        self.pressed_line: int | None = None
         tk.Frame(self, bg=Colors.accent, height=3).pack(fill="x", side="top")
         body = tk.Frame(self, bg=Colors.panel, padx=24, pady=20)
         body.pack(fill="both", expand=True)
@@ -235,7 +238,8 @@ class UnpushedDialog(Modal):
         text.configure(state="disabled")
         text.bind("<Motion>", self.on_motion)
         text.bind("<Leave>", lambda _event: self.set_hover(None))
-        text.bind("<Button-1>", self.on_click)
+        text.bind("<ButtonPress-1>", self.on_press)
+        text.bind("<ButtonRelease-1>", self.on_release)
         text.pack(side="left", fill="both", expand=True, padx=1, pady=1)
         scrollbar.pack(side="right", fill="y")
 
@@ -256,15 +260,28 @@ class UnpushedDialog(Modal):
         line = self.line_at(event)
         self.set_hover(line if line in self.layout.files else None)
 
-    def on_click(self, event: tk.Event[tk.Misc]) -> str | None:
-        """Open the clicked file at its commit. Clicks elsewhere select text as usual."""
-        target = self.layout.files.get(self.line_at(event))
+    def on_press(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Arm a file line; clicks elsewhere select text as usual."""
+        line = self.line_at(event)
+        self.pressed_line = line if line in self.layout.files else None
+        return "break" if self.pressed_line is not None else None
 
-        if target is None:
+    def on_release(self, event: tk.Event[tk.Misc]) -> str | None:
+        """Open the clicked file at its commit (press and release on the same line).
+
+        Done on release: closing on press would leave the button held over the
+        diff view, and moving the mouse before letting go would select its text.
+        """
+
+        pressed = self.pressed_line
+        self.pressed_line = None
+
+        if pressed is None or self.line_at(event) != pressed:
             return None
 
-        commit = self.commits[target[0]]
-        file = commit.files[target[1]]
+        commit_index, file_index = self.layout.files[pressed]
+        commit = self.commits[commit_index]
+        file = commit.files[file_index]
         self.close()
         self.on_open(commit, file)
         return "break"

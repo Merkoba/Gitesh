@@ -37,6 +37,7 @@ def test_parse_status_v2() -> None:
     status = parse_status_v2("\0".join(STATUS_TOKENS))
     assert (status.branch, status.upstream) == ("main", "origin/main")
     assert (status.ahead, status.behind, status.has_head) == (2, 1, True)
+    assert status.head == "abc123"
 
     assert [(c.path, c.status, c.orig_path) for c in status.files] == [
         ("new name.py", "R", "old name.py"),
@@ -46,7 +47,8 @@ def test_parse_status_v2() -> None:
 
 
 def test_parse_status_v2_initial_commit() -> None:
-    assert not parse_status_v2("# branch.oid (initial)\0# branch.head main\0").has_head
+    status = parse_status_v2("# branch.oid (initial)\0# branch.head main\0")
+    assert (status.has_head, status.head) == (False, "")
 
 
 @pytest.mark.parametrize(

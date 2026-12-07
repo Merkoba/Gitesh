@@ -34,6 +34,13 @@ if TYPE_CHECKING:
 # Most commits shown by "Unpushed commits" (a branch with no remote lists its whole history).
 UNPUSHED_LIMIT = 300
 
+# What the Push tooltip depends on: HEAD's sha, the upstream and the ahead count.
+type PushHintKey = tuple[str, str | None, int]
+
+
+def hint_key(status: git.RepoStatus) -> PushHintKey:
+    return status.head, status.upstream, status.ahead
+
 
 def plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
@@ -65,6 +72,12 @@ class RepoActions:
 
     def __init__(self, app: App) -> None:
         self.app = app
+
+        # Push tooltip per repo: (hint_key(), text). Git runs again only when the key changes.
+        self.push_hints: dict[str, tuple[PushHintKey, str]] = {}
+
+        # Repos whose push tooltip is being built, with the key it's for.
+        self.push_hints_pending: dict[str, PushHintKey] = {}
 
     def state(self, path: str) -> RepoState | None:
         return self.app.repos.get(path)
@@ -219,19 +232,49 @@ class RepoActions:
         )
 
     def push_hint(self, path: str, on_ready: Callable[[str], None]) -> None:
-        """Build the Push button's tooltip (commits and files to upload) in the background."""
+        """The Push button's tooltip (commits and files to upload).
+
+        Cached per repo until HEAD, the upstream or the ahead count change, so
+        hovering the button again doesn't run git. Otherwise it's built in the
+        background, once even if the pointer re-enters meanwhile.
+        """
+
         state = self.state(path)
 
         if state is None or state.status is None or state.status.ahead <= 0:
             on_ready("")
             return
 
-        has_upstream = state.status.upstream is not None
+        status = state.status
+        key = hint_key(status)
+        cached = self.push_hints.get(path)
+
+        if cached is not None and cached[0] == key:
+            on_ready(cached[1])
+            return
+
+        if self.push_hints_pending.get(path) == key:
+            return
+
+        self.push_hints_pending[path] = key
+        has_upstream = status.upstream is not None
+
+        # None when git failed: nothing is cached, so the next hover tries again.
+        def finish(commits: list[git.UnpushedCommit] | None) -> None:
+            if self.push_hints_pending.get(path) == key:
+                del self.push_hints_pending[path]
+
+            text = "" if commits is None else push_hint_text(commits)
+
+            if commits is not None:
+                self.push_hints[path] = (key, text)
+
+            on_ready(text)
 
         self.app.runner.run(
             lambda: git.unpushed_commits(path, has_upstream, UNPUSHED_LIMIT),
-            lambda commits: on_ready(push_hint_text(commits)),
-            lambda _exc: on_ready(""),
+            finish,
+            lambda _exc: finish(None),
         )
 
     def fetch(self, path: str) -> None:

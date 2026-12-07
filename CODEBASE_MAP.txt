@@ -71,7 +71,8 @@ actions.py            RepoActions: commit, push (notify_push(): desktop notifica
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file),
-                      push_hint (the Push button's tooltip, built in the background),
+                      push_hint (the Push button's tooltip, built in the background and cached per repo
+                      until HEAD / upstream / ahead change: hint_key()),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
                       (remote web page in the browser), open_url, copy_text,
@@ -151,7 +152,7 @@ menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.
                       previous popup is destroyed when a new one opens). The menu's bg is the border
                       color (Colors.menu_border), each entry paints Colors.menu_bg.
 unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (newest first) with their files,
-                      Copy file list; clicking a file line opens it at that commit (on_open).
+                      Copy file list; clicking a file line opens it at that commit (on_open, on release).
                       list_lines() (ListLayout: text parts + line -> file), summary_text() and
                       push_hint_text() (Push tooltip) build its text (tested).
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
@@ -195,6 +196,7 @@ test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, ad
                       restore_defaults_text().
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() on a real temporary repo (repo fixture).
+test_actions.py       RepoActions.push_hint() caching, with a fake App and runner.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.
 test_small_modules.py build_editor_command(), CommitHistory, the diff toolbar's info_text(), commit_position().

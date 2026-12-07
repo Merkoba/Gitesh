@@ -67,6 +67,10 @@ class RepoStatus:
     behind: int = 0
     has_remote: bool = False
     has_head: bool = True
+
+    # Sha of HEAD ("" before the first commit).
+    head: str = ""
+
     files: list[FileChange] = field(default_factory=list)
     error: str | None = None
 
@@ -179,6 +183,7 @@ def parse_status_v2(raw: str) -> RepoStatus:
 
         if entry.startswith("# branch.oid"):
             status.has_head = not entry.endswith("(initial)")
+            status.head = entry[len("# branch.oid ") :] if status.has_head else ""
         elif entry.startswith("# branch.head "):
             status.branch = entry[len("# branch.head ") :]
         elif entry.startswith("# branch.upstream "):

@@ -7,6 +7,7 @@ line-based text edits, then validated by parsing the result.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import tomllib
@@ -25,7 +26,7 @@ DEFAULT_SETTINGS_TEXT = """\
 # Gitesh settings
 # ---------------
 # This file is TOML. Lines starting with # are comments.
-# Edit it here and press Save. Invalid values are reported and not saved.
+# Edit it here and press Save. Invalid values and unknown keys are reported and not saved.
 
 # Command used to open files (the "Open" button).
 # Available placeholders:
@@ -155,6 +156,9 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "discard_history": (int,),
 }
 
+# Keys allowed inside a [[repo]] block.
+REPO_KEYS = ("name", "path")
+
 # Minimum allowed values for numeric settings.
 SETTING_MINIMUMS: dict[str, float] = {
     "poll_interval": 0.5,
@@ -191,6 +195,17 @@ def toml_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+def check_known_keys(keys: list[str], known: list[str], where: str) -> None:
+    """Reject keys that aren't settings (usually typos), suggesting the closest known one."""
+    for key in keys:
+        if key in known:
+            continue
+
+        close = difflib.get_close_matches(key, known, n=1)
+        hint = f'. Did you mean "{close[0]}"?' if close else ""
+        raise SettingsError(f'Unknown setting "{key}"{where}{hint}')
+
+
 def check_value(key: str, value: Any) -> None:
     """Validate the type and range of a single top-level setting."""
     types = SETTING_TYPES[key]
@@ -212,6 +227,7 @@ def parse_settings(text: str) -> Settings:
     except tomllib.TOMLDecodeError as exc:
         raise SettingsError(f"TOML syntax error: {exc}") from exc
 
+    check_known_keys(list(data), [*SETTING_TYPES, "repo"], "")
     settings = Settings()
 
     for key in SETTING_TYPES:
@@ -242,6 +258,8 @@ def parse_repos(raw: Any) -> list[RepoEntry]:
     for index, item in enumerate(raw, start=1):
         if not isinstance(item, dict):
             raise SettingsError(f"Repo #{index} is not a table")
+
+        check_known_keys(list(item), list(REPO_KEYS), f" in repo #{index}")
 
         path = item.get("path")
         name = item.get("name", "")

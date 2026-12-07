@@ -47,13 +47,14 @@ tested.
   horizontal scrollbar appears, and Shift + wheel scrolls sideways.
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
-  on screen together count as one) and wraps around to the top. Once it's
-  back where it started, it moves on to the next changed file, and from the
-  last file to the first one. **Up** (or **Left**, or **↑ Prev**) does the
-  same backwards. Files in collapsed cards are skipped. Scrolling by hand
-  restarts the cycle from what's visible. A soft sound plays when it wraps
-  from the last file back to the first (or the reverse), so you know you're
-  going over the same changes again.
+  on screen together count as one). After the last change of a file it
+  moves on to the first change of the next changed file, and from the last
+  file back to the first one. **Up** (or **Left**, or **↑ Prev**) walks the
+  same trail backwards, so Next then Prev always brings you back where you
+  were. Files in collapsed cards are skipped. Scrolling by hand continues
+  the trail from what's visible. A soft sound plays when it wraps from the
+  last file back to the first (or the reverse), so you know you're going
+  over the same changes again.
 - **Minimap scrollbar**: an overview of the file next to the diff that
   marks additions and deletions. Click to jump, drag to scroll.
 - **Go back in time**: **‹ Older** / **Newer ›** step through the versions
@@ -121,7 +122,8 @@ respected.
 Settings live in `settings.toml` in the settings folder (`~/.config/gitesh` on
 Linux, see [above](#where-files-are-kept)). The file is created on first
 run with comments that explain every option. Open it with **⚙ Settings**,
-edit the text and press **Save**. Invalid settings are reported and not saved.
+edit the text and press **Save**. Invalid settings are reported and not saved,
+and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_commit"?*).
 **Restore defaults** resets everything except your repositories.
 
 | Setting | Default | Description |

@@ -70,7 +70,8 @@ actions.py            RepoActions: commit, push (notify_push(): desktop notifica
                       open_file (editor), add_repo (wizard -> settings file), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
-                      (SETTING_TYPES, SETTING_MINIMUMS), read/save/load of settings.toml in system.config_dir().
+                      (SETTING_TYPES, SETTING_MINIMUMS, REPO_KEYS; unknown keys are rejected with a
+                      "Did you mean" hint from check_known_keys()), read/save/load of settings.toml in system.config_dir().
                       The text is never regenerated: add_repo_text(), remove_repo_text() and
                       restore_defaults_text() are line-based edits that keep comments.
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
@@ -145,9 +146,10 @@ diff_pane.py          DiffPane: toolbar (Older/Newer | Prev/Next change | Full f
                       render() inserts text in one call per widget (PendingInsert merges
                       pieces with the same tags; syntax spans become syn_<kind> tags). notify_change() reloads when the file changes
                       on disk. current_line() gives {line} for the editor. Up/Down navigation:
-                      navigate() steps through change_groups() (blocks lumped by view height),
-                      wraps, and past the cycle start asks App.navigate_file() for another file
-                      (pending_land = land on its first/last group).
+                      navigate() steps through change_groups() (blocks lumped by view height) as one
+                      trail across files: past the first/last group it asks App.navigate_file() for
+                      another file (pending_land = land on its first/last group), so Prev retraces Next.
+                      current_group() = last jump, or the group in view after a manual scroll.
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
                       click/drag to scroll. Merges lines into pixel rows for long files.
 settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),

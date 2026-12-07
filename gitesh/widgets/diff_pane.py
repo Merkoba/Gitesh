@@ -145,12 +145,11 @@ class DiffPane(tk.Frame):
 
         # Up/Down navigation between groups of changes. Groups are identified by the
         # index of their first line. nav_top is the top line the last jump left in
-        # view: if it differs, the user scrolled by hand and the cycle starts over.
+        # view: if it differs, the user scrolled by hand and the trail continues
+        # from the group in view instead.
         self.nav_doc: DiffDoc | None = None
         self.nav_top = -1
         self.nav_current: int | None = None
-        self.nav_start: int | None = None
-        self.nav_step = 0
 
         # Set before moving to another file: land on its "first" or "last" group.
         self.pending_land: str | None = None
@@ -477,7 +476,7 @@ class DiffPane(tk.Frame):
             groups = self.change_groups()
 
             if groups:
-                self.jump_to_group(groups[0] if edge == "first" else groups[-1], start=True)
+                self.jump_to_group(groups[0] if edge == "first" else groups[-1])
                 return
 
         if view is not None:
@@ -589,8 +588,10 @@ class DiffPane(tk.Frame):
     def navigate(self, step: int) -> None:
         """Down (step 1) / Up (step -1): jump to the next / previous group of changes.
 
-        Groups wrap around. Once the cycle is back at the group where it started,
-        the next / previous file is shown instead.
+        The groups of all the files form one trail: after the last group of a
+        file comes the first group of the next file, and before the first group
+        comes the last group of the previous file. Going back retraces the same
+        steps, and only the file list wraps around (see App.navigate_file).
         """
         if self.loading:
             return
@@ -605,25 +606,16 @@ class DiffPane(tk.Frame):
             self.leave_file(step)
             return
 
-        self.sync_nav(groups)
+        # -1 when the view is above every change: the first group is next, the previous file is before.
+        current = self.current_group(groups)
+        index = -1 if current is None else groups.index(current)
+        target = index + step
 
-        # Turning around starts a new cycle, otherwise Down then Up would hit the start.
-        if step != self.nav_step:
-            self.nav_step = step
-            self.nav_start = self.nav_current
-
-        if self.nav_current is None:
-            self.jump_to_group(groups[0] if step > 0 else groups[-1], start=True)
-            return
-
-        index = groups.index(self.nav_current)
-        target = groups[(index + step) % len(groups)]
-
-        if target == self.nav_start:
+        if not 0 <= target < len(groups):
             self.leave_file(step)
             return
 
-        self.jump_to_group(target, start=False)
+        self.jump_to_group(groups[target])
 
     def leave_file(self, step: int) -> None:
         """Ask the app for the next / previous file, landing on its first / last group."""
@@ -660,24 +652,23 @@ class DiffPane(tk.Frame):
 
         return groups
 
-    def sync_nav(self, groups: list[int]) -> None:
-        """Restart the cycle from what is visible if the view moved since the last jump."""
+    def current_group(self, groups: list[int]) -> int | None:
+        """Where the trail stands, or None when the view is above every change.
+
+        That's the group of the last jump, or the group in view if the user scrolled since.
+        """
         top = self.top_line()
 
-        if self.nav_doc is self.doc and self.nav_top == top and self.nav_current in groups and self.nav_start in groups:
-            return
+        if self.nav_doc is self.doc and self.nav_top == top and self.nav_current in groups:
+            return self.nav_current
 
         lines = self.doc.lines if self.doc else []
         bottom = int(self.text.index(f"@0,{self.text.winfo_height()}").split(".")[0]) - 1
         visible = next((i for i in range(top, min(bottom + 1, len(lines))) if lines[i].kind in ("add", "del")), None)
         anchor = top if visible is None else visible
-        current = next((group for group in reversed(groups) if group <= anchor), None)
-        self.nav_doc = self.doc
-        self.nav_top = top
-        self.nav_current = current
-        self.nav_start = current
+        return next((group for group in reversed(groups) if group <= anchor), None)
 
-    def jump_to_group(self, line: int, start: bool) -> None:
+    def jump_to_group(self, line: int) -> None:
         """Scroll a group into view with some context above it."""
         self.text.yview(f"{max(line - CHANGE_CONTEXT, 0) + 1}.0")
         self.text.xview_moveto(0.0)
@@ -688,9 +679,6 @@ class DiffPane(tk.Frame):
         self.nav_doc = self.doc
         self.nav_top = self.top_line()
         self.nav_current = line
-
-        if start:
-            self.nav_start = line
 
     def top_line(self) -> int:
         """Index (0-based) of the first visible line."""

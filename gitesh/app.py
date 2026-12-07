@@ -431,7 +431,8 @@ class App:
 
         Only one operation per repo runs at a time. The repo is refreshed when
         the operation ends, whether it succeeded or not. on_error runs before
-        the error dialog, which blocks until it's closed.
+        the error dialog, which blocks until it's closed. on_done is skipped if
+        the repo was removed from the list meanwhile.
         """
         state = self.repos.get(path)
 
@@ -442,8 +443,14 @@ class App:
         state.generation += 1
         state.card.set_busy(busy_text)
 
+        # The repo can be removed from the list while the operation runs. Its card is
+        # gone then, so the success follow-up (toasts, confirms, card updates) is
+        # skipped. Errors are still reported.
+        def still_listed() -> bool:
+            return self.repos.get(path) is state
+
         def finish() -> None:
-            if self.repos.get(path) is state:
+            if still_listed():
                 state.busy = False
                 state.card.set_busy(None)
                 self.refresh_repo(path)
@@ -451,7 +458,7 @@ class App:
         def done(result: T) -> None:
             finish()
 
-            if on_done is not None:
+            if on_done is not None and still_listed():
                 on_done(result)
 
         def failed(exc: Exception) -> None:

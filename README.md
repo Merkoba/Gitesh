@@ -58,6 +58,16 @@ tested.
   - **Changes**: only the changed parts with a few lines of context.
 
   On start, the first changed file (from the top card) is shown right away.
+  When a file you're looking at stops being a change (discarded, committed),
+  the view goes back to the recent activity.
+- **Recent activity**: with no file selected (on start with nothing
+  changed, or with the **⌂** button), the diff pane shows the last 7 days
+  of commits across every repository (see `activity_days`), newest first and
+  grouped by day: time, repo, message, lines added/removed and file count.
+  Commits by other people show their author, unpushed ones a **↑**, and new
+  tags appear in the timeline. Click a commit to list its files, and a file
+  to see that commit's version of it. Repos with unpushed commits get a
+  line on top that opens their **Unpushed commits** list.
 
   Code is syntax highlighted with [Pygments](https://pygments.org/), so
   every language it knows is colored, picked from the file name. Long lines don't wrap: a
@@ -169,6 +179,7 @@ and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_
 | `context_lines` | `3` | Context lines in the "changes" view |
 | `max_file_kb` | `2048` | Larger text files are not rendered (images have their own, larger limit) |
 | `syntax_highlighting` | `true` | Color code in the diff view by language (from the file name, very large files stay plain) |
+| `activity_days` | `7` | Days of commits shown in the "Recent activity" overview |
 | `diff_font_family` / `diff_font_size` | `""` / `13` | Font of the diff view (empty = automatic) |
 | `ui_font_family` / `ui_font_size` | `""` / `12` | Font of the interface (empty = automatic) |
 | `tooltip_delay` | `1.0` | Seconds the pointer must rest on a button before its tooltip shows |

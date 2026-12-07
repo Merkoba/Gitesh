@@ -17,7 +17,9 @@ Data flow in one paragraph:
   Minimap (insert arguments built by diff_layout.py). Buttons on cards call
   App's CardHandler methods, which delegate to RepoActions (actions.py). Those
   confirm (confirms.py + widgets/dialogs.py), run git through
-  App.run_repo_task(), and report with toasts.
+  App.run_repo_task(), and report with toasts. With no file selected, the
+  DiffPane shows the ActivityView (recent commits of every repo): App fetches
+  git.recent_activity() per repo, cached in activity.ActivityCache, and hands it over.
 
 
 ROOT
@@ -58,8 +60,12 @@ app.py                App: main window and controller.
                           (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
                         - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.
+                          When the working-copy file shown stops being a change, show_activity() instead.
                           Drops statuses whose check started before the repo's last operation
                           (RepoState.generation, bumped by run_repo_task).
+                        - Recent activity: show_activity() (toolbar ⌂, or the file shown went away),
+                          refresh_activity() (fetches the repos whose activity_key changed),
+                          render_activity(), on_activity() (clicks: file at a commit, unpushed list).
                         - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
                           afterwards, shows errors (optional on_error runs before the blocking dialog).
                           One operation per repo at a time.
@@ -94,7 +100,14 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       LastCommit / last_commit() / undo_last_commit() (reset --mixed HEAD~1, checks HEAD),
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, show_file_bytes (run_git_bytes: raw stdout), web_url() / remote_web_url() (remote URL -> https page),
-                      head_commit_web_url() (HEAD's /commit/<sha> page, for the push toast).
+                      head_commit_web_url() (HEAD's /commit/<sha> page, for the push toast),
+                      ActivityCommit / ActivityFile / RecentTag / RepoActivity / recent_activity()
+                      (log -z --numstat of all local branches since a time, pushed flags, tags, user.email;
+                      parse_activity_log(), parse_recent_tags()).
+activity.py           "Recent activity" overview, Tk-free (tested): RepoFeed (a repo's input), merge_events()
+                      (newest first, MAX_COMMITS), day_label(), summary_text(), activity_lines() (ActivityLayout:
+                      (text, tag) parts + line -> Action: toggle / file / more / unpushed), activity_key()
+                      and ActivityCache (refetch a repo when its HEAD / ahead / generation / day changes).
 diff_layout.py        Tk-free math for the diff view (tested in tests/test_diff_layout.py): PendingInsert /
                       build_render_args() (the (text, tags) pairs for the text and gutter inserts, syntax spans
                       as syn_<kind> tags), number_digits() / gutter_width() / longest_line(), change_groups()
@@ -175,12 +188,16 @@ diff_pane.py          DiffPane: the controller of the right pane, made of a Diff
                       history. load() runs in the background, render() hands the doc to the view and
                       restore_view() scrolls. notify_change() reloads when the file changes on disk.
                       show_commit_file() opens a file at a commit (commit_position() in its history).
-                      current_line() gives {line} for the editor. Up/Down navigation:
+                      current_line() gives {line} for the editor. clear() shows the ActivityView over the
+                      DiffView (on_activity_shown -> App.refresh_activity), showing_activity(). Up/Down navigation:
                       navigate() steps through change_groups() (blocks lumped by view height) as one
                       trail across files: past the first/last group it asks App.navigate_file() for
                       another file (pending_land = land on its first/last group), so Prev retraces Next.
                       current_group() = last jump, or the group in view after a manual scroll.
-diff_toolbar.py       DiffToolbar: repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
+activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only Text, scrollbar only
+                      when needed). Inserts activity_lines(), opens / closes commits itself, sends other
+                      clicks (Action) to the app. set_feeds() re-renders keeping the scroll position.
+diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.
 diff_view.py          DiffView: gutter + text + Minimap + horizontal scrollbar + centered notice. render()
                       inserts a DiffDoc in one call per widget, keeps the gutter / minimap / scrollbar in sync
@@ -200,12 +217,14 @@ repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and opti
 tests/  (pytest, run with utils/test.sh; no Tk windows)
 ------
 __init__.py           Package docstring only.
+test_activity.py      merge_events(), day_label(), summary_text(), activity_lines(), ActivityCache, activity_key().
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text().
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
-                      get_status() / file_history() / unpushed_commits() on a real temporary repo (repo fixture).
+                      get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
+                      (repo fixture), parse_activity_log(), parse_recent_tags().
 test_actions.py       RepoActions.push_hint() caching, with a fake App and runner.
 test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().

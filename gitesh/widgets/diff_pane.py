@@ -7,6 +7,9 @@ drives Up/Down navigation (the grouping math lives in gitesh/diff_layout.py).
 
 Position 0 is the working copy (uncommitted changes vs HEAD). Positions
 1..N are the commits that touched the file, newest first.
+
+With no file selected, the "Recent activity" overview (activity_view.py)
+covers the diff view. on_activity_shown asks the app to fill it.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from gitesh import git
+from gitesh.activity import Action
 from gitesh.config import Settings
 from gitesh.diff import DiffDoc, load_commit_doc, load_working_doc
 from gitesh.diff_layout import anchor_index, change_groups, editor_line, group_in_view
@@ -23,13 +27,12 @@ from gitesh.git import FileChange, HistoryEntry
 from gitesh.syntax import highlight_lines
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors
+from gitesh.widgets.activity_view import ActivityView
 from gitesh.widgets.diff_toolbar import DiffToolbar
 from gitesh.widgets.diff_view import CHANGE_CONTEXT, DiffView
 
 # Lines left free at the bottom of the view when lumping changes into one group.
 GROUP_BOTTOM_MARGIN = 2
-
-EMPTY_NOTICE = "Select a file to see its changes"
 
 
 @dataclass
@@ -72,11 +75,15 @@ class DiffPane(tk.Frame):
         runner: TaskRunner,
         on_open: Callable[[DiffTarget, int], None],
         on_navigate_file: Callable[[int], bool],
+        on_activity: Callable[[Action], None],
+        on_activity_shown: Callable[[], None],
+        on_home: Callable[[], None],
     ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.runner = runner
         self.on_open = on_open
         self.on_navigate_file = on_navigate_file
+        self.on_activity_shown = on_activity_shown
         self.target: DiffTarget | None = None
         self.history: list[HistoryEntry] | None = None
 
@@ -111,14 +118,19 @@ class DiffPane(tk.Frame):
             on_navigate=self.navigate,
             on_mode=self.set_mode,
             on_open=self.open_file,
+            on_home=on_home,
         )
 
         self.toolbar.pack(fill="x", side="top")
         tk.Frame(self, bg=Colors.border, height=1).pack(fill="x", side="top")
         self.view = DiffView(self, on_navigate=self.navigate)
         self.view.pack(fill="both", expand=True)
+
+        # Shown over the view while no file is selected (it starts out loading).
+        self.activity = ActivityView(self, on_action=on_activity)
+        self.activity.place(in_=self.view, x=0, y=0, relwidth=1, relheight=1)
+
         self.update_controls()
-        self.view.show_notice(EMPTY_NOTICE)
 
     def apply_settings(self, settings: Settings) -> None:
         """Take the settings that affect rendering. Reloads the current file."""
@@ -156,6 +168,7 @@ class DiffPane(tk.Frame):
             self.load(keep_view=True, refresh_history=True)
             return
 
+        self.activity.place_forget()
         self.target = target
         self.history = None
         self.position = 0
@@ -168,6 +181,7 @@ class DiffPane(tk.Frame):
         Falls back to the working copy if the commit isn't in the file's history.
         """
 
+        self.activity.place_forget()
         self.target = target
         self.history = None
         self.position = 0
@@ -197,7 +211,7 @@ class DiffPane(tk.Frame):
             self.history_stale = True
 
     def clear(self) -> None:
-        """Show nothing (e.g. after the repo was removed)."""
+        """Drop the file shown and show the recent activity overview instead."""
         self.generation += 1
         self.loading = False
         self.pending_land = None
@@ -205,8 +219,14 @@ class DiffPane(tk.Frame):
         self.history = None
         self.doc = None
         self.view.clear()
+        self.view.hide_notice()
         self.update_controls()
-        self.view.show_notice(EMPTY_NOTICE)
+        self.activity.place(in_=self.view, x=0, y=0, relwidth=1, relheight=1)
+        self.activity.lift()
+        self.on_activity_shown()
+
+    def showing_activity(self) -> bool:
+        return self.target is None
 
     # ----- Loading and rendering -----
 

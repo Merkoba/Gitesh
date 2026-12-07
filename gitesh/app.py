@@ -13,9 +13,11 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 
 from gitesh import git, sound
 from gitesh.actions import RepoActions
+from gitesh.activity import MAX_COMMITS, Action, ActivityCache, RepoFeed, activity_key
 from gitesh.config import RepoEntry, Settings, load_settings
 from gitesh.discards import DiscardStore
 from gitesh.git import FileChange, GitError, RepoStatus
@@ -91,6 +93,7 @@ class App:
         self.commit_history = CommitHistory()
         self.actions = RepoActions(self)
         self.repos: dict[str, RepoState] = {}
+        self.activity_cache = ActivityCache()
         self.poll_job: str | None = None
         self.poll_running = False
         self.poll_again = False
@@ -146,6 +149,9 @@ class App:
             self.runner,
             on_open=self.actions.open_file,
             on_navigate_file=self.navigate_file,
+            on_activity=self.on_activity,
+            on_activity_shown=self.refresh_activity,
+            on_home=self.show_activity,
         )
 
         self.paned.add(
@@ -364,6 +370,9 @@ class App:
             [self.repos[entry.path].card for entry in self.settings.repos]
         )
 
+        # Drop removed repos from the overview (added ones show after their first check).
+        self.refresh_activity()
+
     # ----- Polling -----
 
     def should_poll(self) -> bool:
@@ -445,8 +454,8 @@ class App:
 
         Skipped if the user already picked a file while the first check ran.
         """
-        if self.diff_pane.target is None:
-            self.navigate_file(1)
+        if self.diff_pane.target is None and not self.navigate_file(1):
+            self.refresh_activity()
 
     def poll_now(self) -> None:
         if self.poll_job is not None:
@@ -491,7 +500,20 @@ class App:
         target = self.diff_pane.target
 
         if target is not None and target.repo_path == path and not status.error:
-            self.diff_pane.notify_change(status.find(target.path), status.has_head)
+            change = status.find(target.path)
+
+            # The working copy shown isn't a change anymore (discarded, committed, reverted):
+            # stop showing a file the cards don't list, and go back to the overview.
+            if (
+                change is None
+                and target.change is not None
+                and self.diff_pane.position == 0
+            ):
+                self.show_activity()
+            else:
+                self.diff_pane.notify_change(change, status.has_head)
+        elif target is None:
+            self.refresh_activity()
 
     # ----- Background repo operations -----
 
@@ -618,6 +640,87 @@ class App:
 
         for other in self.repos.values():
             other.card.set_selected(path if other is state else None)
+
+    # ----- Recent activity overview -----
+
+    def show_activity(self) -> None:
+        """Close the file shown and go back to the recent activity overview."""
+        for state in self.repos.values():
+            state.card.set_selected(None)
+
+        self.diff_pane.clear()
+
+    def refresh_activity(self) -> None:
+        """Fill the overview, fetching the activity of repos that changed since last time.
+
+        Called when the overview shows and on every status update while it's
+        shown. Waits for the first poll, which may open a file instead.
+        """
+
+        if self.first_poll or not self.diff_pane.showing_activity():
+            return
+
+        days = self.settings.activity_days
+        today = date.today()
+
+        keys = {
+            path: activity_key(state.status, state.generation, days, today)
+            for path, state in self.repos.items()
+            if state.status is not None and not state.status.error
+        }
+
+        since = int(time.time()) - days * 86400
+
+        for path in self.activity_cache.start(keys):
+            key = keys[path]
+
+            def work(path: str = path) -> git.RepoActivity:
+                return git.recent_activity(path, since, MAX_COMMITS)
+
+            def done(
+                activity: git.RepoActivity, path: str = path, key: object = key
+            ) -> None:
+                self.activity_cache.store(path, key, activity)
+                self.render_activity()
+
+            def failed(exc: Exception, path: str = path, key: object = key) -> None:
+                self.activity_cache.store(path, key, None, str(exc))
+                self.render_activity()
+
+            self.runner.run(work, done, failed)
+
+        self.render_activity()
+
+    def render_activity(self) -> None:
+        """Hand the cached activity of every repo (in sidebar order) to the overview."""
+        if not self.diff_pane.showing_activity():
+            return
+
+        feeds: list[RepoFeed] = []
+
+        for entry in self.settings.repos:
+            state = self.repos.get(entry.path)
+            cached = self.activity_cache.get(entry.path)
+
+            if state is None or cached is None:
+                continue
+
+            ahead = state.status.ahead if state.status else 0
+
+            feeds.append(
+                RepoFeed(entry.path, entry.name, cached.activity, ahead, cached.error)
+            )
+
+        self.diff_pane.activity.set_feeds(
+            feeds, self.settings.activity_days, self.activity_cache.loading()
+        )
+
+    def on_activity(self, action: Action) -> None:
+        """A click in the overview: a file at a commit, or a repo's unpushed commits."""
+        if action.kind == "file":
+            self.show_commit_file(action.repo_path, action.path, action.sha)
+        elif action.kind == "unpushed":
+            self.actions.show_unpushed(action.repo_path)
 
     def push_hint(self, repo_path: str, on_ready: Callable[[str], None]) -> None:
         self.actions.push_hint(repo_path, on_ready)

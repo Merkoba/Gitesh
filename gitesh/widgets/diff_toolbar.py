@@ -60,10 +60,25 @@ class DiffToolbar(tk.Frame):
         on_navigate: Callable[[int], None],
         on_mode: Callable[[str], None],
         on_open: Callable[[], None],
+        on_home: Callable[[], None],
     ) -> None:
         super().__init__(master, bg=Colors.toolbar)
         row = tk.Frame(self, bg=Colors.toolbar)
         row.pack(fill="x", padx=12, pady=(10, 4))
+
+        # Back to the recent activity overview (closes the file).
+        self.home_button = FlatButton(
+            row,
+            "\u2302",
+            on_home,
+            kind="ghost",
+            font=FONT_UI_BOLD,
+            padx=8,
+            pady=5,
+            tooltip="Recent activity",
+        )
+
+        self.home_button.pack(side="left", padx=(0, 10))
 
         self.open_button = FlatButton(
             row,
@@ -219,6 +234,7 @@ class DiffToolbar(tk.Frame):
         )
 
         self.newer_button.set_enabled(has_target and position > 0)
+        self.home_button.set_enabled(has_target)
         self.open_button.set_enabled(has_target)
         self.full_button.set_enabled(has_target)
         self.changes_button.set_enabled(has_target)
@@ -227,8 +243,12 @@ class DiffToolbar(tk.Frame):
 
         if target is None:
             self.repo_label.configure(text="")
-            self.path_label.configure(text="No file selected")
-            self.info_label.configure(text="Click a file in the left pane.")
+            self.path_label.configure(text="Recent activity")
+
+            self.info_label.configure(
+                text="Click a commit to list its files, a file to see its changes."
+            )
+
             return
 
         self.repo_label.configure(text=target.repo_name)

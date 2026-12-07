@@ -536,6 +536,176 @@ def unique_files(commits: list[UnpushedCommit]) -> list[str]:
     return sorted({file.path for commit in commits for file in commit.files})
 
 
+@dataclass
+class ActivityFile:
+    """A file changed by a recent commit. added/deleted are None for binary files."""
+
+    path: str
+    added: int | None
+    deleted: int | None
+    orig_path: str | None = None
+
+
+@dataclass
+class ActivityCommit:
+    """A recent commit for the activity overview. time is a unix timestamp."""
+
+    sha: str
+    short: str
+    subject: str
+    author: str
+    email: str
+    time: int
+    files: list[ActivityFile] = field(default_factory=list)
+    pushed: bool = True
+
+    def totals(self) -> tuple[int, int]:
+        """Lines added and deleted across the text files."""
+        added = sum(file.added or 0 for file in self.files)
+        deleted = sum(file.deleted or 0 for file in self.files)
+        return added, deleted
+
+
+@dataclass
+class RecentTag:
+    """A tag created recently. time is a unix timestamp."""
+
+    name: str
+    time: int
+
+
+@dataclass
+class RepoActivity:
+    """What happened in a repository lately. user_email is the repo's user.email ("" if unset)."""
+
+    commits: list[ActivityCommit] = field(default_factory=list)
+    tags: list[RecentTag] = field(default_factory=list)
+    user_email: str = ""
+
+
+# One record per commit: \x1e, then the fields split by \x1f, then a NUL (from -z).
+ACTIVITY_LOG_FORMAT = "%x1e%H%x1f%h%x1f%s%x1f%an%x1f%ae%x1f%ct"
+
+
+def parse_numstat_count(value: str) -> int | None:
+    """A --numstat count: a number, or "-" for binary files."""
+    return int(value) if value.isdigit() else None
+
+
+def parse_activity_log(raw: str) -> list[ActivityCommit]:
+    """Parse `git log -z --numstat --format=ACTIVITY_LOG_FORMAT` output.
+
+    With -z every numstat entry ends with a NUL ("added\\tdeleted\\tpath"), and
+    renames leave the path empty and follow with two more NUL-ended entries:
+    the old path and the new one. Paths are never quoted in this form.
+    """
+    commits: list[ActivityCommit] = []
+
+    for chunk in raw.split("\x1e")[1:]:
+        header, _, rest = chunk.partition("\x00")
+        fields = header.split("\x1f")
+
+        if len(fields) < 6 or not fields[5].strip().isdigit():
+            continue
+
+        commit = ActivityCommit(
+            sha=fields[0],
+            short=fields[1],
+            subject=fields[2],
+            author=fields[3],
+            email=fields[4],
+            time=int(fields[5].strip()),
+        )
+
+        tokens = rest.lstrip("\n").split("\x00")
+        index = 0
+
+        while index < len(tokens):
+            parts = tokens[index].split("\t", 2)
+            index += 1
+
+            if len(parts) < 3:
+                continue
+
+            added = parse_numstat_count(parts[0])
+            deleted = parse_numstat_count(parts[1])
+
+            # A rename: the old and new paths come as the next two entries.
+            if not parts[2] and index + 1 < len(tokens):
+                orig, path = tokens[index], tokens[index + 1]
+                index += 2
+                commit.files.append(ActivityFile(path, added, deleted, orig))
+            elif parts[2]:
+                commit.files.append(ActivityFile(parts[2], added, deleted))
+
+        commits.append(commit)
+
+    return commits
+
+
+def parse_recent_tags(raw: str, since: int) -> list[RecentTag]:
+    """Parse `for-each-ref --format=%(refname:short)%1f%(creatordate:unix)`, keeping tags made after since."""
+    tags: list[RecentTag] = []
+
+    for line in raw.splitlines():
+        name, _, stamp = line.partition("\x1f")
+
+        if name and stamp.isdigit() and int(stamp) >= since:
+            tags.append(RecentTag(name, int(stamp)))
+
+    return tags
+
+
+def recent_activity(repo: str, since: int, limit: int) -> RepoActivity:
+    """Commits (all local branches, newest first, at most limit) and tags made after since (unix time).
+
+    Commits that no remote-tracking branch contains are marked pushed=False.
+    Repos without remotes mark none, since there is nowhere to push.
+    """
+
+    raw = run_git(
+        repo,
+        [
+            "log",
+            "-z",
+            "-M",
+            "--numstat",
+            f"--since=@{since}",
+            f"--max-count={limit}",
+            f"--format={ACTIVITY_LOG_FORMAT}",
+            "--branches",
+        ],
+    )
+
+    # --since only stops the walk early: with --branches git can still list older tips.
+    commits = [commit for commit in parse_activity_log(raw) if commit.time >= since]
+
+    if commits and run_git(repo, ["remote"]).strip():
+        unpushed = set(
+            run_git(
+                repo,
+                ["rev-list", f"--since=@{since}", "--branches", "--not", "--remotes"],
+            ).split()
+        )
+
+        for commit in commits:
+            commit.pushed = commit.sha not in unpushed
+
+    raw_tags = run_git(
+        repo,
+        [
+            "for-each-ref",
+            "--sort=-creatordate",
+            "--count=50",
+            "--format=%(refname:short)%1f%(creatordate:unix)",
+            "refs/tags",
+        ],
+    )
+
+    email = run_git(repo, ["config", "user.email"], ok_codes=(0, 1)).strip()
+    return RepoActivity(commits, parse_recent_tags(raw_tags, since), email)
+
+
 def push(repo: str, has_upstream: bool) -> None:
     """Push the current branch, setting the upstream on the first push."""
 

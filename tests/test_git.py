@@ -176,3 +176,78 @@ def test_unpushed_commits(repo: Path, tmp_path_factory: pytest.TempPathFactory) 
     ]
 
     assert git.unpushed_count(str(repo), has_upstream=True) == 2
+
+
+# `git log -z -M --numstat --format=ACTIVITY_LOG_FORMAT` output: a text file, a binary
+# file and a rename; a merge without files; a commit with a malformed time (skipped).
+ACTIVITY_LOG = (
+    "\x1eaaa111\x1faaa\x1fSecond\x1fAna\x1fana@x\x1f1700000100\x00\n"
+    "3\t1\tsrc/a.py\x00-\t-\tlogo.png\x002\t0\t\x00old name.py\x00new name.py\x00"
+    "\x1ebbb222\x1fbbb\x1fMerge branch 'x'\x1fAna\x1fana@x\x1f1700000050\x00"
+    "\x1eccc333\x1fccc\x1fBroken\x1fAna\x1fana@x\x1fsoon\x00"
+)
+
+
+def test_parse_activity_log() -> None:
+    commits = git.parse_activity_log(ACTIVITY_LOG)
+    assert [c.subject for c in commits] == ["Second", "Merge branch 'x'"]
+    first = commits[0]
+
+    assert (first.short, first.author, first.email, first.time) == (
+        "aaa",
+        "Ana",
+        "ana@x",
+        1700000100,
+    )
+
+    assert [(f.path, f.added, f.deleted, f.orig_path) for f in first.files] == [
+        ("src/a.py", 3, 1, None),
+        ("logo.png", None, None, None),
+        ("new name.py", 2, 0, "old name.py"),
+    ]
+
+    assert first.totals() == (5, 1)
+    assert commits[1].files == []
+
+
+def test_parse_recent_tags() -> None:
+    raw = "v3\x1f300\nv2\x1f200\nv1\x1f100\nbroken\x1f\n"
+
+    assert [(tag.name, tag.time) for tag in git.parse_recent_tags(raw, 150)] == [
+        ("v3", 300),
+        ("v2", 200),
+    ]
+
+
+def test_recent_activity(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+    run(repo, "config", "user.email", "t@t")
+    run(repo, "tag", "v1")
+    activity = git.recent_activity(str(repo), 0, 100)
+    assert activity.user_email == "t@t"
+    assert [tag.name for tag in activity.tags] == ["v1"]
+
+    # Without any remote nothing counts as unpushed.
+    assert [(c.subject, c.pushed, c.totals()) for c in activity.commits] == [
+        ("First", True, (2, 0)),
+    ]
+
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    run(repo, "mv", "a.txt", "renamed.txt")
+    run(repo, "commit", "-q", "-m", "Rename")
+    activity = git.recent_activity(str(repo), 0, 100)
+
+    assert [(c.subject, c.pushed) for c in activity.commits] == [
+        ("Rename", False),
+        ("First", True),
+    ]
+
+    assert [(f.path, f.orig_path) for f in activity.commits[0].files] == [
+        ("renamed.txt", "a.txt")
+    ]
+
+    # Nothing in the window.
+    future = git.recent_activity(str(repo), 2**32, 100)
+    assert (future.commits, future.tags) == ([], [])

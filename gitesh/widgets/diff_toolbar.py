@@ -296,7 +296,9 @@ class DiffToolbar(tk.Frame):
         self.changes_button.set_kind("segment_on" if mode == "changes" else "segment")
 
         if target is None:
-            self.repo_label.configure(text="")
+            # Fills the repo line so the titles stay balanced with the ⌂ button.
+            self.repo_label.configure(text="All repositories")
+
             self.path_label.configure(text="Recent activity")
 
             self.set_info(

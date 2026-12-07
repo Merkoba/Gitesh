@@ -11,7 +11,7 @@ from gitesh.git import FileChange, HistoryEntry
 from gitesh.history import MAX_MESSAGES, CommitHistory
 from gitesh.system import write_text_atomic
 from gitesh.widgets.diff_pane import DiffTarget, commit_position
-from gitesh.widgets.diff_toolbar import info_text
+from gitesh.widgets.diff_toolbar import entry_at, exact_date, info_parts, info_text
 
 VALUES = {"file": "/r/a b.py", "relfile": "a b.py", "line": "7", "repo": "/r"}
 
@@ -62,17 +62,37 @@ def test_commit_history_ignores_bad_file(tmp_path: Path) -> None:
 
 def test_info_text() -> None:
     target = DiffTarget("/r", "r", "a.py", FileChange("a.py", "M"), True)
-    entry = HistoryEntry("c1", "c1", "Fix", "Me", "today", None, "old.py", "old.py")
+    entry = HistoryEntry("c1", "c1", "Fix", "Me", "today", 0, None, "old.py", "old.py")
     assert info_text(target, None, 0).startswith("Now  ·  Working copy  ·  ")
     assert info_text(target, [entry], 0).endswith("1 commit(s) touched this file")
     assert info_text(target, None, 2) == "Version 2"
     assert info_text(target, [entry], 1).endswith("(as old.py)")
 
+    # The relative date is its own part, for its tooltip.
+    before, date, after = info_parts(target, [entry], 1)
+    assert before.endswith("Me  ·  ")
+    assert date == "today"
+    assert after == "   (as old.py)"
+    assert info_parts(target, None, 0)[1:] == ("", "")
+
+
+def test_entry_at_and_exact_date() -> None:
+    entry = HistoryEntry(
+        "c1", "c1", "Fix", "Me", "today", 1700000000, None, "a.py", "a.py"
+    )
+
+    assert entry_at([entry], 1) is entry
+    assert entry_at([entry], 0) is None
+    assert entry_at([entry], 2) is None
+    assert entry_at(None, 1) is None
+    assert "2023" in exact_date(entry.timestamp)
+    assert exact_date(0) == ""
+
 
 def test_commit_position() -> None:
     entries = [
-        HistoryEntry("c2", "c2", "New", "T", "now", "c1", "a.py", "a.py"),
-        HistoryEntry("c1", "c1", "Old", "T", "then", None, "a.py", "a.py"),
+        HistoryEntry("c2", "c2", "New", "T", "now", 0, "c1", "a.py", "a.py"),
+        HistoryEntry("c1", "c1", "Old", "T", "then", 0, None, "a.py", "a.py"),
     ]
 
     assert commit_position(entries, "c2") == 1

@@ -84,6 +84,13 @@ def test_merge_events_newest_first_and_limit() -> None:
     assert all(event.tag is None for event in events)
 
 
+def test_merge_events_tag_above_its_commit() -> None:
+    """A lightweight tag has its commit's time: on a tie it was made after, so it goes above."""
+    feeds = [feed("a", [commit("a1", stamp(7, 10))], [RecentTag("v1", stamp(7, 10))])]
+    events, _truncated = merge_events(feeds, 10)
+    assert [event.tag is not None for event in events] == [True, False]
+
+
 def test_merge_events_skips_loading_repos() -> None:
     feeds = [RepoFeed("a", "A", None), feed("b", [commit("b1", 5)])]
     events, _truncated = merge_events(feeds, 10)
@@ -138,15 +145,15 @@ def test_activity_lines_groups_days_and_actions() -> None:
     assert lines[3:7] == [
         "",
         "TODAY",
-        "▸ 14:00  A  ↑ Commit a1   +2 -1  ·  1 file",
-        "▸ 11:00  B  Commit b1  ·  Someone   +2 -1  ·  1 file",
+        "▸  2:00 pm  A  ↑ Commit a1   +2 -1  ·  1 file",
+        "▸ 11:00 am  B  Commit b1  ·  Someone   +2 -1  ·  1 file",
     ]
 
     assert lines[7:11] == [
         "",
         "YESTERDAY",
-        "  12:00  B  ⚑ Tagged v2",
-        "▸ 09:00  A  Commit a2   +2 -1  ·  1 file",
+        "  12:00 pm  B  ⚑ Tagged v2",
+        "▸  9:00 am  A  Commit a2   +2 -1  ·  1 file",
     ]
 
     assert layout.actions[6] == Action("toggle", "a", "a1")
@@ -157,8 +164,8 @@ def test_activity_lines_opened_commit_lists_files() -> None:
     feeds = [feed("a", [commit("a1", stamp(7, 14), files=FILES_SHOWN + 5)])]
     layout = activity_lines(feeds, 7, NOW, {("a", "a1")}, set())
     lines = text_of(layout.parts)
-    start = lines.index("▾ 14:00  A  Commit a1   +50 -25  ·  25 files")
-    indent = " " * 12
+    start = lines.index("▾  2:00 pm  A  Commit a1   +50 -25  ·  25 files")
+    indent = " " * 15
     assert lines[start + 1] == f"{indent}file0.py  +2 -1"
     assert layout.actions[start + 2] == Action("file", "a", "a1", "file0.py")
     assert lines[start + 1 + FILES_SHOWN] == f"{indent}… 5 more files"

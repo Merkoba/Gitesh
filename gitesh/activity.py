@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from gitesh.clock import CLOCK_WIDTH, clock_text
 from gitesh.git import ActivityCommit, RecentTag, RepoActivity, RepoStatus
 
 # Most commits fetched per repo, and shown in the whole timeline.
@@ -119,7 +120,10 @@ def merge_events(feeds: list[RepoFeed], limit: int) -> tuple[list[FeedEvent], bo
         tags = [event for event in tags if event.time >= oldest]
 
     events = commits + tags
-    events.sort(key=lambda event: event.time, reverse=True)
+
+    # A lightweight tag has no date of its own: it takes its commit's, so the
+    # two tie. The tag came after the commit, so on a tie it goes above it.
+    events.sort(key=lambda event: (event.time, event.tag is not None), reverse=True)
     return events, truncated
 
 
@@ -239,7 +243,7 @@ def activity_lines(
     width = min(max(len(event.repo_name) for event in events), MAX_NAME_WIDTH)
 
     # Files are indented to the subject column: marker, time, repo name.
-    indent = " " * (2 + 5 + 2 + width + 2)
+    indent = " " * (2 + CLOCK_WIDTH + 2 + width + 2)
 
     today = now.date()
     current_day: date | None = None
@@ -253,7 +257,9 @@ def activity_lines(
             add((day_label(current_day, today).upper(), "day"))
 
         name = short_name(event.repo_name, width)
-        clock = f"{moment:%H:%M}"
+
+        # Right-aligned so the colons line up (" 9:30 am" over "12:57 pm").
+        clock = clock_text(moment).rjust(CLOCK_WIDTH)
 
         if event.tag is not None:
             add(

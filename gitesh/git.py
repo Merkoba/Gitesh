@@ -92,13 +92,17 @@ class RepoStatus:
 
 @dataclass
 class HistoryEntry:
-    """A commit that touched a file, with the file's path at that commit."""
+    """A commit that touched a file, with the file's path at that commit.
+
+    date is relative ("3 days ago"), timestamp the unix author time.
+    """
 
     commit: str
     short: str
     subject: str
     author: str
     date: str
+    timestamp: int
     parent: str | None
     path: str
     old_path: str
@@ -845,7 +849,7 @@ def file_history(repo: str, path: str, limit: int = 1000) -> list[HistoryEntry]:
     through the list only shows versions where something happened.
     """
 
-    fmt = "%x1e%H%x1f%h%x1f%s%x1f%an%x1f%ar%x1f%P"
+    fmt = "%x1e%H%x1f%h%x1f%s%x1f%an%x1f%ar%x1f%P%x1f%at"
 
     try:
         raw = run_git(
@@ -871,7 +875,7 @@ def file_history(repo: str, path: str, limit: int = 1000) -> list[HistoryEntry]:
         fields = header.split("\x1f")
         file_lines = [line for line in rest.splitlines() if line.strip()]
 
-        if len(fields) < 6 or not file_lines:
+        if len(fields) < 7 or not file_lines:
             continue
 
         parts = file_lines[0].split("\t")
@@ -892,6 +896,7 @@ def file_history(repo: str, path: str, limit: int = 1000) -> list[HistoryEntry]:
                 subject=fields[2],
                 author=fields[3],
                 date=fields[4],
+                timestamp=int(fields[6]) if fields[6].isdigit() else 0,
                 parent=parents[0] if parents else None,
                 path=new_path,
                 old_path=old_path,

@@ -103,6 +103,7 @@ def test_get_status_and_history(repo: Path) -> None:
 
     history = git.file_history(str(repo), "a.txt")
     assert [entry.subject for entry in history] == ["First"]
+    assert history[0].timestamp > 0
 
 
 def test_paths_are_not_patterns(repo: Path) -> None:

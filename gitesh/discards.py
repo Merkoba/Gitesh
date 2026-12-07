@@ -17,9 +17,11 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
+from gitesh.clock import clock_text
 from gitesh.system import cache_dir, try_lock
 
 CACHE_DIR = cache_dir() / "discards"
@@ -46,7 +48,7 @@ class DiscardBatch:
 
     def describe(self) -> str:
         """Menu label: what was discarded and when."""
-        stamp = time.strftime("%H:%M:%S", time.localtime(self.created))
+        stamp = clock_text(datetime.fromtimestamp(self.created), seconds=True)
         return f"{self.label}  ({stamp})"
 
 

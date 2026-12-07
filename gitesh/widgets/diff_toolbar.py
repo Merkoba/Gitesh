@@ -9,20 +9,26 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
+from datetime import datetime
 from typing import TYPE_CHECKING
 
+from gitesh.clock import clock_text
 from gitesh.git import HistoryEntry
 from gitesh.theme import FONT_UI_BOLD, FONT_UI_SMALL, STATUS_LABELS, Colors
-from gitesh.widgets.common import FlatButton
+from gitesh.widgets.common import FlatButton, Tooltip
 
 if TYPE_CHECKING:
     from gitesh.widgets.diff_pane import DiffTarget
 
 
-def info_text(
+def info_parts(
     target: DiffTarget, history: list[HistoryEntry] | None, position: int
-) -> str:
-    """The info line for a version of the target. history is None while it loads."""
+) -> tuple[str, str, str]:
+    """The info line for a version of the target, split as (before, date, after).
+
+    The date is the relative date of the commit shown ("" for the working copy),
+    kept apart so it can have its own tooltip. history is None while it loads.
+    """
     entries = history or []
 
     if position == 0:
@@ -38,15 +44,40 @@ def info_text(
             else ""
         )
 
-        return f"Now  ·  Working copy  ·  {state}{count}"
+        return f"Now  ·  Working copy  ·  {state}{count}", "", ""
 
     # Only while the history is being (re)loaded.
     if position > len(entries):
-        return f"Version {position}"
+        return f"Version {position}", "", ""
 
     entry = entries[position - 1]
     renamed = f"   (as {entry.path})" if entry.path != target.path else ""
-    return f"{position} / {len(entries)}  ·  {entry.short}  {entry.subject}   ·  {entry.author}  ·  {entry.date}{renamed}"
+    before = f"{position} / {len(entries)}  ·  {entry.short}  {entry.subject}   ·  {entry.author}  ·  "
+    return before, entry.date, renamed
+
+
+def info_text(
+    target: DiffTarget, history: list[HistoryEntry] | None, position: int
+) -> str:
+    """The info line for a version of the target, as one string."""
+    return "".join(info_parts(target, history, position))
+
+
+def exact_date(timestamp: int) -> str:
+    """A unix time as a full local date, for the relative date's tooltip."""
+    if timestamp <= 0:
+        return ""
+
+    moment = datetime.fromtimestamp(timestamp)
+    return f"{moment:%A %d %B %Y}, {clock_text(moment, seconds=True)}"
+
+
+def entry_at(history: list[HistoryEntry] | None, position: int) -> HistoryEntry | None:
+    """The history entry shown at position (0 is the working copy, so None)."""
+    if history is None or not 0 < position <= len(history):
+        return None
+
+    return history[position - 1]
 
 
 class DiffToolbar(tk.Frame):
@@ -195,16 +226,39 @@ class DiffToolbar(tk.Frame):
 
         self.path_label.pack(fill="x")
 
-        self.info_label = tk.Label(
-            self,
+        # The info line is three labels in a row so the date can have its own
+        # tooltip with the exact date: before the date, the date, after it.
+        info_row = tk.Frame(self, bg=Colors.toolbar)
+        info_row.pack(fill="x", padx=12, pady=(0, 8))
+        self.info_label = self.make_info_label(info_row)
+        self.date_label = self.make_info_label(info_row)
+        self.info_after_label = self.make_info_label(info_row)
+        self.date_tooltip = Tooltip(self.date_label, "")
+
+    def make_info_label(self, row: tk.Frame) -> tk.Label:
+        """Pack a piece of the info line to the left of the row."""
+
+        label = tk.Label(
+            row,
             text="",
             bg=Colors.toolbar,
             fg=Colors.text_dim,
             font=FONT_UI_SMALL,
             anchor="w",
+            padx=0,
         )
 
-        self.info_label.pack(fill="x", padx=12, pady=(0, 8))
+        label.pack(side="left")
+        return label
+
+    def set_info(
+        self, before: str, date: str = "", after: str = "", exact: str = ""
+    ) -> None:
+        """Show the info line, with exact as the date's tooltip."""
+        self.info_label.configure(text=before)
+        self.date_label.configure(text=date)
+        self.info_after_label.configure(text=after)
+        self.date_tooltip.set_text(exact)
 
     def add_separator(self, row: tk.Frame) -> None:
         """Pack a thin vertical line to the right side of the row, between button groups."""
@@ -245,12 +299,14 @@ class DiffToolbar(tk.Frame):
             self.repo_label.configure(text="")
             self.path_label.configure(text="Recent activity")
 
-            self.info_label.configure(
-                text="Click a commit to list its files, a file to see its changes."
+            self.set_info(
+                "Click a commit to list its files, a file to see its changes."
             )
 
             return
 
         self.repo_label.configure(text=target.repo_name)
         self.path_label.configure(text=target.path)
-        self.info_label.configure(text=info_text(target, history, position))
+        entry = entry_at(history, position)
+        exact = exact_date(entry.timestamp) if entry is not None else ""
+        self.set_info(*info_parts(target, history, position), exact=exact)

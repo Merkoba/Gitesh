@@ -1,0 +1,366 @@
+"""Settings system: a commented TOML file that the user edits as plain text.
+
+The file is never rewritten from parsed data, so comments and formatting
+survive. Programmatic edits (adding/removing [[repo]] blocks) are done as
+line-based text edits, then validated by parsing the result.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+CONFIG_DIR = Path.home() / ".config" / "gitesh"
+SETTINGS_PATH = CONFIG_DIR / "settings.toml"
+REPO_HEADER = "[[repo]]"
+VIEW_MODES = ("full", "changes")
+
+DEFAULT_SETTINGS_TEXT = """\
+# gitesh settings
+# ---------------
+# This file is TOML. Lines starting with # are comments.
+# Edit it here and press Save. Invalid values are reported and not saved.
+# Location: ~/.config/gitesh/settings.toml
+
+# Command used to open files (the "Open file" button).
+# Available placeholders:
+#   {file}     absolute path of the file
+#   {relfile}  path of the file relative to its repository
+#   {line}     line number (first visible change, or the top of the view)
+#   {repo}     absolute path of the repository
+# If no placeholder is used, the file path is appended at the end.
+# Examples:
+#   editor = "code"
+#   editor = "code -g {file}:{line}"
+#   editor = "subl {file}:{line}"
+#   editor = "kitty -e nvim +{line} {file}"
+editor = "code -g {file}:{line}"
+
+# Push automatically after each commit
+push_on_commit = false
+
+# Seconds between automatic checks for changes in the registered repos
+poll_interval = 2.0
+
+# Keep checking while the window is unfocused or minimized
+poll_when_unfocused = false
+
+# View used when opening a file:
+#   "full"     the whole file, with additions and deletions colored
+#   "changes"  only the changed parts
+default_view = "full"
+
+# Context lines shown around each change in the "changes" view
+context_lines = 3
+
+# Files bigger than this (in KB) are not rendered
+max_file_kb = 2048
+
+# Font of the diff view. An empty family means automatic.
+diff_font_family = ""
+diff_font_size = 11
+
+# Font of the rest of the interface. An empty family means automatic.
+ui_font_family = ""
+ui_font_size = 10
+
+# How many discards are remembered (per session) so they can be undone
+discard_history = 20
+
+# Registered repositories, one [[repo]] block each.
+# "name" is optional: when missing, the last folder of the path is used.
+# Keep these blocks at the end of the file.
+#
+# [[repo]]
+# name = "Projekt"
+# path = "/some/path"
+"""
+
+
+class SettingsError(Exception):
+    """Raised when the settings text is invalid."""
+
+
+@dataclass
+class RepoEntry:
+    """A registered repository."""
+
+    name: str
+    path: str
+
+
+@dataclass
+class Settings:
+    """Parsed settings. The defaults here must match DEFAULT_SETTINGS_TEXT."""
+
+    editor: str = "code -g {file}:{line}"
+    push_on_commit: bool = False
+    poll_interval: float = 2.0
+    poll_when_unfocused: bool = False
+    default_view: str = "full"
+    context_lines: int = 3
+    max_file_kb: int = 2048
+    diff_font_family: str = ""
+    diff_font_size: int = 11
+    ui_font_family: str = ""
+    ui_font_size: int = 10
+    discard_history: int = 20
+    repos: list[RepoEntry] = field(default_factory=list)
+
+
+# Expected types of each top-level setting, used for validation.
+SETTING_TYPES: dict[str, tuple[type, ...]] = {
+    "editor": (str,),
+    "push_on_commit": (bool,),
+    "poll_interval": (int, float),
+    "poll_when_unfocused": (bool,),
+    "default_view": (str,),
+    "context_lines": (int,),
+    "max_file_kb": (int,),
+    "diff_font_family": (str,),
+    "diff_font_size": (int,),
+    "ui_font_family": (str,),
+    "ui_font_size": (int,),
+    "discard_history": (int,),
+}
+
+# Minimum allowed values for numeric settings.
+SETTING_MINIMUMS: dict[str, float] = {
+    "poll_interval": 0.5,
+    "context_lines": 0,
+    "max_file_kb": 1,
+    "diff_font_size": 6,
+    "ui_font_size": 6,
+    "discard_history": 1,
+}
+
+
+def type_names(types: tuple[type, ...]) -> str:
+    """Human description of the expected types, for error messages."""
+    names = {bool: "true or false", int: "a whole number", float: "a number", str: "a quoted string"}
+
+    if float in types:
+        return "a number"
+
+    return " or ".join(names[item] for item in types)
+
+
+def normalize_path(path: str) -> str:
+    """Expand ~ and make the path absolute, without resolving symlinks."""
+    return os.path.normpath(Path(path.strip()).expanduser().absolute())
+
+
+def default_repo_name(path: str) -> str:
+    """Name used when a repo has no explicit name: the last folder of the path."""
+    return Path(path).name or path
+
+
+def toml_string(value: str) -> str:
+    """Quote a value as a TOML basic string (JSON escapes are valid TOML)."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def check_value(key: str, value: Any) -> None:
+    """Validate the type and range of a single top-level setting."""
+    types = SETTING_TYPES[key]
+    is_bool = isinstance(value, bool)
+
+    if (is_bool and bool not in types) or not isinstance(value, types):
+        raise SettingsError(f'"{key}" must be {type_names(types)}')
+
+    minimum = SETTING_MINIMUMS.get(key)
+
+    if minimum is not None and isinstance(value, (int, float)) and value < minimum:
+        raise SettingsError(f'"{key}" must be at least {minimum:g}')
+
+
+def parse_settings(text: str) -> Settings:
+    """Parse and validate the settings text. Raises SettingsError."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError(f"TOML syntax error: {exc}") from exc
+
+    settings = Settings()
+
+    for key in SETTING_TYPES:
+        if key in data:
+            check_value(key, data[key])
+            setattr(settings, key, data[key])
+
+    settings.poll_interval = float(settings.poll_interval)
+
+    if settings.default_view not in VIEW_MODES:
+        raise SettingsError('"default_view" must be "full" or "changes"')
+
+    if not settings.editor.strip():
+        raise SettingsError('"editor" can\'t be empty')
+
+    settings.repos = parse_repos(data.get("repo", []))
+    return settings
+
+
+def parse_repos(raw: Any) -> list[RepoEntry]:
+    """Validate the [[repo]] array of tables."""
+    if not isinstance(raw, list):
+        raise SettingsError("Repositories must be written as [[repo]] blocks")
+
+    repos: list[RepoEntry] = []
+    seen: set[str] = set()
+
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise SettingsError(f"Repo #{index} is not a table")
+
+        path = item.get("path")
+        name = item.get("name", "")
+
+        if not isinstance(path, str) or not path.strip():
+            raise SettingsError(f'Repo #{index} needs a "path" string')
+
+        if not isinstance(name, str):
+            raise SettingsError(f'The "name" of repo #{index} must be a string')
+
+        full = normalize_path(path)
+
+        if full in seen:
+            raise SettingsError(f"Repo path listed twice: {path}")
+
+        seen.add(full)
+        repos.append(RepoEntry(name=name.strip() or default_repo_name(full), path=full))
+
+    return repos
+
+
+def ensure_settings_file() -> None:
+    """Create the settings file with the defaults when it doesn't exist."""
+    if not SETTINGS_PATH.exists():
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        SETTINGS_PATH.write_text(DEFAULT_SETTINGS_TEXT, encoding="utf-8")
+
+
+def read_settings_text() -> str:
+    """Return the raw settings text, creating the file if needed."""
+    ensure_settings_file()
+    return SETTINGS_PATH.read_text(encoding="utf-8")
+
+
+def save_settings_text(text: str) -> Settings:
+    """Validate and write the settings text atomically. Raises SettingsError."""
+    settings = parse_settings(text)
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    temp = SETTINGS_PATH.with_suffix(".toml.tmp")
+    temp.write_text(text, encoding="utf-8")
+    temp.replace(SETTINGS_PATH)
+    return settings
+
+
+def load_settings() -> tuple[Settings, str | None]:
+    """Load the settings. On errors return the defaults plus the error message."""
+    try:
+        return parse_settings(read_settings_text()), None
+    except SettingsError as exc:
+        return Settings(), str(exc)
+    except OSError as exc:
+        return Settings(), f"Could not read {SETTINGS_PATH}: {exc}"
+
+
+def find_repo_blocks(lines: list[str]) -> list[tuple[int, int]]:
+    """Return [start, end) line ranges of every [[repo]] block.
+
+    A block ends where the next table header starts. Trailing blank lines and
+    comments are left out, since they usually belong to whatever comes next.
+    """
+    blocks: list[tuple[int, int]] = []
+    start: int | None = None
+
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+
+        if not stripped.startswith("["):
+            continue
+
+        if start is not None:
+            blocks.append((start, index))
+            start = None
+
+        if stripped.startswith(REPO_HEADER):
+            start = index
+
+    if start is not None:
+        blocks.append((start, len(lines)))
+
+    trimmed: list[tuple[int, int]] = []
+
+    for begin, block_end in blocks:
+        end = block_end
+
+        while end > begin + 1 and (not lines[end - 1].strip() or lines[end - 1].strip().startswith("#")):
+            end -= 1
+
+        trimmed.append((begin, end))
+
+    return trimmed
+
+
+def block_path(lines: list[str], begin: int, end: int) -> str | None:
+    """Parse a single [[repo]] block and return its normalized path."""
+    try:
+        data = tomllib.loads("".join(lines[begin:end]))
+    except tomllib.TOMLDecodeError:
+        return None
+
+    repos = data.get("repo")
+
+    if not isinstance(repos, list) or not repos or not isinstance(repos[0], dict):
+        return None
+
+    path = repos[0].get("path")
+    return normalize_path(path) if isinstance(path, str) else None
+
+
+def add_repo_text(text: str, name: str, path: str) -> str:
+    """Append a [[repo]] block to the end of the settings text."""
+    block = f"{REPO_HEADER}\n"
+
+    if name.strip():
+        block += f"name = {toml_string(name.strip())}\n"
+
+    block += f"path = {toml_string(path)}\n"
+    return text.rstrip("\n") + "\n\n" + block
+
+
+def remove_repo_text(text: str, path: str) -> str:
+    """Remove the [[repo]] block whose path matches. Raises SettingsError."""
+    lines = text.splitlines(keepends=True)
+    target = normalize_path(path)
+
+    for begin, end in find_repo_blocks(lines):
+        if block_path(lines, begin, end) != target:
+            continue
+
+        del lines[begin:end]
+
+        # Avoid leaving two blank lines where the block used to be.
+        if 0 < begin < len(lines) and not lines[begin].strip() and not lines[begin - 1].strip():
+            del lines[begin]
+
+        return "".join(lines).rstrip("\n") + "\n"
+
+    raise SettingsError(f"No [[repo]] block with path {path}")
+
+
+def restore_defaults_text(current: str) -> str:
+    """Default settings text, keeping the [[repo]] blocks of the current text."""
+    lines = current.splitlines(keepends=True)
+    blocks = ["".join(lines[begin:end]).rstrip("\n") + "\n" for begin, end in find_repo_blocks(lines)]
+    text = DEFAULT_SETTINGS_TEXT
+
+    for block in blocks:
+        text = text.rstrip("\n") + "\n\n" + block
+
+    return text

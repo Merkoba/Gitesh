@@ -1,0 +1,414 @@
+"""Thin wrapper around the git command line.
+
+Every function here is blocking and meant to run in a background thread
+(see tasks.TaskRunner). Nothing in this module touches Tk.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# Hash of git's empty tree, used as the "before" side when there is no parent.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+# Seconds before network operations (push, pull, fetch) are abandoned.
+NETWORK_TIMEOUT = 300
+
+# Max arguments per git call when passing many paths at once.
+PATH_CHUNK = 200
+
+
+class GitError(Exception):
+    """A git command failed. Holds the arguments and git's output."""
+
+    def __init__(self, args: list[str], output: str, code: int) -> None:
+        super().__init__(output.strip() or f"git exited with code {code}")
+        self.git_args = args
+        self.output = output.strip()
+        self.code = code
+
+    def command(self) -> str:
+        """The failed command, for error messages."""
+        return "git " + " ".join(self.git_args)
+
+
+@dataclass
+class FileChange:
+    """A changed file in the working tree.
+
+    status is one letter: M modified, A added, D deleted, R renamed,
+    U untracked, C conflict. mtime_ns/size let the UI notice edits to a
+    file whose status letter didn't change.
+    """
+
+    path: str
+    status: str
+    orig_path: str | None = None
+    mtime_ns: int = 0
+    size: int = -1
+
+    def state_key(self) -> tuple[object, ...]:
+        """Everything that, when changed, means the diff must be reloaded."""
+        return (self.path, self.status, self.orig_path, self.mtime_ns, self.size)
+
+
+@dataclass
+class RepoStatus:
+    """Snapshot of a repository: branch, ahead/behind counts and changed files."""
+
+    branch: str = ""
+    upstream: str | None = None
+    ahead: int = 0
+    behind: int = 0
+    has_remote: bool = False
+    has_head: bool = True
+    files: list[FileChange] = field(default_factory=list)
+    error: str | None = None
+
+    def find(self, path: str) -> FileChange | None:
+        """Return the change for a path (matching the old path of renames too)."""
+        for change in self.files:
+            if path in (change.path, change.orig_path):
+                return change
+
+        return None
+
+
+@dataclass
+class HistoryEntry:
+    """A commit that touched a file, with the file's path at that commit."""
+
+    commit: str
+    short: str
+    subject: str
+    author: str
+    date: str
+    parent: str | None
+    path: str
+    old_path: str
+
+
+def git_env(optional_locks: bool) -> dict[str, str]:
+    """Environment for git: never prompt, stable English output."""
+    env = dict(os.environ)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["LC_ALL"] = "C"
+
+    # Background status checks must not take the index lock, otherwise they
+    # could make the user's own git commands fail with "index.lock exists".
+    if not optional_locks:
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+
+    return env
+
+
+def run_git(
+    repo: str,
+    args: list[str],
+    *,
+    ok_codes: tuple[int, ...] = (0,),
+    timeout: float | None = None,
+    optional_locks: bool = True,
+) -> str:
+    """Run git inside repo and return stdout. Raises GitError on failure."""
+    command = ["git", "-c", "core.quotepath=false", "-c", "color.ui=never", *args]
+
+    try:
+        proc = subprocess.run(
+            command,
+            cwd=repo,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            env=git_env(optional_locks),
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise GitError(args, f"Timed out after {timeout:g} seconds", -1) from exc
+    except OSError as exc:
+        raise GitError(args, str(exc), -1) from exc
+
+    stdout = proc.stdout.decode("utf-8", errors="replace")
+
+    if proc.returncode not in ok_codes:
+        stderr = proc.stderr.decode("utf-8", errors="replace")
+        raise GitError(args, f"{stderr}\n{stdout}", proc.returncode)
+
+    return stdout
+
+
+def chunks(items: list[str]) -> list[list[str]]:
+    """Split a list of paths into command-line sized groups."""
+    return [items[index : index + PATH_CHUNK] for index in range(0, len(items), PATH_CHUNK)]
+
+
+def status_letter(xy: str) -> str:
+    """Collapse git's two-letter XY status into a single letter."""
+    if "R" in xy or "C" in xy[:1]:
+        return "R"
+
+    if xy[0] == "A":
+        return "A"
+
+    if "D" in xy:
+        return "D"
+
+    return "M"
+
+
+def parse_status_v2(raw: str) -> RepoStatus:
+    """Parse `git status --porcelain=v2 --branch -z` output."""
+    status = RepoStatus()
+    tokens = raw.split("\0")
+    index = 0
+
+    while index < len(tokens):
+        entry = tokens[index]
+        index += 1
+
+        if entry.startswith("# branch.oid"):
+            status.has_head = not entry.endswith("(initial)")
+        elif entry.startswith("# branch.head "):
+            status.branch = entry[len("# branch.head ") :]
+        elif entry.startswith("# branch.upstream "):
+            status.upstream = entry[len("# branch.upstream ") :]
+        elif entry.startswith("# branch.ab "):
+            ahead, behind = entry[len("# branch.ab ") :].split()
+            status.ahead = abs(int(ahead))
+            status.behind = abs(int(behind))
+        elif entry.startswith("1 "):
+            parts = entry.split(" ", 8)
+            status.files.append(FileChange(path=parts[8], status=status_letter(parts[1])))
+        elif entry.startswith("2 "):
+            # Renames carry the original path as the next NUL-separated token.
+            parts = entry.split(" ", 9)
+            orig = tokens[index] if index < len(tokens) else None
+            index += 1
+            status.files.append(FileChange(path=parts[9], status="R", orig_path=orig))
+        elif entry.startswith("u "):
+            parts = entry.split(" ", 10)
+            status.files.append(FileChange(path=parts[10], status="C"))
+        elif entry.startswith("? "):
+            status.files.append(FileChange(path=entry[2:], status="U"))
+
+    status.files.sort(key=lambda change: change.path.lower())
+    return status
+
+
+def get_status(repo: str) -> RepoStatus:
+    """Collect the status of a repository. Errors are reported in .error."""
+    if not Path(repo).is_dir():
+        return RepoStatus(error="Folder not found")
+
+    try:
+        raw = run_git(repo, ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"], optional_locks=False)
+    except GitError as exc:
+        return RepoStatus(error=exc.output.splitlines()[0] if exc.output else str(exc))
+
+    status = parse_status_v2(raw)
+
+    # Without an upstream, count the commits that no remote branch has yet.
+    try:
+        if status.upstream is not None:
+            status.has_remote = True
+        else:
+            status.has_remote = bool(run_git(repo, ["remote"], optional_locks=False).strip())
+
+            if status.has_remote and status.has_head:
+                count = run_git(repo, ["rev-list", "--count", "HEAD", "--not", "--remotes"], optional_locks=False)
+                status.ahead = int(count.strip() or 0)
+    except (GitError, ValueError):
+        pass
+
+    for change in status.files:
+        try:
+            info = (Path(repo) / change.path).lstat()
+            change.mtime_ns = info.st_mtime_ns
+            change.size = info.st_size
+        except OSError:
+            pass
+
+    return status
+
+
+def repo_toplevel(path: str) -> str | None:
+    """Return the repository root containing path, or None if not a repo."""
+    try:
+        return run_git(path, ["rev-parse", "--show-toplevel"]).strip() or None
+    except GitError:
+        return None
+
+
+def preferred_remote(repo: str) -> str:
+    """The remote to push to: origin if present, else the first one."""
+    remotes = run_git(repo, ["remote"]).split()
+
+    if not remotes:
+        raise GitError(["remote"], "This repository has no remote configured.", 1)
+
+    return "origin" if "origin" in remotes else remotes[0]
+
+
+def commit_all(repo: str, message: str) -> None:
+    """Stage everything (including untracked files) and commit."""
+    run_git(repo, ["add", "-A"])
+    run_git(repo, ["commit", "-m", message])
+
+
+def push(repo: str, has_upstream: bool) -> None:
+    """Push the current branch, setting the upstream on the first push."""
+    if has_upstream:
+        run_git(repo, ["push"], timeout=NETWORK_TIMEOUT)
+    else:
+        run_git(repo, ["push", "-u", preferred_remote(repo), "HEAD"], timeout=NETWORK_TIMEOUT)
+
+
+def fetch(repo: str) -> None:
+    """Fetch all remotes, pruning deleted branches."""
+    run_git(repo, ["fetch", "--all", "--prune"], timeout=NETWORK_TIMEOUT)
+
+
+def pull(repo: str) -> None:
+    """Pull the current branch using the user's git configuration."""
+    run_git(repo, ["pull"], timeout=NETWORK_TIMEOUT)
+
+
+def commit_count(repo: str) -> int:
+    """Total number of commits reachable from HEAD."""
+    return int(run_git(repo, ["rev-list", "--count", "HEAD"]).strip())
+
+
+def tag_exists(repo: str, name: str, remote: str) -> bool:
+    """Check whether a tag exists locally or on the remote."""
+    if run_git(repo, ["tag", "--list", name]).strip():
+        return True
+
+    remote_tags = run_git(repo, ["ls-remote", "--tags", remote, f"refs/tags/{name}"], timeout=NETWORK_TIMEOUT)
+    return bool(remote_tags.strip())
+
+
+def create_and_push_tag(repo: str, name: str, remote: str) -> None:
+    """Create a lightweight tag and push it. The tag is removed if the push fails."""
+    run_git(repo, ["tag", name])
+
+    try:
+        run_git(repo, ["push", remote, f"refs/tags/{name}"], timeout=NETWORK_TIMEOUT)
+    except GitError:
+        run_git(repo, ["tag", "-d", name], ok_codes=(0, 1))
+        raise
+
+
+def discard_changes(repo: str, changes: list[FileChange], has_head: bool) -> None:
+    """Throw away the working-tree changes of the given files.
+
+    Tracked files are restored from HEAD. Untracked and newly added files are
+    deleted. For renames, the new path is removed and the old one restored.
+    """
+    tracked = [change.path for change in changes if change.status in ("M", "D", "C")]
+    added = [change.path for change in changes if change.status in ("A", "R")]
+    untracked = [change.path for change in changes if change.status == "U"]
+    tracked += [change.orig_path for change in changes if change.status == "R" and change.orig_path]
+
+    for group in chunks(added):
+        run_git(repo, ["rm", "--cached", "--force", "--quiet", "--", *group])
+
+    if has_head:
+        for group in chunks(tracked):
+            run_git(repo, ["restore", "--source=HEAD", "--staged", "--worktree", "--", *group])
+
+    for rel_path in added + untracked:
+        target = Path(repo) / rel_path
+
+        if target.is_file() or target.is_symlink():
+            target.unlink()
+
+
+def file_history(repo: str, path: str, limit: int = 1000) -> list[HistoryEntry]:
+    """Commits that changed a file (newest first), following renames.
+
+    Commits that didn't touch the file (e.g. merges) are skipped, so stepping
+    through the list only shows versions where something happened.
+    """
+    fmt = "%x1e%H%x1f%h%x1f%s%x1f%an%x1f%ar%x1f%P"
+
+    try:
+        raw = run_git(repo, ["log", "--follow", "-M", f"--max-count={limit}", f"--format={fmt}", "--name-status", "--", path])
+    except GitError:
+        return []
+
+    entries: list[HistoryEntry] = []
+
+    for chunk in raw.split("\x1e")[1:]:
+        header, _, rest = chunk.partition("\n")
+        fields = header.split("\x1f")
+        file_lines = [line for line in rest.splitlines() if line.strip()]
+
+        if len(fields) < 6 or not file_lines:
+            continue
+
+        parts = file_lines[0].split("\t")
+
+        if len(parts) >= 3:
+            old_path, new_path = parts[1], parts[2]
+        elif len(parts) == 2:
+            old_path = new_path = parts[1]
+        else:
+            continue
+
+        parents = fields[5].split()
+
+        entries.append(
+            HistoryEntry(
+                commit=fields[0],
+                short=fields[1],
+                subject=fields[2],
+                author=fields[3],
+                date=fields[4],
+                parent=parents[0] if parents else None,
+                path=new_path,
+                old_path=old_path,
+            ),
+        )
+
+    return entries
+
+
+def diff_args(context: int) -> list[str]:
+    """Common arguments for diffs that gitesh parses."""
+    return ["diff", "--no-color", "--no-ext-diff", "-M", f"--unified={context}"]
+
+
+def working_diff(repo: str, change: FileChange | None, path: str, has_head: bool, context: int) -> str:
+    """Unified diff of a file's working copy against HEAD.
+
+    change is None for files without uncommitted changes (the diff is empty).
+    """
+    if change is not None and change.status == "U":
+        args = ["diff", "--no-color", "--no-ext-diff", "--no-index", f"--unified={context}", "--", "/dev/null", path]
+        return run_git(repo, args, ok_codes=(0, 1))
+
+    base = "HEAD" if has_head else EMPTY_TREE
+    paths = [path]
+
+    if change is not None and change.orig_path:
+        paths = [change.orig_path, path]
+
+    return run_git(repo, [*diff_args(context), base, "--", *paths])
+
+
+def commit_diff(repo: str, entry: HistoryEntry, context: int) -> str:
+    """Unified diff of a file as changed by one commit."""
+    base = entry.parent or EMPTY_TREE
+    paths = [entry.path] if entry.old_path == entry.path else [entry.old_path, entry.path]
+    return run_git(repo, [*diff_args(context), base, entry.commit, "--", *paths])
+
+
+def show_file(repo: str, commit: str, path: str) -> str | None:
+    """Content of a file at a commit, or None if it doesn't exist there."""
+    try:
+        return run_git(repo, ["show", f"{commit}:{path}"])
+    except GitError:
+        return None

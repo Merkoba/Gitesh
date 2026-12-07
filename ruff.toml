@@ -1,0 +1,53 @@
+[lint]
+
+preview = true
+
+select = [
+    "T",
+    "Q",
+    "W",
+    "B",
+    "N",
+    "F",
+    "FA",
+    "RET",
+    "PTH",
+    "ERA",
+    "PLW",
+    "PERF",
+    "RUF",
+    "FLY",
+    "PT",
+    "PYI",
+    "PIE",
+    "ICN",
+    "UP",
+    "TRY",
+    "C4",
+    "multiple-imports-on-one-line",
+    "not-in-test",
+    "type-comparison",
+    "assert",
+    "request-without-timeout",
+    "needless-bool",
+    "if-with-same-arms",
+    "in-dict-keys",
+    "if-expr-with-true-false",
+    "collapsible-else-if",
+    "useless-return",
+]
+
+ignore = [
+    "unnecessary-lambda",
+    "try-consider-else",
+    "too-many-statements-in-try-clause",
+    "raise-vanilla-args",
+]
+
+exclude = [
+    "tests.py",
+    "scripts/*",
+]
+
+[lint.per-file-ignores]
+"tests/*.py" = ["assert"]

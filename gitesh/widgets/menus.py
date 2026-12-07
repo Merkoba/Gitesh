@@ -1,0 +1,68 @@
+"""Popup menus described as data (MenuItem lists), styled for the dark theme."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
+
+from gitesh.theme import FONT_UI, Colors
+
+
+@dataclass
+class MenuItem:
+    """A menu entry. Use separator=True for a divider, children for a submenu."""
+
+    label: str = ""
+    command: Callable[[], None] | None = None
+    enabled: bool = True
+    danger: bool = False
+    separator: bool = False
+    children: list[MenuItem] | None = None
+
+
+def build_menu(parent: tk.Misc, items: list[MenuItem]) -> tk.Menu:
+    """Create a tk.Menu from MenuItems."""
+    menu = tk.Menu(
+        parent,
+        tearoff=False,
+        bg=Colors.menu_bg,
+        fg=Colors.text,
+        activebackground=Colors.select,
+        activeforeground=Colors.text_bright,
+        disabledforeground=Colors.text_faint,
+        bd=1,
+        relief="solid",
+        activeborderwidth=0,
+        font=FONT_UI,
+    )
+
+    for item in items:
+        state: Literal["normal", "disabled"] = "normal" if item.enabled else "disabled"
+        command = item.command or (lambda: None)
+        label = f"  {item.label}    "
+
+        if item.separator:
+            menu.add_separator()
+        elif item.children is not None:
+            menu.add_cascade(label=label, menu=build_menu(menu, item.children), state=state)
+        elif item.danger:
+            menu.add_command(label=label, command=command, state=state, foreground=Colors.danger, activeforeground=Colors.danger)
+        else:
+            menu.add_command(label=label, command=command, state=state)
+
+    return menu
+
+
+def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
+    """Show a menu right below the anchor widget, aligned to its right edge."""
+    menu = build_menu(anchor, items)
+    menu.update_idletasks()
+    x = anchor.winfo_rootx() + anchor.winfo_width() - menu.winfo_reqwidth()
+    y = anchor.winfo_rooty() + anchor.winfo_height() + 2
+
+    try:
+        menu.tk_popup(max(x, 0), y)
+    finally:
+        menu.grab_release()

@@ -1,0 +1,319 @@
+"""Main window and controller.
+
+App owns the settings, one RepoState per registered repo (with its card),
+the diff pane, and the polling loop that keeps statuses fresh. Repository
+actions live in actions.RepoActions.
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+import tkinter as tk
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from gitesh import git
+from gitesh.actions import RepoActions
+from gitesh.config import RepoEntry, Settings, load_settings
+from gitesh.discards import DiscardStore
+from gitesh.git import FileChange, GitError, RepoStatus
+from gitesh.info import APP_NAME
+from gitesh.tasks import TaskRunner
+from gitesh.theme import Colors, Fonts, setup_styles
+from gitesh.widgets.diff_pane import DiffPane, DiffTarget
+from gitesh.widgets.dialogs import show_error
+from gitesh.widgets.menus import popup_menu
+from gitesh.widgets.repo_card import RepoCard
+from gitesh.widgets.settings_window import SettingsWindow
+from gitesh.widgets.sidebar import Sidebar
+from gitesh.widgets.toast import ToastManager
+from gitesh.widgets.wheel import install_wheel_router
+
+# Minimum seconds between polls triggered by the window gaining focus.
+FOCUS_POLL_GAP = 1.0
+
+
+@dataclass
+class RepoState:
+    """Runtime state of a registered repository."""
+
+    entry: RepoEntry
+    card: RepoCard
+    status: RepoStatus | None = None
+    busy: bool = False
+
+
+class App:
+    """The gitesh application. Also implements the RepoCard handler protocol."""
+
+    def __init__(self) -> None:
+        self.root = tk.Tk(className=APP_NAME)
+        self.root.title(APP_NAME)
+        self.root.geometry("1440x880")
+        self.root.minsize(900, 520)
+        setup_styles(self.root)
+        self.root.configure(bg=Colors.bg)
+        self.fonts = Fonts(self.root)
+        self.settings, settings_error = load_settings()
+        self.apply_fonts()
+        self.runner = TaskRunner(self.root, lambda exc: self.show_error("Something went wrong", exc))
+        self.toasts = ToastManager(self.root)
+        self.discards = DiscardStore(self.settings.discard_history)
+        self.actions = RepoActions(self)
+        self.repos: dict[str, RepoState] = {}
+        self.poll_job: str | None = None
+        self.poll_running = False
+        self.poll_again = False
+        self.last_poll = 0.0
+        self.build_layout()
+        install_wheel_router(self.root)
+        self.sync_repos()
+        self.root.bind("<FocusIn>", self.on_focus_in, add="+")
+
+        if settings_error:
+            message = f"{settings_error}\n\nThe defaults are used until the file is fixed (⚙ Settings)."
+            self.root.after(300, lambda: self.show_error("The settings file has errors", message))
+
+        self.root.after(50, lambda: self.poll(force=True))
+
+    def build_layout(self) -> None:
+        self.paned = tk.PanedWindow(self.root, orient="horizontal", sashwidth=5, bg=Colors.sash, bd=0, sashrelief="flat", opaqueresize=True, showhandle=False)
+        self.paned.pack(fill="both", expand=True)
+        self.sidebar = Sidebar(self.paned, on_add=self.actions.add_repo, on_refresh_all=self.poll_now, on_settings=self.open_settings)
+        self.diff_pane = DiffPane(self.paned, self.runner, on_open=self.actions.open_file)
+        self.paned.add(self.sidebar, minsize=320, width=420, stretch="never")
+        self.paned.add(self.diff_pane, minsize=420, stretch="always")
+        self.diff_pane.apply_settings(self.settings)
+
+    def run(self) -> None:
+        self.root.mainloop()
+
+    # ----- Settings -----
+
+    def apply_fonts(self) -> None:
+        settings = self.settings
+        self.fonts.apply(settings.ui_font_family, settings.ui_font_size, settings.diff_font_family, settings.diff_font_size)
+
+    def apply_settings(self, settings: Settings) -> None:
+        """Use new settings everywhere (called after saving the settings file)."""
+        self.settings = settings
+        self.apply_fonts()
+        self.discards.limit = settings.discard_history
+        self.diff_pane.apply_settings(settings)
+        self.sync_repos()
+        self.poll_now()
+
+    def open_settings(self) -> None:
+        SettingsWindow(self.root, on_saved=self.on_settings_saved).show_settings()
+
+    def on_settings_saved(self, settings: Settings) -> None:
+        self.apply_settings(settings)
+        self.toasts.show("Settings saved", "success", timeout_ms=2500)
+
+    def sync_repos(self) -> None:
+        """Create, update, reorder and destroy cards to match settings.repos."""
+        wanted = {entry.path: entry for entry in self.settings.repos}
+
+        for path in list(self.repos):
+            if path in wanted:
+                continue
+
+            self.repos.pop(path).card.destroy()
+
+            if self.diff_pane.target is not None and self.diff_pane.target.repo_path == path:
+                self.diff_pane.clear()
+
+        for entry in self.settings.repos:
+            state = self.repos.get(entry.path)
+
+            if state is None:
+                self.repos[entry.path] = RepoState(entry, RepoCard(self.sidebar.container, entry, self))
+            else:
+                state.entry = entry
+                state.card.set_entry(entry)
+
+        self.sidebar.show_cards([self.repos[entry.path].card for entry in self.settings.repos])
+
+    # ----- Polling -----
+
+    def should_poll(self) -> bool:
+        """Poll only while the window is focused, unless configured otherwise."""
+        if self.settings.poll_when_unfocused:
+            return True
+
+        try:
+            if self.root.state() == "iconic":
+                return False
+
+            return self.root.focus_displayof() is not None
+        except (tk.TclError, KeyError):
+            return True
+
+    def schedule_poll(self, delay_ms: int) -> None:
+        if self.poll_job is not None:
+            self.root.after_cancel(self.poll_job)
+
+        self.poll_job = self.root.after(delay_ms, self.poll)
+
+    def poll_delay(self) -> int:
+        return int(self.settings.poll_interval * 1000)
+
+    def poll(self, force: bool = False) -> None:
+        """Check the status of every idle repo in one background task."""
+        self.poll_job = None
+
+        if self.poll_running:
+            self.poll_again = self.poll_again or force
+            return
+
+        if not force and not self.should_poll():
+            self.schedule_poll(self.poll_delay())
+            return
+
+        paths = [path for path, state in self.repos.items() if not state.busy]
+        self.poll_running = True
+        self.last_poll = time.monotonic()
+
+        def work() -> dict[str, RepoStatus]:
+            return {path: git.get_status(path) for path in paths}
+
+        def finish() -> None:
+            self.poll_running = False
+
+            if self.poll_again:
+                self.poll_again = False
+                self.poll(force=True)
+            else:
+                self.schedule_poll(self.poll_delay())
+
+        def done(results: dict[str, RepoStatus]) -> None:
+            for path, status in results.items():
+                self.apply_status(path, status)
+
+            finish()
+
+        def failed(exc: Exception) -> None:
+            sys.stderr.write(f"gitesh: status poll failed: {exc}\n")
+            finish()
+
+        self.runner.run(work, done, failed)
+
+    def poll_now(self) -> None:
+        if self.poll_job is not None:
+            self.root.after_cancel(self.poll_job)
+            self.poll_job = None
+
+        self.poll(force=True)
+
+    def on_focus_in(self, _event: tk.Event[tk.Misc]) -> None:
+        # Coming back to the window: refresh right away (throttled).
+        if time.monotonic() - self.last_poll > FOCUS_POLL_GAP:
+            self.poll_now()
+
+    def refresh_repo(self, path: str) -> None:
+        """Refresh a single repository now."""
+        self.runner.run(lambda: git.get_status(path), lambda status: self.apply_status(path, status))
+
+    def apply_status(self, path: str, status: RepoStatus) -> None:
+        """Show a status on its card and refresh the diff pane if its file changed."""
+        state = self.repos.get(path)
+
+        if state is None or state.busy:
+            return
+
+        state.status = status
+        state.card.update_status(status)
+        target = self.diff_pane.target
+
+        if target is not None and target.repo_path == path and not status.error:
+            self.diff_pane.notify_change(status.find(target.path), status.has_head)
+
+    # ----- Background repo operations -----
+
+    def run_repo_task[T](
+        self,
+        path: str,
+        busy_text: str,
+        work: Callable[[], T],
+        on_done: Callable[[T], None] | None = None,
+        error_title: str = "Git error",
+    ) -> None:
+        """Run a repo operation in the background with the card in a busy state.
+
+        Only one operation per repo runs at a time. The repo is refreshed when
+        the operation ends, whether it succeeded or not.
+        """
+        state = self.repos.get(path)
+
+        if state is None or state.busy:
+            return
+
+        state.busy = True
+        state.card.set_busy(busy_text)
+
+        def finish() -> None:
+            if self.repos.get(path) is state:
+                state.busy = False
+                state.card.set_busy(None)
+                self.refresh_repo(path)
+
+        def done(result: T) -> None:
+            finish()
+
+            if on_done is not None:
+                on_done(result)
+
+        def failed(exc: Exception) -> None:
+            finish()
+            self.show_error(error_title, exc)
+
+        self.runner.run(work, done, failed)
+
+    def show_error(self, title: str, error: Exception | str) -> None:
+        """Error dialog. Git errors show the command and git's output."""
+        if isinstance(error, GitError):
+            show_error(self.root, title, f"{error.command()} failed.", error.output)
+        else:
+            show_error(self.root, title, str(error))
+
+    # ----- RepoCard handler protocol -----
+
+    def on_commit(self, repo_path: str, message: str) -> None:
+        self.actions.commit(repo_path, message)
+
+    def on_push(self, repo_path: str) -> None:
+        self.actions.push(repo_path)
+
+    def on_tag(self, repo_path: str) -> None:
+        self.actions.tag(repo_path)
+
+    def on_refresh(self, repo_path: str) -> None:
+        self.refresh_repo(repo_path)
+
+    def on_menu(self, repo_path: str, anchor: tk.Widget) -> None:
+        popup_menu(anchor, self.actions.menu_items(repo_path))
+
+    def on_discard_file(self, repo_path: str, change: FileChange) -> None:
+        self.actions.discard_file(repo_path, change)
+
+    def on_discard_all(self, repo_path: str) -> None:
+        self.actions.discard_all(repo_path)
+
+    def on_select_file(self, repo_path: str, change: FileChange) -> None:
+        """Show a file in the diff pane and highlight it in its card."""
+        state = self.repos.get(repo_path)
+
+        if state is None:
+            return
+
+        has_head = state.status.has_head if state.status else True
+        self.diff_pane.show_file(DiffTarget(repo_path, state.entry.name, change.path, change, has_head))
+
+        for other in self.repos.values():
+            other.card.set_selected(change.path if other is state else None)
+
+
+def main() -> None:
+    """Start gitesh."""
+    App().run()

@@ -1,0 +1,121 @@
+gitesh - CODEBASE MAP
+=====================
+
+A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, Linux only.
+No third-party runtime dependencies (stdlib only) besides the git binary.
+
+Data flow in one paragraph:
+  App (app.py) loads Settings (config.py) and creates a RepoCard per [[repo]].
+  A polling loop calls git.get_status() for every repo in a background thread
+  (tasks.TaskRunner) and pushes the results to the cards. Clicking a file calls
+  DiffPane.show_file(), which builds a DiffDoc (diff.py) in the background and
+  renders it into the gutter, the text and the Minimap. Buttons on cards call
+  App's CardHandler methods, which delegate to RepoActions (actions.py). Those
+  confirm (confirms.py + widgets/dialogs.py), run git through
+  App.run_repo_task(), and report with toasts.
+
+
+ROOT
+----
+main.py               Entry point. Calls gitesh.app.main().
+run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
+flake.nix             Nix package (nix run), app and dev shell (python+tkinter, git, xdg-utils, zenity, ruff, mypy, pyright).
+requirements.txt      Empty on purpose: no pip dependencies. Keep it in sync with flake.nix.
+pyrightconfig.json    Pyright settings (checks main.py and gitesh/).
+ruff.toml             Ruff lint rules.
+README.md             User documentation (features, running, settings, placeholders).
+LICENSE               Dual license statement (GPLv3 or commercial, contact@merkoba.com).
+LICENSE-GPL3          Full GPLv3 text.
+AGENTS.md             Rules for AI agents: style, blank lines, checks.
+CODEBASE_MAP.txt      This file.
+prompt.txt            The original feature request.
+utils/check2.sh       ruff check + mypy --strict + pyright (no formatting). Use this one.
+utils/check.sh        Same but runs `ruff format` first (don't use, see AGENTS.md).
+utils/fix.sh          ruff format + ruff check --fix + type checks.
+utils/tag.sh          Tag the gitesh repo itself with its commit count and push the tag.
+utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
+
+
+gitesh/  (core, no widgets except app.py)
+-------
+__init__.py           Package docstring only.
+info.py               APP_NAME, VERSION.
+app.py                App: main window and controller.
+                        - RepoState (entry, card, status, busy) per repo, in App.repos (keyed by path).
+                        - build_layout(): PanedWindow with Sidebar | DiffPane.
+                        - sync_repos(): makes the cards match settings.repos.
+                        - Polling: poll() / schedule_poll() / poll_now() / should_poll()
+                          (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
+                        - apply_status(): updates a card and tells the DiffPane if its file changed.
+                        - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
+                          afterwards, shows errors. One operation per repo at a time.
+                        - apply_settings() / open_settings().
+                        - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
+actions.py            RepoActions: commit, push, fetch, pull, tag (count -> confirm -> push -> tag),
+                      discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
+                      menu_items() (the "⋯" menu, add new repo actions here), open_folder, copy_text,
+                      open_file (editor), add_repo (wizard -> settings file), remove_repo.
+config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
+                      every option), Settings / RepoEntry dataclasses, parse_settings() validation
+                      (SETTING_TYPES, SETTING_MINIMUMS), read/save/load of ~/.config/gitesh/settings.toml.
+                      The text is never regenerated: add_repo_text(), remove_repo_text() and
+                      restore_defaults_text() are line-based edits that keep comments.
+git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
+                      FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
+                      ahead count without upstream, mtimes), commit_all, push, fetch, pull,
+                      commit_count, tag_exists, create_and_push_tag, discard_changes,
+                      file_history (--follow, only commits touching the file), working_diff,
+                      commit_diff, show_file.
+diff.py               DiffLine / DiffDoc model and parse_unified(). "full" mode = diff with a huge
+                      context (whole file in one hunk), "changes" mode = normal context with hunk
+                      separators. load_working_doc() / load_commit_doc() also handle binary, too large
+                      and unchanged files (notices or plain content).
+discards.py           DiscardStore: backs up files to ~/.cache/gitesh/discards before a discard and
+                      restores them on undo. Session-only (cleared at startup), thread-safe.
+editor.py             build_editor_command() with placeholders {file} {relfile} {line} {repo},
+                      open_in_editor(), open_folder() (xdg-open), launch() (detached Popen).
+tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
+                      on the Tk thread through a queue pumped with after().
+theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, named font constants
+                      (FONT_UI, FONT_MONO, ...), Fonts (creates and reconfigures them),
+                      setup_styles() (dark Tk palette, thin ttk scrollbars).
+confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
+                      create_tag, remove_repo, restore_defaults, discard_edits.
+
+
+gitesh/widgets/
+---------------
+__init__.py           Package docstring only.
+common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
+                      ghost, ghost_danger, segment, segment_on), PlaceholderEntry (hint text,
+                      flash_error), Tooltip, pointer_inside().
+wheel.py              Global mouse wheel router: set_wheel_handler(widget, handler) and
+                      install_wheel_router(root). wheel_steps() normalizes X11/Tk9 events.
+scroll_frame.py       ScrollFrame: canvas + inner frame, thin auto-hiding scrollbar, wheel support.
+dialogs.py            Modal base (centered, grabs input, restores a parent's grab), ConfirmSpec,
+                      ConfirmDialog + ask_confirm() (generic confirm system), ErrorDialog +
+                      show_error() (with copyable command output).
+toast.py              ToastManager: bottom-right notifications with an optional action button (Undo).
+menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget).
+sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
+repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, Tag, ↻, ⋯),
+                      message entry + Commit/Push (N) button, info line, CHANGES header with
+                      Discard all, FileRow list (status letter, name, folder, Discard).
+                      CardHandler protocol = what the card asks App to do.
+diff_pane.py          DiffPane: toolbar (Older/Newer, Full file/Changes, Open file), info line,
+                      gutter + text + Minimap. DiffTarget = file shown. Position 0 = working copy,
+                      1..N = commits from the file history. load() runs in the background and
+                      render() inserts text in chunks. notify_change() reloads when the file changes
+                      on disk. current_line() gives {line} for the editor.
+minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
+                      click/drag to scroll. Merges lines into pixel rows for long files.
+settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
+                      Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm.
+repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
+                      that it's a git repo, uses the repo root, rejects duplicates.
+
+
+RUNTIME FILES
+-------------
+~/.config/gitesh/settings.toml   Settings and the [[repo]] list.
+~/.cache/gitesh/discards/        Backups for undoing discards (cleared on every start).

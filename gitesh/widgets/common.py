@@ -1,0 +1,269 @@
+"""Small reusable widgets: flat buttons, placeholder entries and tooltips."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from gitesh.theme import FONT_UI, FONT_UI_SMALL, Colors
+
+TOOLTIP_DELAY_MS = 550
+
+
+@dataclass(frozen=True)
+class ButtonStyle:
+    """Colors of a FlatButton. An empty bg means "same as the parent"."""
+
+    bg: str
+    fg: str
+    hover_bg: str
+    hover_fg: str
+    press_bg: str
+
+
+BUTTON_STYLES: dict[str, ButtonStyle] = {
+    "accent": ButtonStyle(Colors.accent, Colors.accent_text, Colors.accent_hover, Colors.accent_text, Colors.accent_press),
+    "normal": ButtonStyle(Colors.button, Colors.text, Colors.button_hover, Colors.text_bright, Colors.button_press),
+    "danger": ButtonStyle(Colors.danger, Colors.accent_text, Colors.danger_hover, Colors.accent_text, Colors.danger_press),
+    "ghost": ButtonStyle("", Colors.text_dim, Colors.button_hover, Colors.text_bright, Colors.button_press),
+    "ghost_danger": ButtonStyle("", Colors.text_faint, Colors.danger_soft_bg, Colors.danger, Colors.button_press),
+    "segment": ButtonStyle(Colors.button, Colors.text_dim, Colors.button_hover, Colors.text, Colors.button_press),
+    "segment_on": ButtonStyle(Colors.select, Colors.text_bright, Colors.select, Colors.text_bright, Colors.select),
+}
+
+
+def pointer_inside(widget: tk.Misc) -> bool:
+    """True if the mouse pointer is over widget or one of its children."""
+    try:
+        x, y = widget.winfo_pointerxy()
+        under = widget.winfo_containing(x, y)
+    except (tk.TclError, KeyError):
+        return False
+
+    return under is not None and str(under).startswith(str(widget))
+
+
+class FlatButton(tk.Label):
+    """A flat, themed, mouse-driven button built on a Label.
+
+    The command runs on mouse release (only if the pointer is still over the
+    button), like a regular push button.
+    """
+
+    def __init__(
+        self,
+        master: tk.Misc,
+        text: str,
+        command: Callable[[], None] | None = None,
+        *,
+        kind: str = "normal",
+        font: str = FONT_UI,
+        padx: int = 10,
+        pady: int = 4,
+        tooltip: str | None = None,
+    ) -> None:
+        super().__init__(master, text=text, font=font, padx=padx, pady=pady, bd=0, highlightthickness=0, cursor="hand2")
+        self.command = command
+        self.kind = kind
+        self.enabled = True
+        self.hovered = False
+        self.pressed = False
+        self.bind("<Enter>", self.on_enter)
+        self.bind("<Leave>", self.on_leave)
+        self.bind("<ButtonPress-1>", self.on_press)
+        self.bind("<ButtonRelease-1>", self.on_release)
+        self.refresh_colors()
+
+        if tooltip:
+            Tooltip(self, tooltip)
+
+    def refresh_colors(self) -> None:
+        """Repaint according to kind and the hover/press/enabled state."""
+        style = BUTTON_STYLES[self.kind]
+        base_bg = style.bg or str(self.master.cget("bg"))
+
+        if not self.enabled:
+            disabled_bg = Colors.button if self.kind in ("accent", "danger") else base_bg
+            self.configure(bg=disabled_bg, fg=Colors.text_faint, cursor="")
+        elif self.pressed and self.hovered:
+            self.configure(bg=style.press_bg, fg=style.hover_fg, cursor="hand2")
+        elif self.hovered:
+            self.configure(bg=style.hover_bg, fg=style.hover_fg, cursor="hand2")
+        else:
+            self.configure(bg=base_bg, fg=style.fg, cursor="hand2")
+
+    def set_kind(self, kind: str) -> None:
+        """Switch to another style from BUTTON_STYLES."""
+        self.kind = kind
+        self.refresh_colors()
+
+    def set_enabled(self, enabled: bool) -> None:
+        """Enable or disable the button."""
+        self.enabled = enabled
+        self.refresh_colors()
+
+    def set_text(self, text: str) -> None:
+        """Change the label, only touching Tk when it actually differs."""
+        if str(self.cget("text")) != text:
+            self.configure(text=text)
+
+    def on_enter(self, _event: tk.Event[tk.Misc]) -> None:
+        self.hovered = True
+        self.refresh_colors()
+
+    def on_leave(self, _event: tk.Event[tk.Misc]) -> None:
+        self.hovered = False
+        self.refresh_colors()
+
+    def on_press(self, _event: tk.Event[tk.Misc]) -> None:
+        self.pressed = True
+        self.refresh_colors()
+
+    def on_release(self, _event: tk.Event[tk.Misc]) -> None:
+        clicked = self.pressed and self.hovered and self.enabled
+        self.pressed = False
+        self.refresh_colors()
+
+        # The command may destroy this button, so nothing touches self after it.
+        if clicked and self.command is not None:
+            self.command()
+
+
+class PlaceholderEntry(tk.Entry):
+    """A themed single-line input that shows a dim hint while empty."""
+
+    def __init__(self, master: tk.Misc, placeholder: str = "", font: str = FONT_UI) -> None:
+        super().__init__(
+            master,
+            font=font,
+            bg=Colors.input,
+            fg=Colors.text,
+            insertbackground=Colors.text_bright,
+            relief="flat",
+            bd=0,
+            highlightthickness=1,
+            highlightbackground=Colors.border,
+            highlightcolor=Colors.accent,
+            selectbackground=Colors.select,
+            selectforeground=Colors.text_bright,
+        )
+
+        self.placeholder = placeholder
+        self.showing_placeholder = False
+        self.flash_job: str | None = None
+        self.bind("<FocusIn>", self.on_focus_in, add="+")
+        self.bind("<FocusOut>", self.on_focus_out, add="+")
+        self.show_placeholder()
+
+    def show_placeholder(self) -> None:
+        """Display the hint if the entry is empty and not focused."""
+        if self.get() or self.focus_get() is self or not self.placeholder:
+            return
+
+        self.showing_placeholder = True
+        self.configure(fg=Colors.text_faint)
+        self.insert(0, self.placeholder)
+
+    def hide_placeholder(self) -> None:
+        """Remove the hint so the user can type."""
+        if self.showing_placeholder:
+            self.delete(0, "end")
+            self.configure(fg=Colors.text)
+            self.showing_placeholder = False
+
+    def set_placeholder(self, placeholder: str) -> None:
+        """Change the hint text."""
+        if self.showing_placeholder:
+            self.hide_placeholder()
+            self.placeholder = placeholder
+            self.show_placeholder()
+        else:
+            self.placeholder = placeholder
+
+    def value(self) -> str:
+        """The typed text (never the placeholder)."""
+        return "" if self.showing_placeholder else self.get()
+
+    def set_value(self, text: str) -> None:
+        """Replace the content."""
+        self.hide_placeholder()
+        self.delete(0, "end")
+        self.insert(0, text)
+
+        if not text:
+            self.show_placeholder()
+
+    def clear(self) -> None:
+        """Empty the entry."""
+        self.set_value("")
+
+    def flash_error(self) -> None:
+        """Briefly paint the border red to signal a problem (e.g. empty message)."""
+        if self.flash_job is not None:
+            self.after_cancel(self.flash_job)
+
+        self.configure(highlightbackground=Colors.danger, highlightcolor=Colors.danger)
+        self.flash_job = self.after(700, self.end_flash)
+
+    def end_flash(self) -> None:
+        self.flash_job = None
+        self.configure(highlightbackground=Colors.border, highlightcolor=Colors.accent)
+
+    def on_focus_in(self, _event: tk.Event[tk.Misc]) -> None:
+        self.hide_placeholder()
+
+    def on_focus_out(self, _event: tk.Event[tk.Misc]) -> None:
+        self.show_placeholder()
+
+
+class Tooltip:
+    """A small hint shown when hovering a widget for a moment."""
+
+    def __init__(self, widget: tk.Widget, text: str) -> None:
+        self.widget = widget
+        self.text = text
+        self.job: str | None = None
+        self.window: tk.Toplevel | None = None
+        widget.bind("<Enter>", self.schedule, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+        widget.bind("<ButtonPress>", self.hide, add="+")
+        widget.bind("<Destroy>", self.hide, add="+")
+
+    def schedule(self, _event: tk.Event[tk.Misc]) -> None:
+        self.cancel()
+        self.job = self.widget.after(TOOLTIP_DELAY_MS, self.show)
+
+    def cancel(self) -> None:
+        if self.job is not None:
+            try:
+                self.widget.after_cancel(self.job)
+            except tk.TclError:
+                pass
+
+            self.job = None
+
+    def show(self) -> None:
+        self.job = None
+
+        if not self.widget.winfo_exists():
+            return
+
+        x = self.widget.winfo_rootx() + 4
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.window = tk.Toplevel(self.widget, bg=Colors.border)
+        self.window.wm_overrideredirect(True)
+        self.window.wm_geometry(f"+{x}+{y}")
+        label = tk.Label(self.window, text=self.text, bg=Colors.menu_bg, fg=Colors.text, font=FONT_UI_SMALL, padx=8, pady=4, justify="left")
+        label.pack(padx=1, pady=1)
+
+    def hide(self, _event: tk.Event[tk.Misc] | None = None) -> None:
+        self.cancel()
+
+        if self.window is not None:
+            try:
+                self.window.destroy()
+            except tk.TclError:
+                pass
+
+            self.window = None

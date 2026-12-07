@@ -1,0 +1,121 @@
+Lets make a git manager/wrapper, like what lazygit is, but different.
+It's gonna be called 'gitesh'. We'll use python + tkinter. GUI.
+I want it to be focused on my personal workflow.
+I don't use all git features, and we won't implement all git features.
+I mainly use the vscode git panel, which I find useful.
+What I like about that panel is that it serves as an overview to see changes across multiple projects.
+For instance it shows modified files from the project im working on, or other project I edited recently. I can quickly push changes to both if I want to.
+vscode opens these git items in the panel based on files I edited.
+But we'll have to edit and remove them manually.
+I don't want to use letter shortcuts, like "press a to do this, press e to do this"..
+I want all available options to be clearly shown in buttons, with mouse support.
+It's going to be heavily mouse driven.
+For instance on the left it will have a panel/pane similar to vscode, with a summary of changes in the registered repos. this pane will have vertical overflow so there could be many but scrollable with the mousewheel.
+When clicking a file it will display the diff in the right (content/bigger) pane.
+We'll probably have to use Tk.Text with tags to color them appropriately.
+It should show the diff in a clean and natural way.
+However it should have 2 modes, similar to vscode.
+The diff view with only the changes, but also a full file view with the full file but with the color chunks of what was added/removed. Vscode does this 2 modes.
+Add 2 buttons to switch between them. The default is the full file view.
+However. We'll have ot make a minimap pane too on the right, and use it as the scrollbar.
+Similar to the minimap in vscode. It doesn't have to be the same. Just give some indications of where additions/redeletions happened, and make it easy to scroll/grab.
+This is especially useful in full file view.
+There will be no editing, files can't be edited.
+There will be a button, next to those 2 buttons to Open the file.
+It will open it in the configured editor.
+We'll have to make a settings window to configure settings.
+And make a settings system.
+Instead of widgets, lets make it a comfortable text-based config/settings that the user can edit. Similar to how sublime worked.
+With proper comments. Syntax similar to toml, or exactly toml.
+For example:
+
+# The editor used to open the files
+editor = "code"
+
+The user opens this settings editor in a modal/popup/view and presses a button to save them. There's also a button to restore to defaults.
+
+The file will be saved in ~/.config/gitesh
+
+I have no interest in making it work in windows or macos. It's focused on linux.
+
+The vscode pane also has an input and commit button, which I use heavily.
+
+Lets add those too. What I do is often write "mods" press enter, to create the commit, but not yet push, and when I'm ready to push the 1 or more commits I click the Push button. The button starts with a Commit label, but when at least 1 commit is done it changes to Push. It should show the number of commits to be pushed to somewhere. Like Push (2)
+
+I also like discarding changes per file, and "Discard all changes".
+Each file should have a button to discard, but I want it to be harder to discard, I don't want discarding changes by accident. Maybe with a confirm. Also a way to undo a discard would be nice.
+
+The discard all button also has a confirm. And an undo would be nice too, unless to complicated.
+
+Another thing I do often is tag. Each item in the pane could have a "Tag" -- However I want these tags to be named automatically based on the total commits amount.
+For instance if the project has made 1200 commits, then that tag is gonna be called "1200". Clicking that Tag button does this and pushes it automatically. However it will also run after a confirm, to avoid accidental tags.
+
+Make a generic confirm system to handle different kinds of confirms.
+
+I also would like a way to "go back in time". If possible. I mean, when I click a file to view its content in the Content pane/view... that pane should also have a < and > buttons, to see it's content/changes one commit behind or ahead. For instance it starts at the latest commit/state and if I press < it shows how it looked one commit before. If you know what I mean. To quickly see how it was some versions ago.
+
+Eeach git item in the left pane should also have a refresh button/icon or "R" similar to the refresh button in vscode to refresh the repo to see new changes.
+
+However while the program/gitesh is open, it should detect new changes almost imidiately if possible. In an efficient manner. Maybe using listeners, or if too expensive then maybe with periodic calls/checks. Whatever makes more sense.
+
+It should look slick, dark/themed with some nice accent colors. Polished. Use TTK if necessary.
+
+More settings we can add is.
+
+# Automatically push on commit
+push_on_commit = false
+
+Lets actually save the registered paths to scan/check as toml settings too.
+
+Like:
+
+[[repo]]
+name = "Projekt"
+path = "/some/path"
+
+[[repo]]
+name = "Funone"
+path = "/some/other/path"
+
+Lets add a button that spawns a wizard to add one of these in the settings in the appropriate place, by filling name and path.
+The name is optional, if no name then it uses the name of the last dir.
+Like /some/path/fun would be "fun".
+
+Lets make it gplv3/commercial licensed.
+Make an initial readme that could be expanded later as new features arrive.
+
+The git items will surely need more buttons. Like "Fetch". So lets make some "..." / More/ burger, menu that will show more options, which can be easily added later.
+
+I don't care about "staging" or "unstaging" I don't even know what that is, not part of my workflow so don't worry about it unless it can be trivially added to the "More" menu easily.
+
+Enter in the input always commits. Push requires clicking the button.
+
+When Tag is pressed, if the tag name already exists, then don't do anything.
+
+Q: Editor command. Can I support placeholders so it can open at a line, e.g. editor = "code -g {file}:{line}"? A plain editor = "code" would still work, with the file appended.
+
+A: Yes. And document the available placeholders somewhere for the user to know.
+
+Q: "Restore defaults". Should it keep your [[repo]] entries? Wiping them all by accident would be bad. Default: keep repos and reset everything else, behind a confirm.
+
+Q: Removing a repo from the panel. I'd put "Remove from list" in the ... menu, alongside Fetch, Pull, and Open folder. OK?
+
+A: Yes, or just "Remove". With a confirm explaining further.
+
+A: Keep the repo entries there, don't wipe them.
+
+When "going back in time" only go back to commits where activity in that file happend, don't show version where they remained the same or nothing happened.
+
+Use several files. Well structured. Make it module/class based as needed. Make it easy for AIs to know where everything is.
+
+Make a CODEBASE_MAP.txt file where each file/structure is defined and explained so AIs can quickly know where everything is or what it is.
+
+Make a flake.nix file with all the needed dependencies.
+Make a run.sh file to run the application.
+
+Later fix the utils scripts so they actually work and are relevant to the project.
+
+This is the start. We will polish/fix/add to this more later. Try to make a solid base.
+
+Made by Merkoba, in 2026.
+contact@merkoba.com

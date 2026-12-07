@@ -1,0 +1,285 @@
+"""User actions on repositories: commit, push, tag, discard, fetch, pull, remove...
+
+Each action confirms when needed, runs git in the background through
+App.run_repo_task (which shows the busy state and errors), and reports
+the outcome with a toast.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from gitesh import confirms, editor, git
+from gitesh.config import SettingsError, add_repo_text, read_settings_text, remove_repo_text, save_settings_text
+from gitesh.discards import DiscardBatch
+from gitesh.git import FileChange
+from gitesh.widgets.dialogs import ask_confirm
+from gitesh.widgets.menus import MenuItem
+from gitesh.widgets.repo_wizard import RepoWizard
+
+if TYPE_CHECKING:
+    from gitesh.app import App, RepoState
+    from gitesh.widgets.diff_pane import DiffTarget
+
+
+def plural(count: int, word: str) -> str:
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+class RepoActions:
+    """Implements every repository action. Owned by App."""
+
+    def __init__(self, app: App) -> None:
+        self.app = app
+
+    def state(self, path: str) -> RepoState | None:
+        return self.app.repos.get(path)
+
+    # ----- Commit / push -----
+
+    def commit(self, path: str, message: str) -> None:
+        """Commit every change (untracked included). Pushes too if push_on_commit."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        message = message.strip()
+
+        if not message:
+            state.card.flash_message()
+            return
+
+        if state.status is not None and not state.status.files:
+            self.app.toasts.show(f"Nothing to commit in {state.entry.name}", "warning")
+            return
+
+        def done(_result: None) -> None:
+            state.card.clear_message()
+
+            if self.app.settings.push_on_commit:
+                self.push(path)
+            else:
+                self.app.toasts.show(f"Committed to {state.entry.name}", "success")
+
+        self.app.run_repo_task(path, "Committing…", lambda: git.commit_all(path, message), done, "Commit failed")
+
+    def push(self, path: str) -> None:
+        """Push the current branch (sets the upstream on the first push)."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        status = state.status
+        has_upstream = status is not None and status.upstream is not None
+        count = status.ahead if status else 0
+
+        def done(_result: None) -> None:
+            pushed = plural(count, "commit") if count else "Branch"
+            self.app.toasts.show(f"{state.entry.name}: {pushed} pushed", "success")
+
+        self.app.run_repo_task(path, "Pushing…", lambda: git.push(path, has_upstream), done, "Push failed")
+
+    def fetch(self, path: str) -> None:
+        state = self.state(path)
+
+        if state is not None:
+            name = state.entry.name
+            self.app.run_repo_task(path, "Fetching…", lambda: git.fetch(path), lambda _r: self.app.toasts.show(f"Fetched {name}", "success"), "Fetch failed")
+
+    def pull(self, path: str) -> None:
+        state = self.state(path)
+
+        if state is not None:
+            name = state.entry.name
+            self.app.run_repo_task(path, "Pulling…", lambda: git.pull(path), lambda _r: self.app.toasts.show(f"Pulled {name}", "success"), "Pull failed")
+
+    # ----- Tag -----
+
+    def tag(self, path: str) -> None:
+        """Tag HEAD with the total commit count and push it, after a confirm.
+
+        If the tag already exists (locally or on the remote) nothing happens.
+        Unpushed commits are pushed before the tag.
+        """
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        def check() -> tuple[str, str, bool]:
+            remote = git.preferred_remote(path)
+            name = str(git.commit_count(path))
+            return name, remote, git.tag_exists(path, name, remote)
+
+        def checked(result: tuple[str, str, bool]) -> None:
+            name, remote, exists = result
+
+            if exists:
+                self.app.toasts.show(f"Tag {name} already exists in {state.entry.name}. Nothing done.", "warning")
+                return
+
+            status = state.status
+            ahead = status.ahead if status else 0
+            has_upstream = status is not None and status.upstream is not None
+
+            if not ask_confirm(self.app.root, confirms.create_tag(state.entry.name, name, ahead)):
+                return
+
+            def work() -> None:
+                if ahead:
+                    git.push(path, has_upstream)
+
+                git.create_and_push_tag(path, name, remote)
+
+            def done(_result: None) -> None:
+                self.app.toasts.show(f"Tagged {state.entry.name} as {name} and pushed it", "success")
+
+            self.app.run_repo_task(path, f"Tagging {name}…", work, done, "Tag failed")
+
+        self.app.run_repo_task(path, "Checking tags…", check, checked, "Tag failed")
+
+    # ----- Discard / undo -----
+
+    def discard_file(self, path: str, change: FileChange) -> None:
+        state = self.state(path)
+
+        if state is None or not ask_confirm(self.app.root, confirms.discard_file(change.path, change.status == "U")):
+            return
+
+        self.discard(path, [change], change.path)
+
+    def discard_all(self, path: str) -> None:
+        state = self.state(path)
+
+        if state is None or state.status is None or not state.status.files:
+            return
+
+        files = list(state.status.files)
+        untracked = sum(1 for change in files if change.status == "U")
+
+        if ask_confirm(self.app.root, confirms.discard_all(state.entry.name, len(files), untracked)):
+            self.discard(path, files, f"All changes ({plural(len(files), 'file')})")
+
+    def discard(self, path: str, changes: list[FileChange], label: str) -> None:
+        """Back up the files, discard their changes, and offer an Undo."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        has_head = state.status.has_head if state.status else True
+        rel_paths = [change.path for change in changes] + [change.orig_path for change in changes if change.orig_path]
+
+        def work() -> DiscardBatch:
+            batch = self.app.discards.snapshot(path, label, rel_paths)
+            git.discard_changes(path, changes, has_head)
+            return batch
+
+        def done(batch: DiscardBatch) -> None:
+            message = f"Discarded {label}" if len(changes) > 1 else f"Discarded changes to {label}"
+            self.app.toasts.show(message, "info", action=("Undo", lambda: self.undo_discard(batch.batch_id)), timeout_ms=10000)
+
+        self.app.run_repo_task(path, "Discarding…", work, done, "Discard failed")
+
+    def undo_discard(self, batch_id: int) -> None:
+        batch = self.app.discards.get(batch_id)
+
+        if batch is None:
+            self.app.toasts.show("That discard can no longer be undone.", "warning")
+            return
+
+        def done(count: int) -> None:
+            self.app.toasts.show(f"Restored {plural(count, 'file')}", "success")
+
+        self.app.run_repo_task(batch.repo_path, "Restoring…", lambda: self.app.discards.restore(batch_id), done, "Undo failed")
+
+    # ----- Menu, folders, editor -----
+
+    def menu_items(self, path: str) -> list[MenuItem]:
+        """Items of a repo's ⋯ menu. Add new repo actions here."""
+        state = self.state(path)
+        busy = state is None or state.busy
+        batches = self.app.discards.for_repo(path)
+
+        undo_items = [MenuItem(batch.describe(), command=self.undo_command(batch.batch_id)) for batch in batches]
+
+        return [
+            MenuItem("Fetch", command=lambda: self.fetch(path), enabled=not busy),
+            MenuItem("Pull", command=lambda: self.pull(path), enabled=not busy),
+            MenuItem("Push", command=lambda: self.push(path), enabled=not busy),
+            MenuItem(separator=True),
+            MenuItem("Open folder", command=lambda: self.open_folder(path)),
+            MenuItem("Copy path", command=lambda: self.copy_text(path)),
+            MenuItem(separator=True),
+            MenuItem("Undo discard", children=undo_items, enabled=bool(undo_items) and not busy),
+            MenuItem(separator=True),
+            MenuItem("Remove from list…", command=lambda: self.remove_repo(path), danger=True),
+        ]
+
+    def undo_command(self, batch_id: int) -> Callable[[], None]:
+        return lambda: self.undo_discard(batch_id)
+
+    def open_folder(self, path: str) -> None:
+        try:
+            editor.open_folder(path)
+        except OSError as exc:
+            self.app.show_error("Could not open the folder", str(exc))
+
+    def copy_text(self, text: str) -> None:
+        self.app.root.clipboard_clear()
+        self.app.root.clipboard_append(text)
+        self.app.toasts.show("Copied to the clipboard", "info", timeout_ms=2000)
+
+    def open_file(self, target: DiffTarget, line: int) -> None:
+        """Open the shown file in the configured editor."""
+        if not (Path(target.repo_path) / target.path).exists():
+            self.app.toasts.show("This file doesn't exist in the working copy anymore.", "warning")
+            return
+
+        template = self.app.settings.editor
+
+        try:
+            editor.open_in_editor(template, target.repo_path, target.path, line)
+        except (OSError, ValueError) as exc:
+            self.app.show_error("Could not open the editor", f"{exc}\n\nThe editor setting is: {template}")
+
+    # ----- Registering repositories -----
+
+    def add_repo(self) -> None:
+        """Run the wizard and append a [[repo]] block to the settings file."""
+        wizard = RepoWizard(self.app.root, {repo.path for repo in self.app.settings.repos})
+        wizard.show()
+
+        if wizard.result is None:
+            return
+
+        name, path = wizard.result
+
+        try:
+            settings = save_settings_text(add_repo_text(read_settings_text(), name, path))
+        except (SettingsError, OSError) as exc:
+            self.app.show_error("Could not add the repository", f"{exc}\n\nFix the settings file (⚙ Settings) and try again.")
+            return
+
+        self.app.apply_settings(settings)
+        self.app.toasts.show(f"Added {settings.repos[-1].name}", "success")
+
+    def remove_repo(self, path: str) -> None:
+        """Remove a repo's [[repo]] block from the settings file, after a confirm."""
+        state = self.state(path)
+
+        if state is None or not ask_confirm(self.app.root, confirms.remove_repo(state.entry.name, path)):
+            return
+
+        try:
+            settings = save_settings_text(remove_repo_text(read_settings_text(), path))
+        except (SettingsError, OSError) as exc:
+            self.app.show_error("Could not remove the repository", str(exc))
+            return
+
+        self.app.apply_settings(settings)
+        self.app.toasts.show(f"Removed {state.entry.name} from the list", "info")

@@ -1,0 +1,83 @@
+"""Confirmation presets. Each function returns a ConfirmSpec for ask_confirm()."""
+
+from __future__ import annotations
+
+from gitesh.widgets.dialogs import ConfirmSpec
+
+UNDO_HINT = "You can undo this from the notification, or later from the ⋯ menu of the repository (until gitesh is closed)."
+
+
+def discard_file(path: str, untracked: bool) -> ConfirmSpec:
+    """Discarding the changes of a single file."""
+    effect = "This file is untracked, so it will be deleted." if untracked else "Its uncommitted changes will be lost."
+
+    return ConfirmSpec(
+        title="Discard changes",
+        message=f"Discard changes to {path}?",
+        detail=f"{effect}\n\n{UNDO_HINT}",
+        confirm_text="Discard",
+        danger=True,
+    )
+
+
+def discard_all(repo_name: str, count: int, untracked: int) -> ConfirmSpec:
+    """Discarding every change of a repository."""
+    files = "1 file" if count == 1 else f"{count} files"
+    extra = f"\n{untracked} untracked file(s) will be deleted." if untracked else ""
+
+    return ConfirmSpec(
+        title="Discard all changes",
+        message=f"Discard all changes in {repo_name}?",
+        detail=f"Uncommitted changes in {files} will be lost.{extra}\n\n{UNDO_HINT}",
+        confirm_text="Discard all",
+        danger=True,
+    )
+
+
+def create_tag(repo_name: str, tag: str, ahead: int) -> ConfirmSpec:
+    """Creating and pushing a commit-count tag."""
+    detail = f"The tag points to the current commit and is pushed right away.\nThe tag name is the total number of commits ({tag})."
+
+    if ahead:
+        commits = "1 unpushed commit" if ahead == 1 else f"{ahead} unpushed commits"
+        detail += f"\n\n{commits} will be pushed first."
+
+    return ConfirmSpec(
+        title="Create tag",
+        message=f"Tag {repo_name} as {tag} and push it?",
+        detail=detail,
+        confirm_text=f"Tag {tag}",
+    )
+
+
+def remove_repo(repo_name: str, path: str) -> ConfirmSpec:
+    """Removing a repository from the list (settings only)."""
+    return ConfirmSpec(
+        title="Remove repository",
+        message=f"Remove {repo_name} from gitesh?",
+        detail=f"This only removes its [[repo]] block from the settings file.\nThe folder and the repository are not touched:\n\n{path}",
+        confirm_text="Remove",
+        danger=True,
+    )
+
+
+def restore_defaults() -> ConfirmSpec:
+    """Resetting the settings text to the defaults."""
+    return ConfirmSpec(
+        title="Restore defaults",
+        message="Restore the default settings?",
+        detail="Every setting goes back to its default value. Your [[repo]] entries are kept.\nNothing is written until you press Save.",
+        confirm_text="Restore defaults",
+        danger=True,
+    )
+
+
+def discard_edits() -> ConfirmSpec:
+    """Closing the settings editor with unsaved edits."""
+    return ConfirmSpec(
+        title="Unsaved settings",
+        message="Close without saving?",
+        detail="Your edits to the settings will be lost.",
+        confirm_text="Close without saving",
+        danger=True,
+    )

@@ -1,0 +1,125 @@
+# gitesh
+
+A mouse-driven git overview for the repositories you work on, made with Python and Tkinter.
+
+gitesh shows the changes of several repositories side by side, like the VS Code
+source control panel, but as its own app. It covers a personal workflow:
+look at changes, commit them with a short message, push when ready, tag, and
+discard what you don't want. It doesn't try to cover every git feature.
+
+Linux only.
+
+## Features
+
+- **Multi-repo panel**: every registered repository gets a card with its
+  branch, unpushed/incoming commit counts and changed files. The panel
+  scrolls with the mouse wheel and cards can be collapsed.
+- **Commit / Push**: type a message and press Enter to commit *all* changes
+  (untracked files included, no staging). While there are unpushed commits
+  the button reads **Push (N)**. Enter always commits; pushing always needs
+  a click. The first push of a new branch sets its upstream.
+- **Diff view** with two modes:
+  - **Full file** (default): the whole file with additions and deletions
+    highlighted in place.
+  - **Changes**: only the changed parts with a few lines of context.
+- **Minimap scrollbar**: an overview of the file next to the diff that
+  marks additions and deletions. Click to jump, drag to scroll.
+- **Go back in time**: **‹ Older** / **Newer ›** step through the versions
+  of the file. Only commits that changed the file are shown, and renames
+  are followed.
+- **Open file** in your editor, at the line you're looking at.
+- **Discard** a single file or **Discard all**, both behind a confirmation.
+  Discards can be undone from the notification or later from the
+  repository's **⋯** menu (until gitesh is closed).
+- **Tag**: tags the current commit with the total commit count (e.g. `1200`)
+  and pushes it, after a confirmation. Unpushed commits are pushed first.
+  If the tag already exists, nothing happens.
+- **⋯ menu**: Fetch, Pull, Push, Open folder, Copy path, Undo discard,
+  Remove from list.
+- **Live updates**: repositories are checked every couple of seconds while
+  the window is focused, and right away when you come back to it. Each card
+  also has its own **↻** refresh button.
+- **Text settings**: a commented TOML file edited inside the app, with Save
+  and Restore defaults.
+
+## Running
+
+With Nix:
+
+```sh
+nix run                # run the packaged app
+nix develop            # shell with python+tkinter, git, ruff, mypy, pyright
+./run.sh               # run from the source tree
+```
+
+Without Nix you need Python 3.12+ with tkinter, and git. Then:
+
+```sh
+./run.sh
+```
+
+`zenity` (or `kdialog`) is optional. When installed, the "Add repo" wizard
+uses it for a native folder picker.
+
+## Settings
+
+Settings live in `~/.config/gitesh/settings.toml`. The file is created on first
+run with comments that explain every option. Open it with **⚙ Settings**,
+edit the text and press **Save**. Invalid settings are reported and not saved.
+**Restore defaults** resets everything except your repositories.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `editor` | `"code -g {file}:{line}"` | Command used by "Open file" (see placeholders below) |
+| `push_on_commit` | `false` | Push automatically after each commit |
+| `poll_interval` | `2.0` | Seconds between automatic checks for changes |
+| `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
+| `default_view` | `"full"` | `"full"` or `"changes"` |
+| `context_lines` | `3` | Context lines in the "changes" view |
+| `max_file_kb` | `2048` | Larger files are not rendered |
+| `diff_font_family` / `diff_font_size` | `""` / `11` | Font of the diff view (empty = automatic) |
+| `ui_font_family` / `ui_font_size` | `""` / `10` | Font of the interface (empty = automatic) |
+| `discard_history` | `20` | How many discards can be undone per session |
+
+### Editor placeholders
+
+| Placeholder | Value |
+| --- | --- |
+| `{file}` | Absolute path of the file |
+| `{relfile}` | Path relative to the repository |
+| `{line}` | First visible changed line, or the top line of the view |
+| `{repo}` | Absolute path of the repository |
+
+If the command has no placeholders, the file path is appended at the end,
+so `editor = "code"` works too. Terminal editors need a terminal, for example
+`editor = "kitty -e nvim +{line} {file}"`.
+
+### Repositories
+
+Each repository is a `[[repo]]` block at the end of the settings file:
+
+```toml
+[[repo]]
+name = "Projekt"
+path = "/some/path"
+
+[[repo]]
+path = "/some/other/fun"   # no name: shown as "fun"
+```
+
+**+ Add repo** (in the panel or the settings editor) opens a wizard that
+adds the block for you. **Remove from list** in a card's **⋯** menu deletes
+the block. Neither touches the repository on disk.
+
+## Development
+
+- `CODEBASE_MAP.txt` describes every file and where things live.
+- `AGENTS.md` has the code style rules (naming, blank lines, comments).
+- `utils/check2.sh` runs `ruff check`, `mypy --strict` and `pyright`.
+
+## License
+
+Dual-licensed under the GPLv3 or a commercial license. See `LICENSE`.
+For commercial licensing, contact contact@merkoba.com.
+
+Made by Merkoba, 2026.

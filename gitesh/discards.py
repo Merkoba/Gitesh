@@ -1,8 +1,8 @@
 """Backups of discarded changes so a discard can be undone.
 
-Before a discard, every affected path is copied to ~/.cache/gitesh/discards
-(or recorded as "absent"). Undo puts each path back to exactly that state.
-Batches only live for the session: the folder is cleared on startup.
+Before a discard, every affected path is copied to the "discards" folder in
+the cache folder (see system.cache_dir), or recorded as "absent". Undo puts
+each path back to exactly that state. Batches only live for the session: the folder is cleared on startup.
 """
 
 from __future__ import annotations
@@ -14,7 +14,9 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-CACHE_DIR = Path.home() / ".cache" / "gitesh" / "discards"
+from gitesh.system import cache_dir
+
+CACHE_DIR = cache_dir() / "discards"
 
 
 @dataclass

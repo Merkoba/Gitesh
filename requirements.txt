@@ -1,2 +1,5 @@
-# Gitesh has no third-party runtime dependencies.
-# It only needs Python 3.12+ (standard library, including tkinter and tomllib) and git.
+# Python 3.12+ (with tkinter and tomllib) and git are also required.
+# platformdirs: per-OS folders for settings, state and cache (see gitesh/system.py).
+# pygments: syntax highlighting in the diff view (see gitesh/syntax.py).
+platformdirs
+pygments

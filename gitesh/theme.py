@@ -66,6 +66,15 @@ class Colors:
     hunk_bg = "#1a2131"
     hunk_fg = "#7aa2f7"
 
+    # Syntax highlighting in the diff view (see syntax.TOKEN_KINDS)
+    syn_keyword = "#bb9af7"
+    syn_constant = "#ff9e64"
+    syn_type = "#2ac3de"
+    syn_function = "#7aa2f7"
+    syn_string = "#9ece6a"
+    syn_number = "#ff9e64"
+    syn_comment = "#6b7489"
+
     # Minimap
     minimap_bg = "#14161b"
     minimap_view = "#232833"
@@ -108,6 +117,17 @@ STATUS_LABELS = {
     "C": "Conflict",
 }
 
+# Text color of each syntax token kind (see syntax.TOKEN_KINDS).
+SYNTAX_COLORS = {
+    "keyword": Colors.syn_keyword,
+    "constant": Colors.syn_constant,
+    "type": Colors.syn_type,
+    "function": Colors.syn_function,
+    "string": Colors.syn_string,
+    "number": Colors.syn_number,
+    "comment": Colors.syn_comment,
+}
+
 # Named Tk fonts. Widgets reference them by name, so reconfiguring the
 # font (e.g. after a settings change) updates every widget at once.
 FONT_UI = "GiteshUi"
@@ -126,6 +146,8 @@ UI_FONT_CANDIDATES = (
     "Ubuntu",
     "DejaVu Sans",
     "Liberation Sans",
+    "Segoe UI",
+    "Helvetica Neue",
 )
 
 MONO_FONT_CANDIDATES = (
@@ -136,6 +158,8 @@ MONO_FONT_CANDIDATES = (
     "Noto Sans Mono",
     "DejaVu Sans Mono",
     "Liberation Mono",
+    "Consolas",
+    "Menlo",
 )
 
 

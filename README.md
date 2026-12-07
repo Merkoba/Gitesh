@@ -9,7 +9,9 @@ source control panel, but as its own app. It covers a personal workflow:
 look at changes, commit them with a short message, push when ready, tag, and
 discard what you don't want. It doesn't try to cover every git feature.
 
-Linux only.
+Made on and for Linux. It also runs on Windows and macOS (data folders,
+opening files and links, sounds and notifications adapt), but those are less
+tested.
 
 ![](screenshot.png)
 
@@ -17,9 +19,11 @@ Linux only.
 
 - **Multi-repo panel**: every registered repository gets a card with its
   branch, unpushed/incoming commit counts and changed files. The panel
-  scrolls with the mouse wheel and cards can be collapsed.
+  scrolls with the mouse wheel and cards can be collapsed. A collapsed card
+  still shows how many files changed (e.g. **● 3**) next to its branch.
 - **Remembered window**: size, position, maximized state and sidebar width
-  are restored on the next start (kept in `~/.local/state/gitesh/window.json`).
+  are restored on the next start (kept in `window.json` in the
+  [state folder](#where-files-are-kept)).
 - **Commit / Push**: type a message and press Enter to commit *all* changes
   (untracked files included, no staging). The **Push** button next to the
   box only pushes: it reads **Push (N)** while there are unpushed commits,
@@ -28,12 +32,16 @@ Linux only.
   open the pushed commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
-  `~/.local/state/gitesh/commit_history.json`). With no history yet, Up
+  `commit_history.json` in the state folder). With no history yet, Up
   fills in `Mods` (see `default_commit_message`).
 - **Diff view** with two modes:
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.
   - **Changes**: only the changed parts with a few lines of context.
+
+  Code is syntax highlighted with [Pygments](https://pygments.org/), so
+  every language it knows is colored, picked from the file name. Long lines don't wrap: a
+  horizontal scrollbar appears, and Shift + wheel scrolls sideways.
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
   on screen together count as one) and wraps around to the top. Once it's
@@ -81,18 +89,34 @@ nix develop            # shell with python+tkinter, git, ruff, mypy, pyright
 Without Nix you need Python 3.12+ with tkinter, and git. Then:
 
 ```sh
-./run.sh
+pip install -r requirements.txt   # platformdirs, pygments
+./run.sh               # Linux / macOS
+python main.py         # Windows (pythonw main.py to run without a console)
 ```
 
 `zenity` (or `kdialog`) is optional. When installed, the "Add repo" wizard
 uses it for a native folder picker.
 
 `notify-send` (libnotify) is optional. When installed, a desktop notification
-is shown when a push or tag finishes while the window is unfocused.
+is shown when a push or tag finishes while the window is unfocused. macOS uses
+its notification center; Windows shows no notification.
+
+### Where files are kept
+
+| | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Settings | `~/.config/gitesh` | `~/Library/Application Support/gitesh` | `%APPDATA%\gitesh` |
+| State (window, message history) | `~/.local/state/gitesh` | `~/Library/Application Support/gitesh` | `%LOCALAPPDATA%\gitesh` |
+| Cache (discard backups) | `~/.cache/gitesh` | `~/Library/Caches/gitesh` | `%LOCALAPPDATA%\gitesh\Cache` |
+
+The folders come from [platformdirs](https://pypi.org/project/platformdirs/). On
+Linux the `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` variables are
+respected.
 
 ## Settings
 
-Settings live in `~/.config/gitesh/settings.toml`. The file is created on first
+Settings live in `settings.toml` in the settings folder (`~/.config/gitesh` on
+Linux, see [above](#where-files-are-kept)). The file is created on first
 run with comments that explain every option. Open it with **⚙ Settings**,
 edit the text and press **Save**. Invalid settings are reported and not saved.
 **Restore defaults** resets everything except your repositories.
@@ -108,6 +132,7 @@ edit the text and press **Save**. Invalid settings are reported and not saved.
 | `default_view` | `"full"` | `"full"` or `"changes"` |
 | `context_lines` | `3` | Context lines in the "changes" view |
 | `max_file_kb` | `2048` | Larger files are not rendered |
+| `syntax_highlighting` | `true` | Color code in the diff view by language (from the file name, very large files stay plain) |
 | `diff_font_family` / `diff_font_size` | `""` / `13` | Font of the diff view (empty = automatic) |
 | `ui_font_family` / `ui_font_size` | `""` / `12` | Font of the interface (empty = automatic) |
 | `wrap_sound` | `true` | Soft sound when Prev/Next wraps around the list of changed files |

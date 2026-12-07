@@ -1,7 +1,7 @@
 """Per-repository history of commit messages, recalled with Up/Down in a card.
 
 Messages are kept newest first, without duplicates, in
-~/.local/state/gitesh/commit_history.json (keyed by repo path), so they
+commit_history.json in the state folder (keyed by repo path, see system.state_dir), so they
 survive restarts. The file is tiny, so it's read and written on the Tk thread.
 """
 
@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-STATE_DIR = Path.home() / ".local" / "state" / "gitesh"
+from gitesh.system import state_dir
+
+STATE_DIR = state_dir()
 HISTORY_PATH = STATE_DIR / "commit_history.json"
 
 # Messages remembered per repo.

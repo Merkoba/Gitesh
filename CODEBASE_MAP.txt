@@ -1,8 +1,10 @@
 Gitesh - CODEBASE MAP
 =====================
 
-A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, Linux only.
-No third-party runtime dependencies (stdlib only) besides the git binary.
+A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, Linux first
+(Windows / macOS supported through system.py).
+Third-party dependencies: platformdirs (per-OS data folders), pygments (syntax highlighting).
+Plus the git binary.
 
 Data flow in one paragraph:
   App (app.py) loads Settings (config.py) and creates a RepoCard per [[repo]].
@@ -19,9 +21,10 @@ ROOT
 ----
 main.py               Entry point. Calls gitesh.app.main().
 run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
-flake.nix             Nix package (nix run), app and dev shell (python+tkinter, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
-requirements.txt      Empty on purpose: no pip dependencies. Keep it in sync with flake.nix.
+flake.nix             Nix package (nix run), app and dev shell (python+tkinter+platformdirs+pygments, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
+requirements.txt      pip dependencies (platformdirs, pygments). Keep it in sync with flake.nix.
 pyrightconfig.json    Pyright settings (checks main.py and gitesh/).
+mypy.ini              mypy settings: ignore_missing_imports for untyped libraries (pygments).
 ruff.toml             Ruff lint rules.
 README.md             User documentation (features, running, settings, placeholders).
 LICENSE               Dual license statement (GPLv3 or commercial, contact@merkoba.com).
@@ -67,7 +70,7 @@ actions.py            RepoActions: commit, push (notify_push(): desktop notifica
                       open_file (editor), add_repo (wizard -> settings file), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
-                      (SETTING_TYPES, SETTING_MINIMUMS), read/save/load of ~/.config/gitesh/settings.toml.
+                      (SETTING_TYPES, SETTING_MINIMUMS), read/save/load of settings.toml in system.config_dir().
                       The text is never regenerated: add_repo_text(), remove_repo_text() and
                       restore_defaults_text() are line-based edits that keep comments.
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
@@ -78,26 +81,34 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page),
                       head_commit_web_url() (HEAD's /commit/<sha> page, for the push toast).
-diff.py               DiffLine / DiffDoc model and parse_unified(). "full" mode = diff with a huge
+diff.py               DiffLine (with syntax spans) / DiffDoc model and parse_unified(). "full" mode = diff with a huge
                       context (whole file in one hunk), "changes" mode = normal context with hunk
                       separators. load_working_doc() / load_commit_doc() also handle binary, too large
                       and unchanged files (notices or plain content).
-discards.py           DiscardStore: backs up files to ~/.cache/gitesh/discards before a discard and
+system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_dir() / cache_dir()
+                      (from platformdirs: XDG on Linux, ~/Library on macOS, %APPDATA% / %LOCALAPPDATA% on Windows),
+                      NO_WINDOW_FLAGS (no console windows for git on Windows), open_command().
+syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
+                      thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,
+                      split at hunks. token_kind() maps Pygments tokens to TOKEN_KINDS. Skipped above
+                      MAX_HIGHLIGHT_CHARS.
+discards.py           DiscardStore: backs up files to <cache dir>/discards before a discard and
                       restores them on undo. Session-only (cleared at startup), thread-safe.
 editor.py             build_editor_command() with placeholders {file} {relfile} {line} {repo},
-                      open_in_editor(), open_folder() / open_url() (xdg-open), notify() (notify-send),
+                      open_in_editor(), open_folder() / open_url() (system_open: xdg-open / open / os.startfile),
+                      notify() (notify-send, osascript on macOS),
                       launch() (detached Popen).
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
-                      ~/.local/state/gitesh/commit_history.json. get() falls back to
+                      <state dir>/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
-sound.py              play() a sound file (pw-play / paplay / aplay, first found), WRAP_SOUND.
-window_state.py       WindowState + load/save of ~/.local/state/gitesh/window.json. App.restore_window()
+sound.py              play() a sound file (pw-play / paplay / aplay / afplay, first found; winsound on Windows), WRAP_SOUND.
+window_state.py       WindowState + load/save of <state dir>/window.json. App.restore_window()
                       applies it at startup; save_window() stores it (frame offset corrected, skipped if
                       unchanged) 1 s after the last move/resize/sash drag (debounced) and on quit.
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
                       on the Tk thread through a queue pumped with after().
-theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, named font constants
+theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, SYNTAX_COLORS, named font constants
                       (FONT_UI, FONT_MONO, ...), Fonts (creates and reconfigures them),
                       setup_styles() (dark Tk palette, thin ttk scrollbars).
 confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
@@ -121,14 +132,16 @@ toast.py              ToastManager: bottom-right notifications with an optional 
 menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget).
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
                       Clicking its background takes the focus (unfocuses a message box).
-repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, Tag, ↻, ⋯),
+repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
+                      collapsed (update_badge), Tag, ↻, ⋯),
                       message entry (Up/Down = message history) + Push (N) button, info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: toolbar (Older/Newer | Prev/Next change | Full file/Changes | Open), info line,
                       gutter + text + Minimap. DiffTarget = file shown. Position 0 = working copy,
                       1..N = commits from the file history. load() runs in the background and
-                      render() inserts text in chunks. notify_change() reloads when the file changes
+                      render() inserts text in one call per widget (PendingInsert merges
+                      pieces with the same tags; syntax spans become syn_<kind> tags). notify_change() reloads when the file changes
                       on disk. current_line() gives {line} for the editor. Up/Down navigation:
                       navigate() steps through change_groups() (blocks lumped by view height),
                       wraps, and past the cycle start asks App.navigate_file() for another file
@@ -149,6 +162,7 @@ icon.png              App icon (256x256), set as the window icon in App.load_ico
 
 RUNTIME FILES
 -------------
+Folders come from system.py (Linux paths shown; see the README table for macOS / Windows).
 ~/.config/gitesh/settings.toml   Settings and the [[repo]] list.
 ~/.local/state/gitesh/commit_history.json   Commit message history per repo.
 ~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width.

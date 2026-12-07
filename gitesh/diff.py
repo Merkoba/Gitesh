@@ -21,15 +21,19 @@ FULL_CONTEXT = 1_000_000
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 
+# Syntax token in a line: (start, end, token kind), see syntax.py.
+Span = tuple[int, int, str]
+
 
 @dataclass
 class DiffLine:
-    """One rendered line. kind is "add", "del", "ctx" or "hunk"."""
+    """One rendered line. kind is "add", "del", "ctx" or "hunk". spans hold syntax tokens."""
 
     kind: str
     text: str
     old_no: int | None = None
     new_no: int | None = None
+    spans: list[Span] = field(default_factory=list)
 
 
 @dataclass

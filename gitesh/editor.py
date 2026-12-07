@@ -1,12 +1,16 @@
-"""Launching external programs: the configured editor, the file manager, the browser and notify-send."""
+"""Launching external programs: the configured editor, the file manager, the browser and notifications."""
 
 from __future__ import annotations
 
+import os
 import shlex
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from gitesh.info import APP_NAME
+from gitesh.system import IS_MAC, NO_WINDOW_FLAGS, open_command
 
 # Placeholders supported in the "editor" setting (documented in the settings file and README).
 PLACEHOLDERS = ("file", "relfile", "line", "repo")
@@ -41,14 +45,28 @@ def build_editor_command(template: str, values: dict[str, str]) -> list[str]:
 
 def launch(command: list[str], cwd: str) -> None:
     """Start a program detached from Gitesh, ignoring its output."""
+    # Resolving through PATH also finds Windows launchers like code.cmd, which Popen alone doesn't.
+    program = shutil.which(command[0]) or command[0]
+
     subprocess.Popen(
-        command,
+        [program, *command[1:]],
         cwd=cwd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
+        creationflags=NO_WINDOW_FLAGS,
     )
+
+
+def system_open(target: str, cwd: str) -> None:
+    """Open a file, folder or URL with the desktop's default application."""
+    command = open_command(target)
+
+    if command is not None:
+        launch(command, cwd)
+    elif sys.platform == "win32":
+        os.startfile(target)
 
 
 def open_in_editor(template: str, repo: str, rel_path: str, line: int) -> None:
@@ -65,17 +83,27 @@ def open_in_editor(template: str, repo: str, rel_path: str, line: int) -> None:
 
 def open_folder(path: str) -> None:
     """Open a folder in the desktop's file manager."""
-    launch(["xdg-open", path], path)
+    system_open(path, path)
 
 
 def open_url(url: str, cwd: str) -> None:
     """Open a URL in the default browser."""
-    launch(["xdg-open", url], cwd)
+    system_open(url, cwd)
 
 
 def notify(title: str, body: str, icon: str) -> None:
-    """Show a desktop notification through notify-send. Does nothing if it's not installed."""
+    """Show a desktop notification (notify-send, or osascript on macOS).
+
+    Does nothing when no notifier is available (Windows has none on the command line).
+    """
+    if IS_MAC:
+        # Passed as script arguments so quotes in the texts can't break the script.
+        script = "on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run"
+        command = ["osascript", "-e", script, f"{APP_NAME}: {title}", body]
+    else:
+        command = ["notify-send", "--app-name", APP_NAME, "--icon", icon, title, body]
+
     try:
-        launch(["notify-send", "--app-name", APP_NAME, "--icon", icon, title, body], str(Path.home()))
+        launch(command, str(Path.home()))
     except OSError:
         pass

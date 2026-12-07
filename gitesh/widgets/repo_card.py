@@ -154,6 +154,11 @@ class RepoCard(tk.Frame):
         self.branch_label = tk.Label(header, text="", bg=Colors.card, fg=Colors.text_dim, font=FONT_UI_SMALL)
         self.branch_label.pack(side="left")
 
+        # Changed-file count shown in the header while the card is collapsed (packed by update_badge).
+        self.badge = tk.Label(header, text="", bg=Colors.pill, fg=Colors.modified, font=FONT_UI_SMALL_BOLD, padx=7)
+        self.badge.bind("<Button-1>", lambda _event: self.toggle())
+        self.badge_tooltip = Tooltip(self.badge, "")
+
     def build_body(self) -> None:
         self.body = tk.Frame(self, bg=Colors.card)
         self.body.pack(fill="x", padx=10, pady=(0, 10))
@@ -200,6 +205,7 @@ class RepoCard(tk.Frame):
         self.update_primary()
         self.update_info()
         self.update_files()
+        self.update_badge()
 
     def update_branch(self) -> None:
         status = self.status
@@ -263,6 +269,20 @@ class RepoCard(tk.Frame):
             self.info_label.grid()
         else:
             self.info_label.grid_remove()
+
+    def update_badge(self) -> None:
+        """Show the number of changed files next to the branch while the card is collapsed."""
+        count = len(self.status.files) if self.status else 0
+
+        if not self.collapsed or count == 0:
+            self.badge.pack_forget()
+            return
+
+        self.badge.configure(text=f"● {count}")
+        self.badge_tooltip.text = f"{count} changed file{'' if count == 1 else 's'}"
+
+        if not self.badge.winfo_manager():
+            self.badge.pack(side="left", padx=(8, 0))
 
     def update_files(self) -> None:
         """Rebuild the file rows, but only when the list actually changed."""
@@ -386,6 +406,8 @@ class RepoCard(tk.Frame):
             self.body.pack_forget()
         else:
             self.body.pack(fill="x", padx=10, pady=(0, 10))
+
+        self.update_badge()
 
     def open_menu(self) -> None:
         self.handler.on_menu(self.entry.path, self.menu_button)

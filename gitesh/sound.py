@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import shutil
+import sys
 from pathlib import Path
 
 from gitesh.editor import launch
@@ -11,8 +12,8 @@ from gitesh.editor import launch
 # Soft chime played when Prev/Next wraps around the list of changed files.
 WRAP_SOUND = Path(__file__).parent / "assets" / "wrap.wav"
 
-# Players tried in order: PipeWire, PulseAudio, then plain ALSA.
-PLAYERS = (["pw-play"], ["paplay"], ["aplay", "-q"])
+# Players tried in order: PipeWire, PulseAudio, plain ALSA, then macOS. Windows uses winsound.
+PLAYERS = (["pw-play"], ["paplay"], ["aplay", "-q"], ["afplay"])
 
 
 @functools.cache
@@ -23,6 +24,12 @@ def find_player() -> list[str] | None:
 
 def play(path: Path) -> None:
     """Play a sound file without waiting. Does nothing if no player is installed."""
+    if sys.platform == "win32":
+        import winsound
+
+        winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return
+
     player = find_player()
 
     if player is None:

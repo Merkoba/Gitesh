@@ -7,7 +7,7 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      pythonFor = pkgs: pkgs.python3.withPackages (ps: [ ps.tkinter ]);
+      pythonFor = pkgs: pkgs.python3.withPackages (ps: [ ps.tkinter ps.platformdirs ps.pygments ]);
     in
     {
       packages = forAllSystems (pkgs: {

@@ -14,7 +14,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-CONFIG_DIR = Path.home() / ".config" / "gitesh"
+from gitesh.system import config_dir
+
+CONFIG_DIR = config_dir()
 SETTINGS_PATH = CONFIG_DIR / "settings.toml"
 REPO_HEADER = "[[repo]]"
 VIEW_MODES = ("full", "changes")
@@ -24,7 +26,6 @@ DEFAULT_SETTINGS_TEXT = """\
 # ---------------
 # This file is TOML. Lines starting with # are comments.
 # Edit it here and press Save. Invalid values are reported and not saved.
-# Location: ~/.config/gitesh/settings.toml
 
 # Command used to open files (the "Open" button).
 # Available placeholders:
@@ -44,7 +45,8 @@ editor = "code -g {file}:{line}"
 push_on_commit = false
 
 # Show a desktop notification when a push or a tag finishes (succeeds or fails)
-# while the window is unfocused. Uses notify-send (libnotify).
+# while the window is unfocused. Uses notify-send (libnotify) on Linux,
+# the notification center on macOS. Not available on Windows.
 notify_on_push = true
 
 # Message offered by Up in the commit box when a repo has no history yet.
@@ -68,6 +70,10 @@ context_lines = 3
 # Files bigger than this (in KB) are not rendered
 max_file_kb = 2048
 
+# Color code in the diff view by language (picked from the file name).
+# Very large files are shown without colors so they still open quickly.
+syntax_highlighting = true
+
 # Font of the diff view. An empty family means automatic.
 diff_font_family = ""
 diff_font_size = 13
@@ -78,7 +84,7 @@ ui_font_size = 12
 
 # Play a soft sound when Prev/Next wraps around the list of changed files
 # (from the last file back to the first, or the reverse).
-# Uses pw-play, paplay or aplay, whichever is installed.
+# Uses pw-play, paplay or aplay on Linux (whichever is installed).
 wrap_sound = true
 
 # How many discards are remembered (per session) so they can be undone
@@ -119,6 +125,7 @@ class Settings:
     default_view: str = "full"
     context_lines: int = 3
     max_file_kb: int = 2048
+    syntax_highlighting: bool = True
     diff_font_family: str = ""
     diff_font_size: int = 13
     ui_font_family: str = ""
@@ -139,6 +146,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "default_view": (str,),
     "context_lines": (int,),
     "max_file_kb": (int,),
+    "syntax_highlighting": (bool,),
     "diff_font_family": (str,),
     "diff_font_size": (int,),
     "ui_font_family": (str,),

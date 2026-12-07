@@ -190,15 +190,21 @@ class App:
         self.root.after(200, measure)
 
     def is_maximized(self) -> bool:
+        # X11 exposes maximizing as the -zoomed attribute; Windows and macOS as the "zoomed" state.
         try:
-            return bool(self.root.attributes("-zoomed"))
+            if self.root.tk.call("tk", "windowingsystem") == "x11":
+                return bool(self.root.attributes("-zoomed"))
+
+            return self.root.state() == "zoomed"
         except tk.TclError:
             return False
 
     def set_maximized(self, maximized: bool) -> None:
-        # -zoomed is X11 only; elsewhere the window just opens at its normal size.
         try:
-            self.root.attributes("-zoomed", maximized)
+            if self.root.tk.call("tk", "windowingsystem") == "x11":
+                self.root.attributes("-zoomed", maximized)
+            elif maximized:
+                self.root.state("zoomed")
         except tk.TclError:
             pass
 

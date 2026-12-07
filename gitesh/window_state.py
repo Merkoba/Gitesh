@@ -1,7 +1,7 @@
 """Main window size, position, maximized state and sidebar width, kept across restarts.
 
 Most window managers (KWin included) don't remember the size of non-KDE windows,
-so Gitesh stores it itself in ~/.local/state/gitesh/window.json when the window
+so Gitesh stores it itself in window.json in the state folder when the window
 closes and restores it at startup.
 """
 

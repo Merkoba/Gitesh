@@ -20,8 +20,9 @@ from gitesh import git
 from gitesh.config import Settings
 from gitesh.diff import DiffDoc, load_commit_doc, load_working_doc
 from gitesh.git import FileChange, HistoryEntry
+from gitesh.syntax import highlight_lines
 from gitesh.tasks import TaskRunner
-from gitesh.theme import FONT_MONO, FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, STATUS_LABELS, Colors
+from gitesh.theme import FONT_MONO, FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, STATUS_LABELS, SYNTAX_COLORS, Colors
 from gitesh.widgets.common import FlatButton
 from gitesh.widgets.minimap import Minimap
 from gitesh.widgets.wheel import wheel_steps
@@ -87,6 +88,27 @@ class LoadResult:
     position: int
 
 
+class PendingInsert:
+    """Collects (text, tags) pairs for Text.insert, merging neighbors that share tags."""
+
+    def __init__(self, args: list[str | tuple[str, ...]]) -> None:
+        self.args = args
+        self.pieces: list[str] = []
+        self.tags: tuple[str, ...] = ()
+
+    def add(self, piece: str, tags: tuple[str, ...]) -> None:
+        if tags != self.tags:
+            self.flush()
+            self.tags = tags
+
+        self.pieces.append(piece)
+
+    def flush(self) -> None:
+        if self.pieces:
+            self.args.extend(("".join(self.pieces), self.tags))
+            self.pieces.clear()
+
+
 class DiffPane(tk.Frame):
     """The content pane. The app calls show_file(), notify_change() and clear()."""
 
@@ -108,6 +130,7 @@ class DiffPane(tk.Frame):
         self.mode = "full"
         self.context_lines = 3
         self.max_bytes = 2048 * 1024
+        self.syntax_highlighting = True
         self.doc: DiffDoc | None = None
 
         # Pixel width of the longest line of the document (decides the horizontal scrollbar).
@@ -232,6 +255,10 @@ class DiffPane(tk.Frame):
         for kind, options in TEXT_TAGS.items():
             self.text.tag_configure(kind, {"lmargin1": TEXT_MARGIN, "lmargin2": TEXT_MARGIN, **options})
 
+        # Syntax tags only set the text color, so the line kind's background shows through.
+        for token, color in SYNTAX_COLORS.items():
+            self.text.tag_configure(f"syn_{token}", foreground=color)
+
         for kind, options in GUTTER_TAGS.items():
             self.gutter.tag_configure(kind, options)
 
@@ -252,10 +279,10 @@ class DiffPane(tk.Frame):
 
     def apply_settings(self, settings: Settings) -> None:
         """Take the settings that affect rendering. Reloads the current file."""
-        changed = (settings.context_lines, settings.max_file_kb * 1024) != (self.context_lines, self.max_bytes)
+        new_values = (settings.context_lines, settings.max_file_kb * 1024, settings.syntax_highlighting)
+        changed = new_values != (self.context_lines, self.max_bytes, self.syntax_highlighting)
         self.default_mode = settings.default_view
-        self.context_lines = settings.context_lines
-        self.max_bytes = settings.max_file_kb * 1024
+        self.context_lines, self.max_bytes, self.syntax_highlighting = new_values
         self.update_tabs()
 
         if changed and self.target is not None:
@@ -333,6 +360,7 @@ class DiffPane(tk.Frame):
         mode = self.mode
         context = self.context_lines
         max_bytes = self.max_bytes
+        highlight = self.syntax_highlighting
         view = (self.text.yview()[0], self.text.xview()[0]) if keep_view else None
 
         def work() -> LoadResult:
@@ -343,6 +371,9 @@ class DiffPane(tk.Frame):
                 doc = load_working_doc(target.repo_path, target.path, target.change, target.has_head, mode, context, max_bytes)
             else:
                 doc = load_commit_doc(target.repo_path, entries[index - 1], mode, context, max_bytes)
+
+            if highlight:
+                highlight_lines(doc.lines, target.path)
 
             return LoadResult(doc, entries, index)
 
@@ -381,41 +412,43 @@ class DiffPane(tk.Frame):
         digits = len(str(max(numbers, default=1)))
         self.gutter.configure(width=digits * 2 + 6)
 
-        # Consecutive lines of the same kind are inserted as one chunk (much faster).
-        text_args: list[str] = []
-        gutter_args: list[str] = []
-        chunk_kind = ""
-        text_chunk: list[str] = []
-        gutter_chunk: list[str] = []
-
-        def flush() -> None:
-            if text_chunk:
-                text_args.extend(("".join(text_chunk), chunk_kind))
-                gutter_args.extend(("".join(gutter_chunk), chunk_kind))
-                text_chunk.clear()
-                gutter_chunk.clear()
+        # Everything is inserted in one call per widget as (text, tags) pairs.
+        # Neighboring pieces with the same tags are merged, so a run of lines of
+        # the same kind without syntax colors becomes a single pair (much faster).
+        text_args: list[str | tuple[str, ...]] = []
+        gutter_args: list[str | tuple[str, ...]] = []
+        text_pending = PendingInsert(text_args)
+        gutter_pending = PendingInsert(gutter_args)
 
         for line in doc.lines:
-            if line.kind != chunk_kind:
-                flush()
-                chunk_kind = line.kind
-
+            kind = (line.kind,)
             old = "" if line.old_no is None else str(line.old_no)
             new = "" if line.new_no is None else str(line.new_no)
-            text_chunk.append(line.text + "\n")
+            pos = 0
+
+            for start, end, token in line.spans:
+                if start > pos:
+                    text_pending.add(line.text[pos:start], kind)
+
+                text_pending.add(line.text[start:end], (line.kind, f"syn_{token}"))
+                pos = end
+
+            text_pending.add(line.text[pos:] + "\n", kind)
 
             if line.kind == "hunk":
-                gutter_chunk.append(" " * (digits * 2 + 3) + "⋯\n")
+                gutter_pending.add(" " * (digits * 2 + 3) + "⋯\n", kind)
             else:
-                gutter_chunk.append(f" {old:>{digits}} {new:>{digits}}  {SIGNS[line.kind]}\n")
+                gutter_pending.add(f" {old:>{digits}} {new:>{digits}}  {SIGNS[line.kind]}\n", kind)
 
-        flush()
+        text_pending.flush()
+        gutter_pending.flush()
 
         for widget, args in ((self.text, text_args), (self.gutter, gutter_args)):
             widget.configure(state="normal")
 
+            # The leading empty piece only gives the call a plain str first argument.
             if args:
-                widget.insert("end", *args)
+                widget.insert("end", "", (), *args)
 
             widget.configure(state="disabled")
 

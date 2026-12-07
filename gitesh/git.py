@@ -11,6 +11,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from gitesh.system import NO_WINDOW_FLAGS
+
 # Hash of git's empty tree, used as the "before" side when there is no parent.
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -125,6 +127,7 @@ def run_git(
             env=git_env(optional_locks),
             timeout=timeout,
             check=False,
+            creationflags=NO_WINDOW_FLAGS,
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(args, f"Timed out after {timeout:g} seconds", -1) from exc

@@ -40,12 +40,13 @@ tested.
 - **Remembered window**: size, position, maximized state and sidebar width
   are restored on the next start (kept in `window.json` in the
   [state folder](#where-files-are-kept)).
-- **Commit / Push**: type a message and press Enter to commit *all* changes
-  (untracked files included, no staging). The **Push** button next to the
-  box only pushes: it reads **Push (N)** while there are unpushed commits,
-  and is disabled when there's nothing to push, no remote, or a detached
-  HEAD. Hover it to see how many commits and files it would upload. The first push
-  of a new branch sets its upstream. Click the "pushed" notification to
+- **Commit / Push**: type a message and press Enter (or click **Commit**) to
+  commit *all* changes (untracked files included, no staging). Like VS Code,
+  the button next to the box reads **Commit** while there are changes, and
+  only turns into **Push (N)** once everything is committed, so it never
+  pushes by accident. It's disabled when there's nothing to push, no remote,
+  or a detached HEAD. Hover **Push (N)** to see how many commits and files it
+  would upload. The first push of a new branch sets its upstream. Click the "pushed" notification to
   open the pushed commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
@@ -90,7 +91,8 @@ tested.
   newest first (the order Undo last commit takes them back), with the files
   each one changed. Click a file to see that commit's version of it in the
   diff view (then step with Older/Newer). **Copy file list** copies every
-  changed path once.
+  changed path once. **Undo last commit…** takes back the top commit (same
+  confirm as the ⋯ menu) and reopens the list, to undo commits one by one.
 - **Undo last commit** (⋯ menu): removes the last commit after a
   confirmation and puts its changes back in the working tree, uncommitted.
   Its message goes back into the message box. Commits that are already

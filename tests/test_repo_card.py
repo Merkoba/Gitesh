@@ -1,0 +1,41 @@
+"""The repo card's main button: Commit while there are changes, then Push (gitesh/widgets/repo_card.py)."""
+
+from __future__ import annotations
+
+from gitesh.git import FileChange, RepoStatus
+from gitesh.widgets.repo_card import PrimaryButton, primary_button
+
+CHANGE = FileChange("a.py", "M")
+
+
+def status(**fields: object) -> RepoStatus:
+    """A pushable status (branch with a remote), changed by fields."""
+    base = RepoStatus(branch="main", upstream="origin/main", has_remote=True)
+
+    for name, value in fields.items():
+        setattr(base, name, value)
+
+    return base
+
+
+def test_changes_mean_commit_even_with_commits_to_push() -> None:
+    # The accident this prevents: typing a message, clicking, and pushing instead.
+    expected = PrimaryButton("Commit", "commit")
+    assert primary_button(status(files=[CHANGE], ahead=2), None) == expected
+
+
+def test_clean_tree_pushes() -> None:
+    assert primary_button(status(ahead=2), None) == PrimaryButton("Push (2)", "push")
+
+
+def test_nothing_to_do_is_disabled() -> None:
+    assert primary_button(status(), None) == PrimaryButton("Push", None)
+    assert primary_button(status(ahead=1, has_remote=False), None).action is None
+    assert primary_button(status(ahead=1, branch="(detached)"), None).action is None
+
+
+def test_busy_and_errors_disable_it() -> None:
+    expected = PrimaryButton("Pushing…", None)
+    assert primary_button(status(files=[CHANGE]), "Pushing…") == expected
+    assert primary_button(status(error="Folder not found"), None).action is None
+    assert primary_button(None, None).action is None

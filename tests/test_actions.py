@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from gitesh import actions as actions_module
 from gitesh import git
 from gitesh.actions import RepoActions
 from gitesh.git import CommittedFile, RepoStatus, UnpushedCommit
@@ -42,14 +43,21 @@ class SyncRunner:
 
 
 @dataclass
+class FakeEntry:
+    name: str = "r"
+
+
+@dataclass
 class FakeState:
     status: RepoStatus
+    entry: FakeEntry = field(default_factory=FakeEntry)
 
 
 @dataclass
 class FakeApp:
     runner: SyncRunner = field(default_factory=SyncRunner)
     repos: dict[str, FakeState] = field(default_factory=dict)
+    root: None = None
 
 
 COMMITS = [UnpushedCommit("a" * 40, "aaa", "One", "now", [CommittedFile("a.py", "M")])]
@@ -114,3 +122,30 @@ def test_push_hint_one_request_at_a_time(git_calls: list[str]) -> None:
     app.runner.held[0]()
     assert git_calls == ["/r"]
     assert texts == ["1 commit touching 1 file:\na.py"]
+
+
+@pytest.mark.parametrize(
+    ("after_undo", "left", "shown"),
+    [(False, [], 1), (False, COMMITS, 1), (True, COMMITS, 1), (True, [], 0)],
+)
+def test_unpushed_list_reopens_while_commits_remain(
+    monkeypatch: pytest.MonkeyPatch,
+    after_undo: bool,
+    left: list[UnpushedCommit],
+    shown: int,
+) -> None:
+    # Opened from the menu it always shows (even empty); after an undo only if
+    # there's still something to undo.
+    dialogs: list[list[UnpushedCommit]] = []
+    monkeypatch.setattr(git, "unpushed_commits", lambda *_args: left)
+
+    monkeypatch.setattr(
+        actions_module,
+        "show_unpushed",
+        lambda _root, _name, commits, *_rest: dialogs.append(commits),
+    )
+
+    app = FakeApp()
+    app.repos["/r"] = FakeState(RepoStatus(upstream="origin/main", ahead=1))
+    make_actions(app).show_unpushed("/r", after_undo=after_undo)
+    assert len(dialogs) == shown

@@ -158,8 +158,14 @@ class RepoActions:
         if self.app.settings.notify_on_push and not self.app.is_focused():
             editor.notify(title, body, str(ICON_PATH))
 
-    def undo_commit(self, path: str) -> None:
-        """Undo the last commit after a confirm, keeping its changes. Pushed commits are refused."""
+    def undo_commit(
+        self, path: str, on_undone: Callable[[], None] | None = None
+    ) -> None:
+        """Undo the last commit after a confirm, keeping its changes. Pushed commits are refused.
+
+        on_undone runs after a successful undo (the Unpushed commits list reopens with it).
+        """
+
         state = self.state(path)
 
         if state is None:
@@ -191,6 +197,9 @@ class RepoActions:
                     "success",
                 )
 
+                if on_undone is not None:
+                    on_undone()
+
             self.app.run_repo_task(
                 path,
                 "Undoing commit…",
@@ -207,8 +216,13 @@ class RepoActions:
             "Undo commit failed",
         )
 
-    def show_unpushed(self, path: str) -> None:
-        """List the commits a push would upload, with the files each one changed."""
+    def show_unpushed(self, path: str, after_undo: bool = False) -> None:
+        """List the commits a push would upload, with the files each one changed.
+
+        after_undo reopens it after "Undo last commit" from the list, so commits can
+        be undone one by one; it stays closed once there's nothing left.
+        """
+
         state = self.state(path)
 
         if state is None:
@@ -222,8 +236,14 @@ class RepoActions:
         def open_file(commit: git.UnpushedCommit, file: git.CommittedFile) -> None:
             self.app.show_commit_file(path, file.path, commit.sha)
 
+        def undo() -> None:
+            self.undo_commit(path, lambda: self.show_unpushed(path, after_undo=True))
+
         def done(commits: list[git.UnpushedCommit]) -> None:
-            show_unpushed(self.app.root, name, commits, UNPUSHED_LIMIT, open_file)
+            if after_undo and not commits:
+                return
+
+            show_unpushed(self.app.root, name, commits, UNPUSHED_LIMIT, open_file, undo)
 
         self.app.runner.run(
             lambda: git.unpushed_commits(path, has_upstream, UNPUSHED_LIMIT),

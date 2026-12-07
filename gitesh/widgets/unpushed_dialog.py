@@ -4,6 +4,7 @@ Commits are listed newest first, the order "Undo last commit" takes them
 back, each with the files it changed. A file changed by several commits
 shows up under each of them; the summary counts it once. Clicking a file
 closes the dialog and shows that commit's version in the diff pane.
+"Undo last commit…" is a shortcut to the ⋯ menu's (it reopens the list afterwards).
 
 push_hint_text() is the short version of the same list, for the Push tooltip.
 """
@@ -139,10 +140,12 @@ class UnpushedDialog(Modal):
         commits: list[UnpushedCommit],
         limit: int,
         on_open: OpenFile,
+        on_undo: Callable[[], None],
     ) -> None:
         super().__init__(parent, f"{name}: unpushed commits", resizable=True)
         self.commits = commits
         self.on_open = on_open
+        self.on_undo = on_undo
         self.layout = list_lines(commits)
 
         # File line under the last button press, opened if the release is on it too.
@@ -188,6 +191,11 @@ class UnpushedDialog(Modal):
         if commits:
             FlatButton(buttons, "Copy file list", self.copy, padx=16, pady=6).pack(
                 side="right", padx=(0, 8)
+            )
+
+            # Takes back the top commit of the list; kept apart, on the left.
+            FlatButton(buttons, "Undo last commit…", self.undo, padx=16, pady=6).pack(
+                side="left"
             )
 
             self.build_list(body)
@@ -286,6 +294,11 @@ class UnpushedDialog(Modal):
         self.on_open(commit, file)
         return "break"
 
+    def undo(self) -> None:
+        """Close the list, then undo the last commit (it asks for confirmation itself)."""
+        self.close()
+        self.on_undo()
+
     def copy(self) -> None:
         """Copy every changed path, once each, one per line."""
         self.clipboard_clear()
@@ -298,6 +311,7 @@ def show_unpushed(
     commits: list[UnpushedCommit],
     limit: int,
     on_open: OpenFile,
+    on_undo: Callable[[], None],
 ) -> None:
     """Show the unpushed commits dialog and wait until it's closed."""
-    UnpushedDialog(parent, name, commits, limit, on_open).show()
+    UnpushedDialog(parent, name, commits, limit, on_open, on_undo).show()

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Protocol
+from typing import Literal, Protocol
 
 from gitesh.config import RepoEntry
 from gitesh.git import FileChange, RepoStatus
@@ -54,6 +55,36 @@ class CardHandler(Protocol):
     def on_discard_all(self, repo_path: str) -> None: ...
 
     def push_hint(self, repo_path: str, on_ready: Callable[[str], None]) -> None: ...
+
+
+@dataclass(frozen=True)
+class PrimaryButton:
+    """What the button next to the message box shows and does (action None = disabled)."""
+
+    text: str
+    action: Literal["commit", "push"] | None
+
+
+def primary_button(status: RepoStatus | None, busy_text: str | None) -> PrimaryButton:
+    """Commit while there are changes, then Push (N) once they're all committed.
+
+    Like VS Code: the button never pushes while there's something to commit, so
+    clicking it after typing a message can't push by accident.
+    """
+
+    if busy_text is not None:
+        return PrimaryButton(busy_text, None)
+
+    if status is None or status.error:
+        return PrimaryButton("Commit", None)
+
+    if status.files:
+        return PrimaryButton("Commit", "commit")
+
+    if status.ahead > 0 and status.has_remote and status.branch != "(detached)":
+        return PrimaryButton(f"Push ({status.ahead})", "push")
+
+    return PrimaryButton("Push", None)
 
 
 def split_path(path: str) -> tuple[str, str]:
@@ -180,6 +211,7 @@ class RepoCard(tk.Frame):
         self.entry = entry
         self.handler = handler
         self.status: RepoStatus | None = None
+        self.primary = PrimaryButton("Commit", None)
         self.collapsed = False
         self.busy_text: str | None = None
         self.selected_path: str | None = None
@@ -290,8 +322,8 @@ class RepoCard(tk.Frame):
 
         self.primary_button = FlatButton(
             message_row,
-            "Push",
-            lambda: self.handler.on_push(self.entry.path),
+            "Commit",
+            self.on_primary,
             kind="accent",
             font=FONT_UI_BOLD,
             padx=14,
@@ -404,32 +436,27 @@ class RepoCard(tk.Frame):
         self.branch_label.configure(text=text)
 
     def update_primary(self) -> None:
-        """The main button always pushes: Push (N) while there are unpushed commits, else disabled."""
-        status = self.status
+        """The main button: Commit while there are changes, else Push (N) (see primary_button())."""
         idle = self.busy_text is None
         self.tag_button.set_enabled(idle)
         self.refresh_button.set_enabled(idle)
         self.discard_all_button.set_enabled(idle)
+        self.primary = primary_button(self.status, self.busy_text)
+        self.primary_button.set_text(self.primary.text)
+        self.primary_button.set_enabled(self.primary.action is not None)
 
-        if not idle:
-            self.primary_button.set_text(self.busy_text or "")
-            self.primary_button.set_enabled(False)
-        elif (
-            status is not None
-            and not status.error
-            and status.ahead > 0
-            and status.has_remote
-            and status.branch != "(detached)"
-        ):
-            self.primary_button.set_text(f"Push ({status.ahead})")
-            self.primary_button.set_enabled(True)
-        else:
-            self.primary_button.set_text("Push")
-            self.primary_button.set_enabled(False)
+    def on_primary(self) -> None:
+        """Commit with the typed message, or push, depending on what the button shows."""
+        action = self.primary.action
+
+        if action == "commit":
+            self.handler.on_commit(self.entry.path, self.message.value())
+        elif action == "push":
+            self.handler.on_push(self.entry.path)
 
     def request_push_hint(self) -> None:
-        """Ask for the Push tooltip (commits and files) while the button can push."""
-        if not self.primary_button.enabled:
+        """Ask for the Push tooltip (commits and files) while the button pushes."""
+        if self.primary.action != "push":
             self.push_tooltip.set_text("")
             return
 
@@ -637,7 +664,7 @@ class RepoCard(tk.Frame):
         self.handler.on_menu(self.entry.path, self.menu_button)
 
     def on_enter_key(self, _event: tk.Event[tk.Misc]) -> str:
-        # Enter commits; the button next to the box only pushes.
+        # Enter always commits; the button commits too while there are changes.
         if self.busy_text is None:
             self.handler.on_commit(self.entry.path, self.message.value())
 

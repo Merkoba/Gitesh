@@ -14,7 +14,8 @@
         default = pkgs.writeShellApplication {
           name = "gitesh";
           # zenity is optional: it gives a native folder picker in the "Add repo" wizard.
-          runtimeInputs = [ (pythonFor pkgs) pkgs.git pkgs.xdg-utils pkgs.zenity ];
+          # libnotify (notify-send) is optional: desktop notifications for pushes.
+          runtimeInputs = [ (pythonFor pkgs) pkgs.git pkgs.xdg-utils pkgs.zenity pkgs.libnotify ];
           text = ''exec python3 ${self}/main.py "$@"'';
         };
       });
@@ -33,6 +34,7 @@
             pkgs.git
             pkgs.xdg-utils
             pkgs.zenity
+            pkgs.libnotify
             # Linting and type checking (utils/check2.sh)
             pkgs.ruff
             pkgs.mypy

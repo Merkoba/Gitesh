@@ -1,10 +1,12 @@
-"""Launching external programs: the configured editor and the file manager."""
+"""Launching external programs: the configured editor, the file manager, the browser and notify-send."""
 
 from __future__ import annotations
 
 import shlex
 import subprocess
 from pathlib import Path
+
+from gitesh.info import APP_NAME
 
 # Placeholders supported in the "editor" setting (documented in the settings file and README).
 PLACEHOLDERS = ("file", "relfile", "line", "repo")
@@ -69,3 +71,11 @@ def open_folder(path: str) -> None:
 def open_url(url: str, cwd: str) -> None:
     """Open a URL in the default browser."""
     launch(["xdg-open", url], cwd)
+
+
+def notify(title: str, body: str, icon: str) -> None:
+    """Show a desktop notification through notify-send. Does nothing if it's not installed."""
+    try:
+        launch(["notify-send", "--app-name", APP_NAME, "--icon", icon, title, body], str(Path.home()))
+    except OSError:
+        pass

@@ -29,7 +29,7 @@ MAX_FILES_SHOWN = 300
 class CardHandler(Protocol):
     """What a card asks the application to do. Implemented by App."""
 
-    def on_commit(self, repo_path: str, message: str) -> None: ...
+    def on_commit(self, repo_path: str, message: str, use_default: bool = False) -> None: ...
 
     def message_history(self, repo_path: str) -> list[str]: ...
 
@@ -400,4 +400,5 @@ class RepoCard(tk.Frame):
         if status is not None and status.ahead > 0 and status.has_remote:
             self.handler.on_push(self.entry.path)
         else:
-            self.handler.on_commit(self.entry.path, self.message.value())
+            # A click with an empty box commits with the default message (Enter doesn't).
+            self.handler.on_commit(self.entry.path, self.message.value(), use_default=True)

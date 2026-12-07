@@ -43,8 +43,13 @@ editor = "code -g {file}:{line}"
 # Push automatically after each commit
 push_on_commit = false
 
+# Show a desktop notification when a push or a tag finishes (succeeds or fails)
+# while the window is unfocused. Uses notify-send (libnotify).
+notify_on_push = true
+
 # Message offered by Up in the commit box when a repo has no history yet.
-# An empty string means nothing is offered.
+# Also used when the Commit button is clicked with an empty message box.
+# An empty string means nothing is offered and an empty commit box is refused.
 default_commit_message = "Mods"
 
 # Seconds between automatic checks for changes in the registered repos
@@ -71,6 +76,11 @@ diff_font_size = 13
 # Font of the rest of the interface. An empty family means automatic.
 ui_font_family = ""
 ui_font_size = 12
+
+# Play a soft sound when Prev/Next wraps around the list of changed files
+# (from the last file back to the first, or the reverse).
+# Uses pw-play, paplay or aplay, whichever is installed.
+wrap_sound = true
 
 # How many discards are remembered (per session) so they can be undone
 discard_history = 20
@@ -103,6 +113,7 @@ class Settings:
 
     editor: str = "code -g {file}:{line}"
     push_on_commit: bool = False
+    notify_on_push: bool = True
     default_commit_message: str = "Mods"
     poll_interval: float = 2.0
     poll_when_unfocused: bool = False
@@ -113,6 +124,7 @@ class Settings:
     diff_font_size: int = 13
     ui_font_family: str = ""
     ui_font_size: int = 12
+    wrap_sound: bool = True
     discard_history: int = 20
     repos: list[RepoEntry] = field(default_factory=list)
 
@@ -121,6 +133,7 @@ class Settings:
 SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "editor": (str,),
     "push_on_commit": (bool,),
+    "notify_on_push": (bool,),
     "default_commit_message": (str,),
     "poll_interval": (int, float),
     "poll_when_unfocused": (bool,),
@@ -131,6 +144,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "diff_font_size": (int,),
     "ui_font_family": (str,),
     "ui_font_size": (int,),
+    "wrap_sound": (bool,),
     "discard_history": (int,),
 }
 

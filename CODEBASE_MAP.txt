@@ -19,7 +19,7 @@ ROOT
 ----
 main.py               Entry point. Calls gitesh.app.main().
 run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
-flake.nix             Nix package (nix run), app and dev shell (python+tkinter, git, xdg-utils, zenity, ruff, mypy, pyright).
+flake.nix             Nix package (nix run), app and dev shell (python+tkinter, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
 requirements.txt      Empty on purpose: no pip dependencies. Keep it in sync with flake.nix.
 pyrightconfig.json    Pyright settings (checks main.py and gitesh/).
 ruff.toml             Ruff lint rules.
@@ -39,22 +39,25 @@ utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
 gitesh/  (core, no widgets except app.py)
 -------
 __init__.py           Package docstring only.
-info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION.
+info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION, ICON_PATH.
 app.py                App: main window and controller.
                         - RepoState (entry, card, status, busy) per repo, in App.repos (keyed by path).
                         - build_layout(): PanedWindow with Sidebar | DiffPane.
                         - sync_repos(): makes the cards match settings.repos.
                         - Polling: poll() / schedule_poll() / poll_now() / should_poll()
                           (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
+                        - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.
                         - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
-                          afterwards, shows errors. One operation per repo at a time.
+                          afterwards, shows errors (optional on_error runs before the blocking dialog).
+                          One operation per repo at a time.
                         - apply_settings() / open_settings().
                         - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
-                          picks the next/previous changed file across expanded cards.
-actions.py            RepoActions: commit, push, fetch, pull, tag (count -> confirm -> push -> tag),
+                          picks the next/previous changed file across expanded cards (wrap_sound when it wraps).
+actions.py            RepoActions: commit, push (notify_push(): desktop notification on success/failure
+                      when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm -> push -> tag),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
                       (remote web page in the browser), open_url, copy_text,
@@ -78,11 +81,13 @@ diff.py               DiffLine / DiffDoc model and parse_unified(). "full" mode 
 discards.py           DiscardStore: backs up files to ~/.cache/gitesh/discards before a discard and
                       restores them on undo. Session-only (cleared at startup), thread-safe.
 editor.py             build_editor_command() with placeholders {file} {relfile} {line} {repo},
-                      open_in_editor(), open_folder() / open_url() (xdg-open), launch() (detached Popen).
+                      open_in_editor(), open_folder() / open_url() (xdg-open), notify() (notify-send),
+                      launch() (detached Popen).
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
                       ~/.local/state/gitesh/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
+sound.py              play() a sound file (pw-play / paplay / aplay, first found), WRAP_SOUND.
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
                       on the Tk thread through a queue pumped with after().
 theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, named font constants
@@ -131,7 +136,8 @@ repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and opti
 
 gitesh/assets/
 --------------
-icon.png              App icon (256x256), set as the window icon in App.load_icon() and shown in the README.
+wrap.wav              Soft chime for Prev/Next wrapping around the files (sound.WRAP_SOUND).
+icon.png              App icon (256x256), set as the window icon in App.load_icon(), used by push notifications, shown in the README.
 
 
 RUNTIME FILES

@@ -15,6 +15,7 @@ from gitesh import confirms, editor, git
 from gitesh.config import SettingsError, add_repo_text, read_settings_text, remove_repo_text, save_settings_text
 from gitesh.discards import DiscardBatch
 from gitesh.git import FileChange
+from gitesh.info import ICON_PATH
 from gitesh.widgets.dialogs import ask_confirm
 from gitesh.widgets.menus import MenuItem
 from gitesh.widgets.repo_wizard import RepoWizard
@@ -28,6 +29,13 @@ def plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def error_summary(exc: Exception, limit: int = 200) -> str:
+    """First non-empty line of an error, shortened, for a notification body."""
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
+    text = lines[0] if lines else type(exc).__name__
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 class RepoActions:
     """Implements every repository action. Owned by App."""
 
@@ -39,14 +47,20 @@ class RepoActions:
 
     # ----- Commit / push -----
 
-    def commit(self, path: str, message: str) -> None:
-        """Commit every change (untracked included). Pushes too if push_on_commit."""
+    def commit(self, path: str, message: str, use_default: bool = False) -> None:
+        """Commit every change (untracked included). Pushes too if push_on_commit.
+
+        With use_default, an empty message falls back to default_commit_message.
+        """
         state = self.state(path)
 
         if state is None:
             return
 
         message = message.strip()
+
+        if not message and use_default:
+            message = self.app.settings.default_commit_message.strip()
 
         if not message:
             state.card.flash_message()
@@ -87,9 +101,19 @@ class RepoActions:
         def done(commit_url: str | None) -> None:
             pushed = plural(count, "commit") if count else "Branch"
             on_click = None if commit_url is None else lambda: self.open_url(commit_url, path)
-            self.app.toasts.show(f"{state.entry.name}: {pushed} pushed", "success", on_click=on_click)
+            message = f"{state.entry.name}: {pushed} pushed"
+            self.app.toasts.show(message, "success", on_click=on_click)
+            self.notify_push(message, path)
 
-        self.app.run_repo_task(path, "Pushing…", work, done, "Push failed")
+        def failed(exc: Exception) -> None:
+            self.notify_push(f"{state.entry.name}: Push failed", error_summary(exc))
+
+        self.app.run_repo_task(path, "Pushing…", work, done, "Push failed", failed)
+
+    def notify_push(self, title: str, body: str) -> None:
+        """Desktop notification for a push outcome, only when enabled and the window is unfocused."""
+        if self.app.settings.notify_on_push and not self.app.is_focused():
+            editor.notify(title, body, str(ICON_PATH))
 
     def fetch(self, path: str) -> None:
         state = self.state(path)
@@ -144,9 +168,14 @@ class RepoActions:
                 git.create_and_push_tag(path, name, remote)
 
             def done(_result: None) -> None:
-                self.app.toasts.show(f"Tagged {state.entry.name} as {name} and pushed it", "success")
+                message = f"Tagged {state.entry.name} as {name} and pushed it"
+                self.app.toasts.show(message, "success")
+                self.notify_push(message, path)
 
-            self.app.run_repo_task(path, f"Tagging {name}…", work, done, "Tag failed")
+            def failed(exc: Exception) -> None:
+                self.notify_push(f"{state.entry.name}: Tag {name} failed", error_summary(exc))
+
+            self.app.run_repo_task(path, f"Tagging {name}…", work, done, "Tag failed", failed)
 
         self.app.run_repo_task(path, "Checking tags…", check, checked, "Tag failed")
 

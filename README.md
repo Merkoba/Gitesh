@@ -21,8 +21,10 @@ Linux only.
 - **Commit / Push**: type a message and press Enter to commit *all* changes
   (untracked files included, no staging). While there are unpushed commits
   the button reads **Push (N)**. Enter always commits; pushing always needs
-  a click. The first push of a new branch sets its upstream. Click the
-  "pushed" notification to open the pushed commit on the remote's web page.
+  a click. Clicking **Commit** with an empty box uses the
+  `default_commit_message` setting ("Mods"). The first push of a new branch
+  sets its upstream. Click the "pushed" notification to open the pushed
+  commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
   `~/.local/state/gitesh/commit_history.json`). With no history yet, Up
@@ -37,7 +39,9 @@ Linux only.
   back where it started, it moves on to the next changed file, and from the
   last file to the first one. **Up** (or **Left**, or **↑ Prev**) does the
   same backwards. Files in collapsed cards are skipped. Scrolling by hand
-  restarts the cycle from what's visible.
+  restarts the cycle from what's visible. A soft sound plays when it wraps
+  from the last file back to the first (or the reverse), so you know you're
+  going over the same changes again.
 - **Minimap scrollbar**: an overview of the file next to the diff that
   marks additions and deletions. Click to jump, drag to scroll.
 - **Go back in time**: **‹ Older** / **Newer ›** step through the versions
@@ -78,6 +82,9 @@ Without Nix you need Python 3.12+ with tkinter, and git. Then:
 `zenity` (or `kdialog`) is optional. When installed, the "Add repo" wizard
 uses it for a native folder picker.
 
+`notify-send` (libnotify) is optional. When installed, a desktop notification
+is shown when a push or tag finishes while the window is unfocused.
+
 ## Settings
 
 Settings live in `~/.config/gitesh/settings.toml`. The file is created on first
@@ -89,7 +96,8 @@ edit the text and press **Save**. Invalid settings are reported and not saved.
 | --- | --- | --- |
 | `editor` | `"code -g {file}:{line}"` | Command used by "Open" (see placeholders below) |
 | `push_on_commit` | `false` | Push automatically after each commit |
-| `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
+| `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
+| `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history, and used when Commit is clicked with an empty box (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
 | `default_view` | `"full"` | `"full"` or `"changes"` |
@@ -97,6 +105,7 @@ edit the text and press **Save**. Invalid settings are reported and not saved.
 | `max_file_kb` | `2048` | Larger files are not rendered |
 | `diff_font_family` / `diff_font_size` | `""` / `13` | Font of the diff view (empty = automatic) |
 | `ui_font_family` / `ui_font_size` | `""` / `12` | Font of the interface (empty = automatic) |
+| `wrap_sound` | `true` | Soft sound when Prev/Next wraps around the list of changed files |
 | `discard_history` | `20` | How many discards can be undone per session |
 
 ### Editor placeholders

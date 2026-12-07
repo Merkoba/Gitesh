@@ -13,15 +13,14 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 
-from gitesh import git
+from gitesh import git, sound
 from gitesh.actions import RepoActions
 from gitesh.config import RepoEntry, Settings, load_settings
 from gitesh.discards import DiscardStore
 from gitesh.git import FileChange, GitError, RepoStatus
 from gitesh.history import CommitHistory
-from gitesh.info import APP_ID, APP_NAME
+from gitesh.info import APP_ID, APP_NAME, ICON_PATH
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
 from gitesh.widgets.diff_pane import NAV_KEYS, DiffPane, DiffTarget
@@ -35,9 +34,6 @@ from gitesh.widgets.wheel import install_wheel_router
 
 # Minimum seconds between polls triggered by the window gaining focus.
 FOCUS_POLL_GAP = 1.0
-
-# Window icon, shipped inside the package so it works from source and from the nix build.
-ICON_PATH = Path(__file__).parent / "assets" / "icon.png"
 
 
 @dataclass
@@ -169,9 +165,10 @@ class App:
 
     def should_poll(self) -> bool:
         """Poll only while the window is focused, unless configured otherwise."""
-        if self.settings.poll_when_unfocused:
-            return True
+        return self.settings.poll_when_unfocused or self.is_focused()
 
+    def is_focused(self) -> bool:
+        """Whether the window (or one of its dialogs) has the focus and isn't minimized."""
         try:
             if self.root.state() == "iconic":
                 return False
@@ -268,11 +265,13 @@ class App:
         work: Callable[[], T],
         on_done: Callable[[T], None] | None = None,
         error_title: str = "Git error",
+        on_error: Callable[[Exception], None] | None = None,
     ) -> None:
         """Run a repo operation in the background with the card in a busy state.
 
         Only one operation per repo runs at a time. The repo is refreshed when
-        the operation ends, whether it succeeded or not.
+        the operation ends, whether it succeeded or not. on_error runs before
+        the error dialog, which blocks until it's closed.
         """
         state = self.repos.get(path)
 
@@ -296,6 +295,10 @@ class App:
 
         def failed(exc: Exception) -> None:
             finish()
+
+            if on_error is not None:
+                on_error(exc)
+
             self.show_error(error_title, exc)
 
         self.runner.run(work, done, failed)
@@ -309,8 +312,8 @@ class App:
 
     # ----- RepoCard handler protocol -----
 
-    def on_commit(self, repo_path: str, message: str) -> None:
-        self.actions.commit(repo_path, message)
+    def on_commit(self, repo_path: str, message: str, use_default: bool = False) -> None:
+        self.actions.commit(repo_path, message, use_default)
 
     def message_history(self, repo_path: str) -> list[str]:
         return self.commit_history.get(repo_path, self.settings.default_commit_message)
@@ -386,7 +389,13 @@ class App:
         current = (target.repo_path, target.path) if target else None
 
         if current in keys:
-            index = (keys.index(current) + step) % len(files)
+            position = keys.index(current) + step
+
+            # Going past the last file (or before the first) starts over: a soft sound tells the user.
+            if self.settings.wrap_sound and not 0 <= position < len(files):
+                sound.play(sound.WRAP_SOUND)
+
+            index = position % len(files)
         else:
             index = 0 if step > 0 else len(files) - 1
 

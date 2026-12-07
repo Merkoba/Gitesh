@@ -106,12 +106,11 @@ class FindBar(tk.Frame):
         self.search(self.search_start)
 
     def close(self, focus: bool = True) -> None:
-        """Hide the bar, leaving the current match selected in the text.
+        """Hide the bar and remove its highlights.
         With focus, the text gets the keyboard focus back."""
         if not self.is_open():
             return
 
-        span = self.current_span()
         self.pack_forget()
         self.query = ""
         self.matches = []
@@ -119,10 +118,6 @@ class FindBar(tk.Frame):
 
         for tag in FIND_TAGS:
             self.text.tag_remove(tag, "1.0", "end")
-
-        if span is not None:
-            self.text.tag_remove("sel", "1.0", "end")
-            self.text.tag_add("sel", *span)
 
         if focus:
             self.text.focus_set()

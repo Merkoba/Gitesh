@@ -17,6 +17,7 @@ from gitesh.diff import DiffDoc
 from gitesh.diff_layout import build_render_args, gutter_width, longest_line
 from gitesh.system import CONTEXT_MENU_EVENTS
 from gitesh.theme import FONT_MONO, FONT_UI, SYNTAX_COLORS, Colors
+from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.image_view import ImageView
 from gitesh.widgets.menus import MenuItem, popup_at_pointer
 from gitesh.widgets.minimap import Minimap
@@ -161,6 +162,10 @@ class DiffView(tk.Frame):
         for event in CONTEXT_MENU_EVENTS:
             self.text.bind(event, self.show_context_menu)
 
+        # Ctrl+C: the Text class copy has the same clipboard manager problem as a plain
+        # clipboard_append (see copy_to_clipboard), so use the menu's copy instead.
+        self.text.bind("<<Copy>>", self.on_copy_key)
+
         self.notice = tk.Label(
             self,
             text="",
@@ -201,8 +206,12 @@ class DiffView(tk.Frame):
         selected = self.selected_text()
 
         if selected:
-            self.clipboard_clear()
-            self.clipboard_append(selected)
+            copy_to_clipboard(self, selected)
+
+    def on_copy_key(self, _event: tk.Event[tk.Misc]) -> str:
+        """Copy shortcut of the text: copy the selection, skipping the Text class copy."""
+        self.copy_selection()
+        return "break"
 
     def select_all(self) -> None:
         self.text.tag_add("sel", "1.0", "end-1c")

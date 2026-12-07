@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from tkinter import ttk
 
 from gitesh.theme import FONT_MONO, FONT_UI, FONT_UI_BOLD, FONT_UI_TITLE, Colors
-from gitesh.widgets.common import FlatButton
+from gitesh.widgets.common import FlatButton, copy_to_clipboard
 
 WRAP = 440
 
@@ -232,8 +232,7 @@ class ErrorDialog(Modal):
             )
 
     def copy(self) -> None:
-        self.clipboard_clear()
-        self.clipboard_append(self.output)
+        copy_to_clipboard(self, self.output)
 
 
 def show_error(parent: tk.Misc, title: str, message: str, output: str = "") -> None:

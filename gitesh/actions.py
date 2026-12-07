@@ -22,6 +22,7 @@ from gitesh.config import (
 from gitesh.discards import DiscardBatch
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
+from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.dialogs import ask_confirm
 from gitesh.widgets.menus import MenuItem
 from gitesh.widgets.repo_wizard import RepoWizard
@@ -546,8 +547,7 @@ class RepoActions:
             self.app.show_error("Could not open the browser", str(exc))
 
     def copy_text(self, text: str) -> None:
-        self.app.root.clipboard_clear()
-        self.app.root.clipboard_append(text)
+        copy_to_clipboard(self.app.root, text)
 
     def open_file(self, target: DiffTarget, line: int) -> None:
         """Open the shown file in the configured editor."""

@@ -86,6 +86,24 @@ def pointer_inside(widget: tk.Misc) -> bool:
     return str(under) == name or str(under).startswith(name + ".")
 
 
+def copy_to_clipboard(widget: tk.Misc, text: str) -> None:
+    """Put text on the system clipboard so clipboard managers see every copy.
+
+    Tk claims the CLIPBOARD selection only on the first copy: while it still owns it,
+    later copies just swap its internal buffer. Pasting gets the new text, but no
+    "owner changed" event fires, so clipboard managers (and the Wayland clipboard
+    behind Xwayland) never notice. Giving up ownership first makes Tk claim it again.
+    """
+    # Only matters on X11; harmless elsewhere, but never let it block the copy.
+    try:
+        widget.selection_clear(selection="CLIPBOARD")
+    except tk.TclError:
+        pass
+
+    widget.clipboard_clear()
+    widget.clipboard_append(text)
+
+
 class FlatButton(tk.Label):
     """A flat, themed, mouse-driven button built on a Label.
 

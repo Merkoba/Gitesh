@@ -26,7 +26,7 @@ from gitesh.theme import (
     STATUS_COLORS,
     Colors,
 )
-from gitesh.widgets.common import FlatButton
+from gitesh.widgets.common import FlatButton, copy_to_clipboard
 from gitesh.widgets.dialogs import Modal
 
 # Text tags of the commit list (status letters use "status_<letter>").
@@ -301,8 +301,7 @@ class UnpushedDialog(Modal):
 
     def copy(self) -> None:
         """Copy every changed path, once each, one per line."""
-        self.clipboard_clear()
-        self.clipboard_append("\n".join(unique_files(self.commits)))
+        copy_to_clipboard(self, "\n".join(unique_files(self.commits)))
 
 
 def show_unpushed(

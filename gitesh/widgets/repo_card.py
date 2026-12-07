@@ -166,7 +166,7 @@ class RepoCard(tk.Frame):
         # border, so the bright button doesn't look taller than the entry.
         self.primary_button.pack(side="right", fill="y", padx=(6, 0), pady=ENTRY_BORDER + 1)
 
-        self.message = PlaceholderEntry(message_row, placeholder="Message (Enter to commit)")
+        self.message = PlaceholderEntry(message_row, placeholder="Message (Enter to commit)", focus_ring=False)
         self.message.pack(side="left", fill="x", expand=True)
         self.message.bind("<Return>", self.on_enter_key)
         self.message.bind("<KP_Enter>", self.on_enter_key)

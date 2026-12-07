@@ -40,6 +40,14 @@ class Sidebar(tk.Frame):
         FlatButton(self.empty, "Add a repository", on_add, kind="accent", font=FONT_UI_BOLD, padx=16, pady=6).pack(pady=(16, 0))
         self.cards: list[RepoCard] = []
 
+        # Clicking the pane's background takes the focus away from a message box.
+        for widget in (self, header, self.scroll.canvas, self.container):
+            widget.bind("<Button-1>", self.take_focus, add="+")
+
+    def take_focus(self, _event: tk.Event[tk.Misc]) -> None:
+        """Move the keyboard focus to the pane itself (the window still gets its keys)."""
+        self.focus_set()
+
     def show_cards(self, cards: list[RepoCard]) -> None:
         """Display the given cards in order."""
         for card in self.cards:

@@ -108,6 +108,7 @@ toast.py              ToastManager: bottom-right notifications with an optional 
                       and an optional on_click for the whole body (push toast opens the commit).
 menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget).
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
+                      Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, Tag, ↻, ⋯),
                       message entry (Up/Down = message history) + Commit/Push (N) button, info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).

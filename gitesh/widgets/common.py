@@ -140,7 +140,10 @@ ENTRY_BORDER = 1
 class PlaceholderEntry(tk.Entry):
     """A themed single-line input that shows a dim hint while empty."""
 
-    def __init__(self, master: tk.Misc, placeholder: str = "", font: str = FONT_UI) -> None:
+    def __init__(self, master: tk.Misc, placeholder: str = "", font: str = FONT_UI, focus_ring: bool = True) -> None:
+        # Without a focus ring the border keeps its idle color while focused.
+        self.focus_color = Colors.accent if focus_ring else Colors.border
+
         super().__init__(
             master,
             font=font,
@@ -152,7 +155,7 @@ class PlaceholderEntry(tk.Entry):
             bd=ENTRY_PADDING,
             highlightthickness=ENTRY_BORDER,
             highlightbackground=Colors.border,
-            highlightcolor=Colors.accent,
+            highlightcolor=self.focus_color,
             selectbackground=Colors.select,
             selectforeground=Colors.text_bright,
         )
@@ -216,7 +219,7 @@ class PlaceholderEntry(tk.Entry):
 
     def end_flash(self) -> None:
         self.flash_job = None
-        self.configure(highlightbackground=Colors.border, highlightcolor=Colors.accent)
+        self.configure(highlightbackground=Colors.border, highlightcolor=self.focus_color)
 
     def on_focus_in(self, _event: tk.Event[tk.Misc]) -> None:
         self.hide_placeholder()

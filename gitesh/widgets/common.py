@@ -5,6 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import ClassVar
 
 from gitesh.theme import FONT_UI, FONT_UI_SMALL, Colors
 
@@ -290,15 +291,62 @@ class PlaceholderEntry(tk.Entry):
         self.show_placeholder()
 
 
+# Bind tag every widget with a tooltip gets, placed before its own tags.
+# Tk runs only the most specific binding per tag, so the widget's own
+# <ButtonPress-1> or <Button-1> would hide a plain <ButtonPress> bound on it:
+# a separate tag makes the tooltip see every event whatever the widget binds.
+TOOLTIP_TAG = "GiteshTooltip"
+
+
+def tooltip_event(path: str, kind: str, mode: str = "") -> None:
+    """Pass a Tk event on the TOOLTIP_TAG bindings to the widget's Tooltip."""
+    tooltip = Tooltip.instances.get(path)
+
+    if tooltip is None:
+        return
+
+    if kind == "enter":
+        tooltip.on_enter(mode)
+    elif kind == "leave":
+        tooltip.on_leave(mode)
+    elif kind == "press":
+        tooltip.on_press()
+    else:
+        tooltip.on_destroy()
+
+
+def add_tooltip_bindings(widget: tk.Widget) -> None:
+    """Put TOOLTIP_TAG on the widget, binding the tag once per Tk interpreter."""
+    if not widget.bind_class(TOOLTIP_TAG):
+        root = widget.nametowidget(".")
+
+        # tkinter's Event has no Enter/Leave mode, so the command gets Tk's %m directly.
+        command = root.register(tooltip_event)
+        root.bind_class(TOOLTIP_TAG, "<Enter>", f"{command} %W enter %m")
+        root.bind_class(TOOLTIP_TAG, "<Leave>", f"{command} %W leave %m")
+        root.bind_class(TOOLTIP_TAG, "<ButtonPress>", f"{command} %W press")
+        root.bind_class(TOOLTIP_TAG, "<Destroy>", f"{command} %W destroy")
+
+    tags = widget.bindtags()
+
+    if TOOLTIP_TAG not in tags:
+        widget.bindtags((TOOLTIP_TAG, *tags))
+
+
 class Tooltip:
     """A small hint shown when hovering a widget for a moment.
 
     on_hover runs as soon as the pointer enters, so a hint that needs a git call
     can start it and deliver the text with set_text(). Empty text shows nothing.
     delay_ms is shared by every tooltip (the tooltip_delay setting, set by the app).
+    Clicking the widget aborts the hint, and it stays off until the pointer
+    really leaves and comes back.
     """
 
     delay_ms = 1000
+
+    # The tooltip of each widget, by Tk path name, for the shared bindings.
+    instances: ClassVar[dict[str, Tooltip]] = {}
 
     def __init__(
         self,
@@ -312,12 +360,36 @@ class Tooltip:
         self.job: str | None = None
         self.window: tk.Toplevel | None = None
         self.label: tk.Label | None = None
-        widget.bind("<Enter>", self.schedule, add="+")
-        widget.bind("<Leave>", self.hide, add="+")
-        widget.bind("<ButtonPress>", self.hide, add="+")
-        widget.bind("<Destroy>", self.hide, add="+")
+        self.clicked = False
+        Tooltip.instances[str(widget)] = self
+        add_tooltip_bindings(widget)
 
-    def schedule(self, _event: tk.Event[tk.Misc]) -> None:
+    def on_enter(self, mode: str) -> None:
+        # Menus and dialogs opened by a click grab the pointer, and closing them
+        # sends an Enter with mode NotifyUngrab while the pointer never left, so
+        # only a normal Enter (a real new hover) clears the click suppression.
+        if mode == "NotifyNormal":
+            self.clicked = False
+
+        if not self.clicked:
+            self.schedule()
+
+    def on_leave(self, mode: str) -> None:
+        if mode == "NotifyNormal":
+            self.clicked = False
+
+        self.hide()
+
+    def on_press(self) -> None:
+        """Abort the hint: the user knows what the widget does."""
+        self.clicked = True
+        self.hide()
+
+    def on_destroy(self) -> None:
+        self.hide()
+        Tooltip.instances.pop(str(self.widget), None)
+
+    def schedule(self) -> None:
         self.cancel()
         self.job = self.widget.after(Tooltip.delay_ms, self.show)
 

@@ -31,8 +31,8 @@ LICENSE               Dual license statement (GPLv3 or commercial, contact@merko
 LICENSE-GPL3          Full GPLv3 text.
 AGENTS.md             Rules for AI agents: style, blank lines, checks.
 CODEBASE_MAP.txt      This file.
-utils/check2.sh       ruff check + mypy --strict + pyright (no formatting). Use this one.
-utils/check.sh        Same but runs `ruff format` first (don't use, see AGENTS.md).
+utils/check2.sh       ruff check + mypy --strict + pyright (no formatting).
+utils/check.sh        Same but runs `ruff format` first.
 utils/fix.sh          ruff format + ruff check --fix + type checks.
 utils/tag.sh          Tag the Gitesh repo itself with its commit count and push the tag.
 utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.

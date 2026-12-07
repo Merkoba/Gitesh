@@ -191,32 +191,24 @@ class RepoActions:
         )
 
     def fetch(self, path: str) -> None:
-        state = self.state(path)
+        """Fetch the repo. No toast on success: the card refreshes when it ends."""
 
-        if state is not None:
-            name = state.entry.name
-
-            self.app.run_repo_task(
-                path,
-                "Fetching…",
-                lambda: git.fetch(path),
-                lambda _r: self.app.toasts.show(f"Fetched {name}", "success"),
-                "Fetch failed",
-            )
+        self.app.run_repo_task(
+            path,
+            "Fetching…",
+            lambda: git.fetch(path),
+            error_title="Fetch failed",
+        )
 
     def pull(self, path: str) -> None:
-        state = self.state(path)
+        """Pull the repo. No toast on success: the card refreshes when it ends."""
 
-        if state is not None:
-            name = state.entry.name
-
-            self.app.run_repo_task(
-                path,
-                "Pulling…",
-                lambda: git.pull(path),
-                lambda _r: self.app.toasts.show(f"Pulled {name}", "success"),
-                "Pull failed",
-            )
+        self.app.run_repo_task(
+            path,
+            "Pulling…",
+            lambda: git.pull(path),
+            error_title="Pull failed",
+        )
 
     # ----- Tag -----
 
@@ -432,7 +424,6 @@ class RepoActions:
     def copy_text(self, text: str) -> None:
         self.app.root.clipboard_clear()
         self.app.root.clipboard_append(text)
-        self.app.toasts.show("Copied to the clipboard", "info", timeout_ms=2000)
 
     def open_file(self, target: DiffTarget, line: int) -> None:
         """Open the shown file in the configured editor."""
@@ -483,7 +474,6 @@ class RepoActions:
             return
 
         self.app.apply_settings(settings)
-        self.app.toasts.show(f"Added {settings.repos[-1].name}", "success")
 
     def remove_repo(self, path: str) -> None:
         """Remove a repo's [[repo]] block from the settings file, after a confirm."""
@@ -501,4 +491,3 @@ class RepoActions:
             return
 
         self.app.apply_settings(settings)
-        self.app.toasts.show(f"Removed {state.entry.name} from the list", "info")

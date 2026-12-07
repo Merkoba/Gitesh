@@ -327,11 +327,7 @@ class App:
         self.poll_now()
 
     def open_settings(self) -> None:
-        SettingsWindow(self.root, on_saved=self.on_settings_saved).show_settings()
-
-    def on_settings_saved(self, settings: Settings) -> None:
-        self.apply_settings(settings)
-        self.toasts.show("Settings saved", "success", timeout_ms=2500)
+        SettingsWindow(self.root, on_saved=self.apply_settings).show_settings()
 
     def sync_repos(self) -> None:
         """Create, update, reorder and destroy cards to match settings.repos."""

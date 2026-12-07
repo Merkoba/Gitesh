@@ -47,7 +47,14 @@ class TaskRunner:
         threading.Thread(target=worker, daemon=True).start()
 
     def pump(self) -> None:
-        """Run the callbacks queued by worker threads, then reschedule."""
+        """Reschedule, then run the callbacks queued by worker threads.
+
+        Rescheduling first matters: a callback can open a modal dialog, which
+        runs a nested event loop until it's closed. Without a pending pump,
+        every other result (polls, diff loads) would wait for that dialog.
+        """
+        self.root.after(PUMP_INTERVAL_MS, self.pump)
+
         while True:
             try:
                 callback = self.pending.get_nowait()
@@ -58,5 +65,3 @@ class TaskRunner:
                 callback()
             except Exception:  # keep the loop alive no matter what
                 traceback.print_exc()
-
-        self.root.after(PUMP_INTERVAL_MS, self.pump)

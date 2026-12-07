@@ -235,7 +235,7 @@ class RepoCard(tk.Frame):
         if not idle:
             self.primary_button.set_text(self.busy_text or "")
             self.primary_button.set_enabled(False)
-        elif status is not None and not status.error and status.ahead > 0 and status.has_remote:
+        elif status is not None and not status.error and status.ahead > 0 and status.has_remote and status.branch != "(detached)":
             self.primary_button.set_text(f"Push ({status.ahead})")
             self.primary_button.set_enabled(True)
         else:
@@ -260,7 +260,9 @@ class RepoCard(tk.Frame):
             text, color = f"{status.behind} incoming commit(s). Use ⋯ → Pull.", Colors.warning
         elif not status.has_remote:
             text = "No remote configured"
-        elif status.upstream is None and status.branch != "(detached)":
+        elif status.branch == "(detached)":
+            text = "Detached HEAD: check out a branch to push."
+        elif status.upstream is None:
             text = "Branch not published yet. Push will set the upstream."
 
         self.info_label.configure(text=text, fg=color)

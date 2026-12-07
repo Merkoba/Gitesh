@@ -125,6 +125,10 @@ class DiffPane(tk.Frame):
         self.on_navigate_file = on_navigate_file
         self.target: DiffTarget | None = None
         self.history: list[HistoryEntry] | None = None
+
+        # Set when the file changed while an older version is shown: the next load refetches the history.
+        self.history_stale = False
+
         self.position = 0
         self.default_mode = "full"
         self.mode = "full"
@@ -330,7 +334,7 @@ class DiffPane(tk.Frame):
         if self.position == 0:
             self.load(keep_view=True, refresh_history=True)
         else:
-            self.history = None
+            self.history_stale = True
 
     def clear(self) -> None:
         """Show nothing (e.g. after the repo was removed)."""
@@ -355,7 +359,8 @@ class DiffPane(tk.Frame):
 
         self.generation += 1
         generation = self.generation
-        history = None if refresh_history else self.history
+        history = None if refresh_history or self.history_stale else self.history
+        self.history_stale = False
         position = self.position
         mode = self.mode
         context = self.context_lines
@@ -391,7 +396,12 @@ class DiffPane(tk.Frame):
             if generation == self.generation:
                 self.loading = False
                 self.pending_land = None
+
+                # Forget the previous document, or Up/Down would navigate its changes.
+                self.doc = None
+
                 self.clear_text()
+                self.update_controls()
                 self.show_notice(f"Could not load this file:\n{exc}")
 
         self.loading = True
@@ -531,6 +541,11 @@ class DiffPane(tk.Frame):
             state = STATUS_LABELS.get(target.change.status, "Changed") if target.change else "No uncommitted changes"
             count = f"  ·  {len(history)} commit(s) touched this file" if self.history is not None else ""
             self.info_label.configure(text=f"Now  ·  Working copy  ·  {state}{count}")
+            return
+
+        # Only while the history is being (re)loaded.
+        if self.position > len(history):
+            self.info_label.configure(text=f"Version {self.position}")
             return
 
         entry = history[self.position - 1]

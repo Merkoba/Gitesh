@@ -24,8 +24,8 @@ MIN_VIEW_PX = 10
 PRIORITY = {"": 0, "ctx": 1, "hunk": 2, "del": 3, "add": 4}
 
 ROW_COLORS = {
-    "add": (Colors.minimap_add_bg, Colors.minimap_add, "#5f8f4e"),
-    "del": (Colors.minimap_del_bg, Colors.minimap_del, "#9d4b5c"),
+    "add": (Colors.minimap_add_bg, Colors.minimap_add, Colors.minimap_add_text),
+    "del": (Colors.minimap_del_bg, Colors.minimap_del, Colors.minimap_del_text),
     "hunk": (Colors.minimap_hunk, "", Colors.minimap_text),
 }
 

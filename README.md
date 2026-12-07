@@ -27,7 +27,8 @@ tested.
 - **Commit / Push**: type a message and press Enter to commit *all* changes
   (untracked files included, no staging). The **Push** button next to the
   box only pushes: it reads **Push (N)** while there are unpushed commits,
-  and is disabled when there's nothing to push or no remote. The first push
+  and is disabled when there's nothing to push, no remote, or a detached
+  HEAD. The first push
   of a new branch sets its upstream. Click the "pushed" notification to
   open the pushed commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the

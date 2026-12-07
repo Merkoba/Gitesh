@@ -82,8 +82,10 @@ class Colors:
     minimap_text = "#363c48"
     minimap_add = "#9ece6a"
     minimap_add_bg = "#284a33"
+    minimap_add_text = "#5f8f4e"
     minimap_del = "#f7768e"
     minimap_del_bg = "#552a35"
+    minimap_del_text = "#9d4b5c"
     minimap_hunk = "#3d5a99"
 
     # Scrollbars

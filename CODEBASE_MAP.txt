@@ -31,7 +31,6 @@ LICENSE               Dual license statement (GPLv3 or commercial, contact@merko
 LICENSE-GPL3          Full GPLv3 text.
 AGENTS.md             Rules for AI agents: style, blank lines, checks.
 CODEBASE_MAP.txt      This file.
-prompt.txt            The original feature request.
 utils/check2.sh       ruff check + mypy --strict + pyright (no formatting). Use this one.
 utils/check.sh        Same but runs `ruff format` first (don't use, see AGENTS.md).
 utils/fix.sh          ruff format + ruff check --fix + type checks.
@@ -77,7 +76,7 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
                       FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
                       ahead count without upstream, mtimes), commit_all, push, fetch, pull,
-                      commit_count, tag_exists, create_and_push_tag, discard_changes,
+                      unpushed_count (asked right before push/tag), commit_count, tag_exists, create_and_push_tag, discard_changes,
                       LastCommit / last_commit() / undo_last_commit() (reset --mixed HEAD~1, checks HEAD),
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page),
@@ -108,7 +107,8 @@ window_state.py       WindowState + load/save of <state dir>/window.json. App.re
                       applies it at startup; save_window() stores it (frame offset corrected, skipped if
                       unchanged) 1 s after the last move/resize/sash drag (debounced) and on quit.
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
-                      on the Tk thread through a queue pumped with after().
+                      on the Tk thread through a queue pumped with after() (rescheduled before draining,
+                      so a modal dialog opened by a callback doesn't stall the other results).
 theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, SYNTAX_COLORS, named font constants
                       (FONT_UI, FONT_MONO, ...), Fonts (creates and reconfigures them),
                       setup_styles() (dark Tk palette, thin ttk scrollbars).
@@ -130,7 +130,8 @@ dialogs.py            Modal base (centered, grabs input, restores a parent's gra
                       show_error() (with copyable command output).
 toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
                       and an optional on_click for the whole body (push toast opens the commit).
-menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget).
+menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget; the
+                      previous popup is destroyed when a new one opens).
 sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
                       Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while

@@ -98,15 +98,17 @@ class RepoActions:
 
         status = state.status
         has_upstream = status is not None and status.upstream is not None
-        count = status.ahead if status else 0
 
-        def work() -> str | None:
+        # The count is taken in the worker: the status can predate a commit (push_on_commit).
+        def work() -> tuple[int, str | None]:
+            count = git.unpushed_count(path, has_upstream)
             git.push(path, has_upstream)
 
             # Look up the pushed commit's web page here, still in the worker thread.
-            return git.head_commit_web_url(path)
+            return count, git.head_commit_web_url(path)
 
-        def done(commit_url: str | None) -> None:
+        def done(result: tuple[int, str | None]) -> None:
+            count, commit_url = result
             pushed = plural(count, "commit") if count else "Branch"
             on_click = None if commit_url is None else lambda: self.open_url(commit_url, path)
             message = f"{state.entry.name}: {pushed} pushed"
@@ -181,21 +183,20 @@ class RepoActions:
         if state is None:
             return
 
-        def check() -> tuple[str, str, bool]:
+        status = state.status
+        has_upstream = status is not None and status.upstream is not None
+
+        def check() -> tuple[str, str, bool, int]:
             remote = git.preferred_remote(path)
             name = str(git.commit_count(path))
-            return name, remote, git.tag_exists(path, name, remote)
+            return name, remote, git.tag_exists(path, name, remote), git.unpushed_count(path, has_upstream)
 
-        def checked(result: tuple[str, str, bool]) -> None:
-            name, remote, exists = result
+        def checked(result: tuple[str, str, bool, int]) -> None:
+            name, remote, exists, ahead = result
 
             if exists:
                 self.app.toasts.show(f"Tag {name} already exists in {state.entry.name}. Nothing done.", "warning")
                 return
-
-            status = state.status
-            ahead = status.ahead if status else 0
-            has_upstream = status is not None and status.upstream is not None
 
             if not ask_confirm(self.app.root, confirms.create_tag(state.entry.name, name, ahead)):
                 return

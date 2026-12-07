@@ -274,8 +274,8 @@ def web_url(remote_url: str) -> str | None:
         if not scheme.startswith("http"):
             host = host.split(":")[0]
             scheme = "https"
-    elif "://" not in url and ":" in url and "/" not in url.partition(":")[0]:
-        # scp-like syntax: [user@]host:path
+    elif "://" not in url and ":" in url and "/" not in url.partition(":")[0] and len(url.partition(":")[0]) > 1:
+        # scp-like syntax: [user@]host:path (a single letter before ":" is a Windows drive, like C:/repos)
         host, _, path = url.partition(":")
         host = host.rpartition("@")[2]
         scheme = "https"
@@ -359,6 +359,19 @@ def commit_all(repo: str, message: str) -> None:
     """Stage everything (including untracked files) and commit."""
     run_git(repo, ["add", "-A"])
     run_git(repo, ["commit", "-m", message])
+
+
+def unpushed_count(repo: str, has_upstream: bool) -> int:
+    """Commits on HEAD that the upstream (or, without one, any remote branch) doesn't have yet.
+
+    Asked right before pushing or tagging, since a status snapshot can predate a commit.
+    """
+    args = ["rev-list", "--count", "@{upstream}..HEAD"] if has_upstream else ["rev-list", "--count", "HEAD", "--not", "--remotes"]
+
+    try:
+        return int(run_git(repo, args).strip() or 0)
+    except (GitError, ValueError):
+        return 0
 
 
 def push(repo: str, has_upstream: bool) -> None:

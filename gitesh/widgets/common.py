@@ -41,7 +41,12 @@ def pointer_inside(widget: tk.Misc) -> bool:
     except (tk.TclError, KeyError):
         return False
 
-    return under is not None and str(under).startswith(str(widget))
+    if under is None:
+        return False
+
+    # Compare whole path parts, so ".!frame2" doesn't match ".!frame23".
+    name = str(widget)
+    return str(under) == name or str(under).startswith(name + ".")
 
 
 class FlatButton(tk.Label):

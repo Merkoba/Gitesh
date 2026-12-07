@@ -350,14 +350,16 @@ class App:
                 self.schedule_poll(self.poll_delay())
 
         def done(results: dict[str, RepoStatus]) -> None:
-            for path, status in results.items():
-                self.apply_status(path, status, generations[path])
+            # finish() must run even if applying a status fails, or polling would stop for good.
+            try:
+                for path, status in results.items():
+                    self.apply_status(path, status, generations[path])
 
-            if self.first_poll:
-                self.first_poll = False
-                self.show_first_file()
-
-            finish()
+                if self.first_poll:
+                    self.first_poll = False
+                    self.show_first_file()
+            finally:
+                finish()
 
         def failed(exc: Exception) -> None:
             sys.stderr.write(f"gitesh: status poll failed: {exc}\n")

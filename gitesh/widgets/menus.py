@@ -9,6 +9,9 @@ from typing import Literal
 
 from gitesh.theme import FONT_UI, Colors
 
+# The menu shown by the last popup_menu() call, destroyed by the next one.
+last_popup: list[tk.Menu] = []
+
 
 @dataclass
 class MenuItem:
@@ -57,7 +60,16 @@ def build_menu(parent: tk.Misc, items: list[MenuItem]) -> tk.Menu:
 
 def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
     """Show a menu right below the anchor widget, aligned to its right edge."""
+    # A popup can't be destroyed right after tk_popup (it returns while the menu is
+    # still open on X11), so the previous one is destroyed here instead of piling up.
+    for old in last_popup:
+        try:
+            old.destroy()
+        except tk.TclError:
+            pass
+
     menu = build_menu(anchor, items)
+    last_popup[:] = [menu]
     menu.update_idletasks()
     x = anchor.winfo_rootx() + anchor.winfo_width() - menu.winfo_reqwidth()
     y = anchor.winfo_rooty() + anchor.winfo_height() + 2

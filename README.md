@@ -5,9 +5,25 @@
 A mouse-driven git overview for the repositories you work on, made with Python and Tkinter.
 
 Gitesh shows the changes of several repositories side by side, like the VS Code
-source control panel, but as its own app. It covers a personal workflow:
-look at changes, commit them with a short message, push when ready, tag, and
-discard what you don't want. It doesn't try to cover every git feature.
+source control panel, but as its own app.
+
+## Opinionated by design
+
+Gitesh is built around one person's workflow: the dev's (madprops). Each
+feature is there because madprops needed it, and works the way madprops
+wanted it to.
+
+It is not a full git client. There's no staging area, no interactive
+rebase, no merge conflict editor, no branch graph, and no attempt to wrap
+every git command in a button. The workflow it does cover is short: look at
+what changed across several repositories, commit everything with a quick
+message, push when ready, tag a release, and throw away what you don't
+want. For anything else, there's the terminal.
+
+If you work like madprops, keeping a handful of repositories that you
+commit to often and with little ceremony, Gitesh should feel right. If you
+need fine control over history, a general-purpose git client is a better
+fit.
 
 Made on and for Linux. It also runs on Windows and macOS (data folders,
 opening files and links, sounds and notifications adapt), but those are less

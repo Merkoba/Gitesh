@@ -58,6 +58,7 @@ app.py                App: main window and controller.
                           picks the next/previous changed file across expanded cards (wrap_sound when it wraps).
 actions.py            RepoActions: commit, push (notify_push(): desktop notification on success/failure
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (count -> confirm -> push -> tag),
+                      undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
                       (remote web page in the browser), open_url, copy_text,
@@ -71,6 +72,7 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
                       ahead count without upstream, mtimes), commit_all, push, fetch, pull,
                       commit_count, tag_exists, create_and_push_tag, discard_changes,
+                      LastCommit / last_commit() / undo_last_commit() (reset --mixed HEAD~1, checks HEAD),
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, web_url() / remote_web_url() (remote URL -> https page),
                       head_commit_web_url() (HEAD's /commit/<sha> page, for the push toast).
@@ -94,7 +96,7 @@ theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, nam
                       (FONT_UI, FONT_MONO, ...), Fonts (creates and reconfigures them),
                       setup_styles() (dark Tk palette, thin ttk scrollbars).
 confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
-                      create_tag, remove_repo, restore_defaults, discard_edits.
+                      create_tag, undo_commit, remove_repo, restore_defaults, discard_edits.
 
 
 gitesh/widgets/

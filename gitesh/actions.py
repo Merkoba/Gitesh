@@ -36,6 +36,20 @@ def error_summary(exc: Exception, limit: int = 200) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def undo_refusal(name: str, commit: git.LastCommit) -> str | None:
+    """Why the last commit can't be undone from Gitesh, or None if it can."""
+    if commit.parents == 0:
+        return f"The first commit of {name} can't be undone"
+
+    if commit.parents > 1:
+        return f"The last commit of {name} is a merge. Undo it from the command line."
+
+    if commit.pushed:
+        return f"The last commit of {name} is already pushed. Undoing it would need a force push."
+
+    return None
+
+
 class RepoActions:
     """Implements every repository action. Owned by App."""
 
@@ -114,6 +128,37 @@ class RepoActions:
         """Desktop notification for a push outcome, only when enabled and the window is unfocused."""
         if self.app.settings.notify_on_push and not self.app.is_focused():
             editor.notify(title, body, str(ICON_PATH))
+
+    def undo_commit(self, path: str) -> None:
+        """Undo the last commit after a confirm, keeping its changes. Pushed commits are refused."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        name = state.entry.name
+
+        def checked(commit: git.LastCommit | None) -> None:
+            if commit is None:
+                self.app.toasts.show(f"{name} has no commits", "warning")
+                return
+
+            refusal = undo_refusal(name, commit)
+
+            if refusal is not None:
+                self.app.toasts.show(refusal, "warning")
+                return
+
+            if not ask_confirm(self.app.root, confirms.undo_commit(name, commit.short, commit.subject)):
+                return
+
+            def done(_result: None) -> None:
+                state.card.restore_message(commit.subject)
+                self.app.toasts.show(f"Undid commit {commit.short} in {name}. Its changes are back.", "success")
+
+            self.app.run_repo_task(path, "Undoing commit…", lambda: git.undo_last_commit(path, commit.sha), done, "Undo commit failed")
+
+        self.app.run_repo_task(path, "Checking commit…", lambda: git.last_commit(path), checked, "Undo commit failed")
 
     def fetch(self, path: str) -> None:
         state = self.state(path)
@@ -240,6 +285,7 @@ class RepoActions:
         """Items of a repo's ⋯ menu. Add new repo actions here."""
         state = self.state(path)
         busy = state is None or state.busy
+        has_head = state is not None and state.status is not None and state.status.has_head
         batches = self.app.discards.for_repo(path)
 
         undo_items = [MenuItem(batch.describe(), command=self.undo_command(batch.batch_id)) for batch in batches]
@@ -253,6 +299,7 @@ class RepoActions:
             MenuItem("Open repo", command=lambda: self.open_remote(path)),
             MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
+            MenuItem("Undo last commit…", command=lambda: self.undo_commit(path), enabled=has_head and not busy),
             MenuItem("Undo discard", children=undo_items, enabled=bool(undo_items) and not busy),
             MenuItem(separator=True),
             MenuItem("Remove from list…", command=lambda: self.remove_repo(path), danger=True),

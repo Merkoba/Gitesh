@@ -55,8 +55,12 @@ Linux only.
   and pushes it, after a confirmation. Unpushed commits are pushed first.
   If the tag already exists, nothing happens.
 - **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
-  page, e.g. on GitHub), Copy path, Undo discard,
+  page, e.g. on GitHub), Copy path, Undo last commit, Undo discard,
   Remove from list.
+- **Undo last commit** (⋯ menu): removes the last commit after a
+  confirmation and puts its changes back in the working tree, uncommitted.
+  Its message goes back into the message box. Commits that are already
+  pushed, merge commits and the first commit of a repository are refused.
 - **Live updates**: repositories are checked every couple of seconds while
   the window is focused, and right away when you come back to it. Each card
   also has its own **↻** refresh button.

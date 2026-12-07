@@ -311,6 +311,46 @@ def head_commit_web_url(repo: str) -> str | None:
         return None
 
 
+@dataclass
+class LastCommit:
+    """The HEAD commit, as seen by "Undo last commit"."""
+
+    sha: str
+    short: str
+    subject: str
+    parents: int
+    pushed: bool
+
+
+def last_commit(repo: str) -> LastCommit | None:
+    """Describe HEAD, or return None when the repository has no commits yet.
+
+    pushed means some remote-tracking branch already contains it (as of the
+    last fetch), so undoing it would rewrite published history.
+    """
+    raw = run_git(repo, ["log", "-1", "--format=%H%x00%h%x00%P%x00%s", "HEAD"], ok_codes=(0, 128))
+
+    if not raw.strip():
+        return None
+
+    sha, short, parents, subject = raw.rstrip("\n").split("\x00", 3)
+    pushed = bool(run_git(repo, ["branch", "-r", "--contains", sha]).strip())
+    return LastCommit(sha=sha, short=short, subject=subject, parents=len(parents.split()), pushed=pushed)
+
+
+def undo_last_commit(repo: str, sha: str) -> None:
+    """Remove the HEAD commit, keeping its changes in the working tree (git reset HEAD~1).
+
+    sha is the commit the user confirmed: if HEAD moved since then, nothing is done.
+    """
+    head = run_git(repo, ["rev-parse", "HEAD"]).strip()
+
+    if head != sha:
+        raise GitError(["reset", "HEAD~1"], "The last commit changed in the meantime. Nothing was undone.", 1)
+
+    run_git(repo, ["reset", "--mixed", f"{sha}~1"])
+
+
 def commit_all(repo: str, message: str) -> None:
     """Stage everything (including untracked files) and commit."""
     run_git(repo, ["add", "-A"])

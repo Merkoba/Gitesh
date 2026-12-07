@@ -81,3 +81,13 @@ def discard_edits() -> ConfirmSpec:
         confirm_text="Close without saving",
         danger=True,
     )
+
+
+def undo_commit(repo_name: str, short: str, subject: str) -> ConfirmSpec:
+    """Undoing the last (unpushed) commit."""
+    return ConfirmSpec(
+        title="Undo last commit",
+        message=f"Undo the last commit in {repo_name}?",
+        detail=f"{short}  {subject}\n\nThe commit is removed and its changes go back to the working tree, uncommitted.\nNothing is lost.",
+        confirm_text="Undo commit",
+    )

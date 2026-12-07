@@ -349,6 +349,12 @@ class RepoCard(tk.Frame):
         self.message.clear()
         self.history_index = -1
 
+    def restore_message(self, text: str) -> None:
+        """Put a message back in the box (after undoing a commit), unless something is typed."""
+        if not self.message.value().strip():
+            self.message.set_value(text)
+            self.history_index = -1
+
     def recall_message(self, step: int) -> str:
         """Move through the commit message history (step 1 = older, -1 = newer)."""
         history = self.handler.message_history(self.entry.path)

@@ -34,7 +34,6 @@ class Sidebar(tk.Frame):
             bg=Colors.panel,
             fg=Colors.accent,
             font=FONT_UI_TITLE,
-            cursor="hand2",
         )
 
         self.app_name.pack(side="left")
@@ -123,8 +122,8 @@ class Sidebar(tk.Frame):
             widget.bind("<Button-1>", self.take_focus, add="+")
 
     def hover_name(self, inside: bool) -> None:
-        """Brighten the clickable app name while the pointer is over it."""
-        self.app_name.configure(fg=Colors.accent_hover if inside else Colors.accent)
+        """Turn the clickable app name orange while the pointer is over it."""
+        self.app_name.configure(fg=Colors.title_hover if inside else Colors.accent)
 
     def take_focus(self, _event: tk.Event[tk.Misc]) -> None:
         """Move the keyboard focus to the pane itself (the window still gets its keys)."""

@@ -36,6 +36,7 @@ class Colors:
     accent_hover = "#93b4fa"
     accent_press = "#628be0"
     accent_text = "#0e1015"
+    title_hover = "#ff9e64"
     button = "#272b35"
     button_hover = "#323844"
     button_press = "#3b4250"

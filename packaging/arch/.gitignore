@@ -1,0 +1,5 @@
+# makepkg output: the cloned sources, build folders and built packages.
+gitesh/
+src/
+pkg/
+*.pkg.tar.*

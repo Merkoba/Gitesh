@@ -155,7 +155,8 @@ system or home-manager packages.
 
 A `PKGBUILD` for the AUR (`gitesh-git`, built from the latest commit) is in
 `packaging/arch`. It installs the `gitesh` command, the launcher entry and the
-icon, with tkinter and git as dependencies. Without an AUR helper:
+icon, with tkinter and git as dependencies. It builds the latest commit on
+GitHub, not your local checkout. Without an AUR helper:
 
 ```sh
 cd packaging/arch

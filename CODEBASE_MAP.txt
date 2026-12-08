@@ -29,6 +29,7 @@ pyproject.toml        Python package metadata (pipx / pip install): the `gitesh`
                       version read from gitesh/info.py, assets as package data. Keep its dependencies in sync.
 packaging/arch/PKGBUILD  AUR package (gitesh-git): wheel via python-build/installer, desktop entry generated
                       with desktop.build_desktop_entry(), icon in /usr/share/pixmaps.
+                      packaging/arch/.gitignore ignores makepkg's output there.
 run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
 flake.nix             Nix package (nix run), app and dev shell (python+tkinter+platformdirs+pygments+pillow, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
                       pythonFor = the app's Python, pythonDevFor = the dev shell's (adds pytest).
@@ -55,12 +56,14 @@ gitesh/  (core, no widgets except app.py)
 -------
 __init__.py           Package docstring only.
 __main__.py           `python -m gitesh`: calls cli.main().
-cli.py                Command line (argparse): --version, --install-desktop, --uninstall-desktop, else starts
+cli.py                Command line (argparse): --version, --install-desktop / --uninstall-desktop (Linux only,
+                      mutually exclusive), else starts
                       app.main(). Imports the Tk app only when starting it.
 desktop.py            Linux launcher entry for non-Nix installs: install_desktop_entry() writes
                       ~/.local/share/applications/gitesh.desktop and copies the icon to the data folder,
                       uninstall_desktop_entry(), build_desktop_entry() / quote_exec_arg() (Exec quoting),
-                      launch_command() (installed script, or python + main.py from the source tree),
+                      launch_command() (installed script, or python + main.py from the source tree;
+                      `python -m gitesh` maps to the checkout's main.py or -m),
                       is_nix_store() (refuses the install there: the Nix package has its own entry).
 info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION, ICON_PATH,
                       About credits (DESCRIPTION, AUTHOR, YEAR, LICENSE_NAME, CONTACT, HOMEPAGE).
@@ -263,11 +266,12 @@ repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk, starting
 tests/  (pytest, run with utils/test.sh; no Tk windows)
 ------
 __init__.py           Package docstring only.
-test_cli.py           Flag parsing, --version, unknown flags.
+test_cli.py           Flag parsing, --version, exclusive desktop flags, unknown flags.
 test_clock.py         clock_text() hours, am/pm, seconds, CLOCK_WIDTH.
 test_activity.py      merge_events(), day_label(), summary_text(), activity_lines(), ActivityCache, activity_key().
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
-test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in a temp XDG_DATA_HOME.
+test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in tmp_path
+                      (system.data_dir / applications_dir patched).
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text(), guess_projects_folder().

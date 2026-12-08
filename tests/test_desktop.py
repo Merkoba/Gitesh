@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gitesh import desktop
+from gitesh import desktop, system
 
 
 def test_quote_plain_arg() -> None:
@@ -51,17 +51,29 @@ def test_build_entry_icon_name() -> None:
     assert "Icon=gitesh\n" in text
 
 
-def test_launch_command_installed_script() -> None:
-    assert desktop.launch_command("/home/u/.local/bin/gitesh", "/usr/bin/python3") == [
-        "/home/u/.local/bin/gitesh",
+def test_launch_command_installed_script(tmp_path: Path) -> None:
+    script = tmp_path / "bin" / "gitesh"
+    assert desktop.launch_command(str(script), "python3") == [str(script)]
+
+
+def test_launch_command_source_tree(tmp_path: Path) -> None:
+    script = tmp_path / "main.py"
+    assert desktop.launch_command(str(script), "python3") == ["python3", str(script)]
+
+
+def test_launch_command_module_in_checkout(tmp_path: Path) -> None:
+    # `python -m gitesh` from a checkout: run its main.py, gitesh/__main__.py can't run as a file.
+    (tmp_path / "main.py").touch()
+    argv0 = tmp_path / "gitesh" / "__main__.py"
+    assert desktop.launch_command(str(argv0), "python3") == [
+        "python3",
+        str(tmp_path / "main.py"),
     ]
 
 
-def test_launch_command_source_tree() -> None:
-    assert desktop.launch_command("/src/gitesh/main.py", "/usr/bin/python3") == [
-        "/usr/bin/python3",
-        "/src/gitesh/main.py",
-    ]
+def test_launch_command_module_installed(tmp_path: Path) -> None:
+    argv0 = tmp_path / "site-packages" / "gitesh" / "__main__.py"
+    assert desktop.launch_command(str(argv0), "python3") == ["python3", "-m", "gitesh"]
 
 
 def test_launch_command_keeps_symlinks(tmp_path: Path) -> None:
@@ -79,14 +91,18 @@ def test_is_nix_store() -> None:
 
 
 def test_install_and_uninstall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    monkeypatch.setattr("sys.argv", ["/opt/bin/gitesh"])
+    # The folder functions themselves: XDG_DATA_HOME isn't used on macOS or Windows.
+    monkeypatch.setattr(system, "data_dir", lambda: tmp_path / "gitesh")
+    monkeypatch.setattr(system, "applications_dir", lambda: tmp_path / "applications")
+
+    script = tmp_path / "bin" / "gitesh"
+    monkeypatch.setattr("sys.argv", [str(script)])
     entry = desktop.install_desktop_entry()
     icon = tmp_path / "gitesh" / "gitesh.png"
     assert entry == tmp_path / "applications" / "gitesh.desktop"
     assert icon.is_file()
     text = entry.read_text()
-    assert "Exec=/opt/bin/gitesh\n" in text
+    assert f"Exec={desktop.quote_exec_arg(str(script))}\n" in text
     assert f"Icon={icon}\n" in text
     assert desktop.uninstall_desktop_entry() == [entry, icon]
     assert not entry.exists()

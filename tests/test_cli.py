@@ -22,6 +22,13 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert VERSION in capsys.readouterr().out
 
 
+def test_desktop_flags_exclusive() -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main(["--install-desktop", "--uninstall-desktop"])
+
+    assert exit_info.value.code == 2
+
+
 def test_unknown_flag() -> None:
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["--nope"])

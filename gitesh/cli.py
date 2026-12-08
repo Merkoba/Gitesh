@@ -14,13 +14,18 @@ from gitesh.system import IS_MAC, IS_WINDOWS
 
 
 def write_out(text: str) -> None:
-    """Print a line to stdout (print() is reserved for debugging by the linter)."""
-    sys.stdout.write(text + "\n")
+    """Print a line to stdout (print() is reserved for debugging by the linter).
+
+    The stream is None without a console (the gui-script on Windows runs pythonw).
+    """
+    if sys.stdout:
+        sys.stdout.write(text + "\n")
 
 
 def write_error(text: str) -> None:
-    """Print a line to stderr."""
-    sys.stderr.write(text + "\n")
+    """Print a line to stderr, if there is one."""
+    if sys.stderr:
+        sys.stderr.write(text + "\n")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -32,13 +37,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {VERSION}")
 
-    parser.add_argument(
+    # One job per run: both desktop flags together is an error.
+    desktop_flags = parser.add_mutually_exclusive_group()
+
+    desktop_flags.add_argument(
         "--install-desktop",
         action="store_true",
         help="add Gitesh to the app launchers (Linux, writes ~/.local/share/applications/gitesh.desktop)",
     )
 
-    parser.add_argument(
+    desktop_flags.add_argument(
         "--uninstall-desktop",
         action="store_true",
         help="remove the launcher entry added by --install-desktop",
@@ -47,10 +55,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def report_not_linux() -> bool:
+    """Report and return True on Windows and macOS, where the desktop flags don't apply."""
+    if IS_WINDOWS or IS_MAC:
+        write_error("The desktop entry flags are for Linux app launchers only.")
+        return True
+
+    return False
+
+
 def install_desktop() -> int:
     """Run --install-desktop. Returns the exit code."""
-    if IS_WINDOWS or IS_MAC:
-        write_error("--install-desktop is for Linux app launchers only.")
+    if report_not_linux():
         return 1
 
     if desktop.is_nix_store(desktop.launch_command(sys.argv[0], sys.executable)):
@@ -69,6 +85,9 @@ def install_desktop() -> int:
 
 def uninstall_desktop() -> int:
     """Run --uninstall-desktop. Returns the exit code."""
+    if report_not_linux():
+        return 1
+
     try:
         removed = desktop.uninstall_desktop_entry()
     except OSError as error:

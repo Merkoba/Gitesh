@@ -75,6 +75,16 @@ def launch_command(argv0: str, python: str) -> list[str]:
     """
     script = Path(argv0).absolute()
 
+    # `python -m gitesh`: running gitesh/__main__.py as a file can't import the
+    # package, so use the checkout's main.py, or -m when Gitesh is installed.
+    if script.name == "__main__.py":
+        main_script = script.parent.parent / "main.py"
+
+        if main_script.is_file():
+            return [python, str(main_script)]
+
+        return [python, "-m", APP_ID]
+
     if script.suffix == ".py":
         return [python, str(script)]
 

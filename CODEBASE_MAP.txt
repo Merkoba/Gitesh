@@ -85,8 +85,6 @@ actions.py            RepoActions: commit, push (confirm first if confirm_push, 
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
-                      push_hint (the Push button's tooltip, built in the background and cached per repo
-                      until HEAD / upstream / ahead change: hint_key()),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
                       menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
                       (remote web page in the browser), open_url, copy_text,
@@ -175,7 +173,7 @@ gitesh/widgets/
 __init__.py           Package docstring only.
 common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
                       ghost, ghost_danger, segment, segment_on), PlaceholderEntry (hint text,
-                      flash_error), Tooltip (on_hover + set_text() for hints built in the background;
+                      flash_error), Tooltip (set_text();
                       empty text shows nothing; Tooltip.delay_ms = tooltip_delay setting, set by App), pointer_inside(),
                       copy_to_clipboard() (re-claims ownership so clipboard managers see every copy).
 wheel.py              Global mouse wheel router: set_wheel_handler(widget, handler) and
@@ -196,14 +194,14 @@ menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.
 unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (newest first) with their files,
                       Copy file list, Undo last commit… (on_undo; the list reopens after an undo);
                       clicking a file line opens it at that commit (on_open, on release).
-                      list_lines() (ListLayout: text parts + line -> file), summary_text() and
-                      push_hint_text() (Push tooltip) build its text (tested).
+                      list_lines() (ListLayout: text parts + line -> file) and summary_text()
+                      build its text (tested).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
                       Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
                       message entry (Up/Down = message history) + main button: Commit while there are changes, else
-                      Push (N) (primary_button() decides; Push tooltip from CardHandler.push_hint), info line, CHANGES header with
+                      Push (N) (primary_button() decides), info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.
@@ -256,11 +254,11 @@ test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commi
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
                       (repo fixture), parse_activity_log(), parse_recent_tags().
 test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
-test_actions.py       RepoActions.push_hint() caching, with a fake App and runner.
+test_actions.py       RepoActions.show_unpushed() reopening and create_tag(), with a fake App and runner.
 test_confirms.py      Confirmation texts that depend on the repo state (push).
 test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
-test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of the unpushed commits dialog.
+test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
 test_find.py          find_matches(), match_index() (wrapping) and count_text() of the find bars.

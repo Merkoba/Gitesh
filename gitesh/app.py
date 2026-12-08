@@ -820,9 +820,6 @@ class App:
         elif action.kind == "unpushed":
             self.actions.show_unpushed(action.repo_path)
 
-    def push_hint(self, repo_path: str, on_ready: Callable[[str], None]) -> None:
-        self.actions.push_hint(repo_path, on_ready)
-
     def make_nav_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], None]:
         """Up/Down/Left/Right handler outside the diff text: step through the changes."""
 

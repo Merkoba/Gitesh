@@ -49,8 +49,7 @@ tested.
   the button next to the box reads **Commit** while there are changes, and
   only turns into **Push (N)** once everything is committed, so it never
   pushes by accident. It's disabled when there's nothing to push, no remote,
-  or a detached HEAD. Hover **Push (N)** to see how many commits and files it
-  would upload. The first push of a new branch sets its upstream. Click the "pushed" notification to
+  or a detached HEAD. The first push of a new branch sets its upstream. Click the "pushed" notification to
   open the pushed commit on the remote's web page.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in

@@ -5,8 +5,6 @@ back, each with the files it changed. A file changed by several commits
 shows up under each of them; the summary counts it once. Clicking a file
 closes the dialog and shows that commit's version in the diff pane.
 "Undo last commit…" is a shortcut to the ⋯ menu's (it reopens the list afterwards).
-
-push_hint_text() is the short version of the same list, for the Push tooltip.
 """
 
 from __future__ import annotations
@@ -42,9 +40,6 @@ LIST_TAGS = {
 # Called with the commit and file of a clicked line.
 OpenFile = Callable[[UnpushedCommit, CommittedFile], None]
 
-# Most files named in the Push tooltip before "… and N more".
-HINT_FILES = 12
-
 
 def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
@@ -64,21 +59,6 @@ def summary_text(commits: list[UnpushedCommit], limit: int) -> str:
         '"Undo last commit" takes back the top one. '
         "Click a file to see that commit's changes."
     )
-
-
-def push_hint_text(commits: list[UnpushedCommit], limit: int = HINT_FILES) -> str:
-    """Tooltip of the Push button: counts and the distinct files, a few at most."""
-    if not commits:
-        return ""
-
-    files = unique_files(commits)
-    count = plural(len(commits), "commit")
-    lines = [f"{count} touching {plural(len(files), 'file')}:", *files[:limit]]
-
-    if len(files) > limit:
-        lines.append(f"… and {len(files) - limit} more")
-
-    return "\n".join(lines)
 
 
 @dataclass

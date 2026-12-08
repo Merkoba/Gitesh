@@ -354,9 +354,8 @@ def add_tooltip_bindings(widget: tk.Widget) -> None:
 class Tooltip:
     """A small hint shown when hovering a widget for a moment.
 
-    on_hover runs as soon as the pointer enters, so a hint that needs a git call
-    can start it and deliver the text with set_text(). Empty text shows nothing.
-    delay_ms is shared by every tooltip (the tooltip_delay setting, set by the app).
+    Empty text shows nothing. delay_ms is shared by every tooltip (the
+    tooltip_delay setting, set by the app).
     Clicking the widget aborts the hint, and it stays off until the pointer
     really leaves and comes back.
     """
@@ -366,15 +365,9 @@ class Tooltip:
     # The tooltip of each widget, by Tk path name, for the shared bindings.
     instances: ClassVar[dict[str, Tooltip]] = {}
 
-    def __init__(
-        self,
-        widget: tk.Widget,
-        text: str,
-        on_hover: Callable[[], None] | None = None,
-    ) -> None:
+    def __init__(self, widget: tk.Widget, text: str) -> None:
         self.widget = widget
         self.text = text
-        self.on_hover = on_hover
         self.job: str | None = None
         self.window: tk.Toplevel | None = None
         self.label: tk.Label | None = None
@@ -410,9 +403,6 @@ class Tooltip:
     def schedule(self) -> None:
         self.cancel()
         self.job = self.widget.after(Tooltip.delay_ms, self.show)
-
-        if self.on_hover is not None:
-            self.on_hover()
 
     def set_text(self, text: str) -> None:
         """Change the hint, updating it in place if it's on screen."""

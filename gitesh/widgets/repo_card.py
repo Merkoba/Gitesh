@@ -54,8 +54,6 @@ class CardHandler(Protocol):
 
     def on_discard_all(self, repo_path: str) -> None: ...
 
-    def push_hint(self, repo_path: str, on_ready: Callable[[str], None]) -> None: ...
-
     def on_collapse(self, repo_path: str, collapsed: bool) -> None: ...
 
 
@@ -338,11 +336,6 @@ class RepoCard(tk.Frame):
             side="right", fill="y", padx=(6, 0), pady=ENTRY_BORDER + 1
         )
 
-        # Hovering Push lists what it would upload (built in the background).
-        self.push_tooltip = Tooltip(
-            self.primary_button, "", on_hover=self.request_push_hint
-        )
-
         self.message = PlaceholderEntry(
             message_row, placeholder="Message (Enter to commit)", focus_ring=False
         )
@@ -455,18 +448,6 @@ class RepoCard(tk.Frame):
             self.handler.on_commit(self.entry.path, self.message.value())
         elif action == "push":
             self.handler.on_push(self.entry.path)
-
-    def request_push_hint(self) -> None:
-        """Ask for the Push tooltip (commits and files) while the button pushes."""
-        if self.primary.action != "push":
-            self.push_tooltip.set_text("")
-            return
-
-        self.handler.push_hint(self.entry.path, self.set_push_hint)
-
-    def set_push_hint(self, text: str) -> None:
-        if self.winfo_exists():
-            self.push_tooltip.set_text(text)
 
     def update_info(self) -> None:
         """Small status line: busy text, errors and hints. Hidden when empty."""

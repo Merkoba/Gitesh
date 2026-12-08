@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from gitesh.git import CommittedFile, UnpushedCommit
-from gitesh.widgets.unpushed_dialog import list_lines, push_hint_text, summary_text
+from gitesh.widgets.unpushed_dialog import list_lines, summary_text
 
 COMMITS = [
     UnpushedCommit(
@@ -48,13 +48,3 @@ def test_summary_text() -> None:
     assert summary_text(COMMITS, 300).startswith("3 commits touching 2 files. Newest")
     assert "only the newest 3" in summary_text(COMMITS, 3)
     assert summary_text([], 300).startswith("Nothing to push")
-
-
-def test_push_hint_text() -> None:
-    assert push_hint_text(COMMITS) == "3 commits touching 2 files:\na.py\nnew.py"
-
-    assert push_hint_text(COMMITS, limit=1) == (
-        "3 commits touching 2 files:\na.py\n… and 1 more"
-    )
-
-    assert push_hint_text([]) == ""

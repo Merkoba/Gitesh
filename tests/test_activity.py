@@ -165,10 +165,13 @@ def test_activity_lines_opened_commit_lists_files() -> None:
     layout = activity_lines(feeds, 7, NOW, {("a", "a1")}, set())
     lines = text_of(layout.parts)
     start = lines.index("▾  2:00 pm  A  Commit a1   +50 -25  ·  25 files")
-    indent = " " * 15
-    assert lines[start + 1] == f"{indent}file0.py  +2 -1"
+    indent = " " * 13
+    assert lines[start + 1] == f"{indent}├ file0.py  +2 -1"
     assert layout.actions[start + 2] == Action("file", "a", "a1", "file0.py")
-    assert lines[start + 1 + FILES_SHOWN] == f"{indent}… 5 more files"
+    assert lines[start + FILES_SHOWN] == f"{indent}├ file{FILES_SHOWN - 1}.py  +2 -1"
+
+    # The "… more" line closes the tree guide.
+    assert lines[start + 1 + FILES_SHOWN] == f"{indent}└ … 5 more files"
     assert layout.actions[start + 2 + FILES_SHOWN] == Action("more", "a", "a1")
 
     # "… more" lists them all.
@@ -178,6 +181,31 @@ def test_activity_lines_opened_commit_lists_files() -> None:
         sum(action.kind == "file" for action in layout.actions.values())
         == FILES_SHOWN + 5
     )
+
+
+def test_activity_lines_opened_group_tags() -> None:
+    files = [ActivityFile("gitesh/git.py", 3, 0), ActivityFile("README.md", 1, 2)]
+    opened = commit("a1", stamp(7, 14))
+    opened.files = files
+    feeds = [feed("a", [opened])]
+    parts = activity_lines(feeds, 7, NOW, {("a", "a1")}, set()).parts
+    lines = text_of(parts)
+    start = lines.index("▾  2:00 pm  A  Commit a1   +4 -2  ·  2 files")
+    assert lines[start + 1].endswith("├ gitesh/git.py  +3 -0")
+    assert lines[start + 2].endswith("└ README.md  +1 -2")
+
+    # The folder part is dim, the counts colored, and the last file closes the group.
+    assert ("gitesh/", "path_dir") in parts
+    assert ("git.py", "path") in parts
+    assert ("+3", "stat_added") in parts
+    assert ("-0", "stat_deleted") in parts
+    assert ("README.md", "path group_end") in parts
+    assert ("\n", "group_end") in parts
+    assert ("▾ ", "marker group_top") in parts
+
+    # A closed commit has no group tags.
+    closed = activity_lines(feeds, 7, NOW, set(), set()).parts
+    assert not any("group" in tag for _text, tag in closed)
 
 
 def test_activity_lines_same_input_same_layout() -> None:

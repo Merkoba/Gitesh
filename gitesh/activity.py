@@ -172,8 +172,22 @@ def stats_text(commit: ActivityCommit) -> str:
     return f"+{added} -{deleted}  ·  {plural(len(commit.files), 'file')}"
 
 
-def file_stats(added: int | None, deleted: int | None) -> str:
-    return "binary" if added is None or deleted is None else f"+{added} -{deleted}"
+def path_pieces(path: str) -> list[tuple[str, str]]:
+    """A file path as (text, tag) pieces: the folder part dim, the file name plain."""
+    folder, slash, name = path.rpartition("/")
+
+    if not slash:
+        return [(path, "path")]
+
+    return [(folder + slash, "path_dir"), (name, "path")]
+
+
+def stats_pieces(added: int | None, deleted: int | None) -> list[tuple[str, str]]:
+    """A file's line counts as (text, tag) pieces, colored like the diff."""
+    if added is None or deleted is None:
+        return [("binary", "dim")]
+
+    return [(f"+{added}", "stat_added"), (" ", ""), (f"-{deleted}", "stat_deleted")]
 
 
 def activity_lines(
@@ -195,12 +209,18 @@ def activity_lines(
     events, truncated = merge_events(feeds, limit)
 
     # Text lines start at 1. add() appends a whole line and returns its number.
+    # line_tag goes on every piece and the newline too: Tk reads a line's
+    # spacing above from its first character and the spacing below from its last.
     line = 0
 
-    def add(*pieces: tuple[str, str]) -> int:
+    def add(*pieces: tuple[str, str], line_tag: str = "") -> int:
         nonlocal line
+
+        if line_tag:
+            pieces = tuple((text, f"{tag} {line_tag}".strip()) for text, tag in pieces)
+
         parts.extend(pieces)
-        parts.append(("\n", ""))
+        parts.append(("\n", line_tag))
         line += 1
         return line
 
@@ -242,8 +262,9 @@ def activity_lines(
 
     width = min(max(len(event.repo_name) for event in events), MAX_NAME_WIDTH)
 
-    # Files are indented to the subject column: marker, time, repo name.
-    indent = " " * (2 + CLOCK_WIDTH + 2 + width + 2)
+    # File paths start at the subject column (marker, time, repo name), with
+    # a tree guide (├ / └) in the two columns just before it.
+    indent = " " * (2 + CLOCK_WIDTH + 2 + width)
 
     today = now.date()
     current_day: date | None = None
@@ -301,7 +322,8 @@ def activity_lines(
         if commit.files:
             pieces.append((f"   {stats_text(commit)}", "dim"))
 
-        number = add(*pieces)
+        # An opened commit gets some room above, to set its file list apart.
+        number = add(*pieces, line_tag="group_top" if is_open else "")
 
         if commit.files:
             layout.actions[number] = Action("toggle", event.repo_path, commit.sha)
@@ -310,25 +332,37 @@ def activity_lines(
             continue
 
         files = commit.files if key in show_all else commit.files[:FILES_SHOWN]
+        hidden = len(commit.files) - len(files)
 
-        for file in files:
+        # The last line of the group closes the tree guide and gets room below.
+        last = len(files) - 1 if hidden == 0 else -1
+
+        for index, file in enumerate(files):
+            is_last = index == last
             renamed = [(f"{file.orig_path} → ", "dim")] if file.orig_path else []
 
             number = add(
                 (indent, ""),
+                ("└ " if is_last else "├ ", "guide"),
                 *renamed,
-                (file.path, "path"),
-                (f"  {file_stats(file.added, file.deleted)}", "dim"),
+                *path_pieces(file.path),
+                ("  ", ""),
+                *stats_pieces(file.added, file.deleted),
+                line_tag="group_end" if is_last else "",
             )
 
             layout.actions[number] = Action(
                 "file", event.repo_path, commit.sha, file.path
             )
 
-        hidden = len(commit.files) - len(files)
-
         if hidden > 0:
-            number = add((indent, ""), (f"… {plural(hidden, 'more file')}", "link"))
+            number = add(
+                (indent, ""),
+                ("└ ", "guide"),
+                (f"… {plural(hidden, 'more file')}", "link"),
+                line_tag="group_end",
+            )
+
             layout.actions[number] = Action("more", event.repo_path, commit.sha)
 
     return layout

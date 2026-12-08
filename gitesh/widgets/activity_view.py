@@ -37,6 +37,14 @@ ACTIVITY_TAGS: dict[str, dict[str, Any]] = {
     "unpushed": {"foreground": Colors.warning},
     "tag": {"foreground": Colors.success},
     "path": {"foreground": Colors.text},
+    "path_dir": {"foreground": Colors.text_dim},
+    "guide": {"foreground": Colors.text_faint},
+    "stat_added": {"foreground": Colors.added},
+    "stat_deleted": {"foreground": Colors.deleted},
+    # Room around an opened commit and its files (pixels, on top of the
+    # widget's own spacing), so the group stands apart from its neighbors.
+    "group_top": {"spacing1": 8},
+    "group_end": {"spacing3": 10},
     "link": {"foreground": Colors.accent},
     "text": {"foreground": Colors.text},
     "dim": {"foreground": Colors.text_dim},

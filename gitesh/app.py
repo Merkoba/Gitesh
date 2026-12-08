@@ -13,34 +13,36 @@ import time
 import tkinter as tk
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
+from pathlib import Path
 
 from gitesh import git, sound
 from gitesh.actions import RepoActions
 from gitesh.activity import MAX_COMMITS, Action, ActivityCache, RepoFeed, activity_key
-from gitesh.config import RepoEntry, Settings, load_settings
+from gitesh.config import CONFIG_DIR, RepoEntry, Settings, load_settings
 from gitesh.discards import DiscardStore
 from gitesh.git import FileChange, GitError, RepoStatus
 from gitesh.history import CommitHistory
-from gitesh.info import APP_ID, APP_NAME, ICON_PATH
+from gitesh.info import APP_ID, APP_NAME, HOMEPAGE, ICON_PATH
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
+from gitesh.widgets.about_dialog import AboutDialog
 from gitesh.widgets.common import Tooltip
 from gitesh.widgets.diff_pane import DiffPane, DiffTarget
 from gitesh.widgets.diff_view import NAV_KEYS
 from gitesh.widgets.dialogs import show_error
-from gitesh.widgets.menus import popup_menu
+from gitesh.widgets.menus import MenuItem, popup_menu
 from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard
 from gitesh.widgets.settings_window import SettingsWindow
 from gitesh.widgets.sidebar import Sidebar
 from gitesh.widgets.toast import ToastManager
 from gitesh.widgets.wheel import install_wheel_router
 from gitesh.window_state import (
-    WindowState,
     load_window_state,
     parse_geometry,
     save_window_state,
+    update_collapsed,
 )
 
 # Minimum seconds between polls triggered by the window gaining focus.
@@ -149,6 +151,7 @@ class App:
             on_add=self.actions.add_repo,
             on_refresh_all=self.poll_now,
             on_settings=self.open_settings,
+            on_app_menu=self.open_app_menu,
         )
 
         self.diff_pane = DiffPane(
@@ -308,10 +311,7 @@ class App:
         maximized = self.is_maximized()
         sidebar_width = self.paned.sash_coord(0)[0]
 
-        state = WindowState(
-            old.width, old.height, old.x, old.y, maximized, sidebar_width
-        )
-
+        state = replace(old, maximized=maximized, sidebar_width=sidebar_width)
         parsed = None if maximized else parse_geometry(self.root.geometry())
 
         if parsed is not None:
@@ -348,6 +348,64 @@ class App:
     def open_settings(self) -> None:
         SettingsWindow(self.root, on_saved=self.apply_settings).show_settings()
 
+    # ----- App menu (the app name at the top left) -----
+
+    def open_app_menu(self, anchor: tk.Widget) -> None:
+        """Show the general menu under the app name."""
+        cards = [state.card for state in self.repos.values()]
+
+        items = [
+            MenuItem(f"About {APP_NAME}…", self.show_about),
+            MenuItem(separator=True),
+            MenuItem(
+                "Expand all",
+                lambda: self.set_all_collapsed(False),
+                enabled=any(card.collapsed for card in cards),
+            ),
+            MenuItem(
+                "Collapse all",
+                lambda: self.set_all_collapsed(True),
+                enabled=any(not card.collapsed for card in cards),
+            ),
+            MenuItem(separator=True),
+            MenuItem("Recent activity", self.show_activity),
+            MenuItem("Open settings folder", self.open_settings_folder),
+            MenuItem(separator=True),
+            MenuItem("Quit", self.quit),
+        ]
+
+        popup_menu(anchor, items, align="left")
+
+    def set_all_collapsed(self, collapsed: bool) -> None:
+        """Collapse or expand every repo card."""
+        for state in self.repos.values():
+            state.card.set_collapsed(collapsed)
+
+        self.remember_collapsed(dict.fromkeys(self.repos, collapsed))
+
+    def on_collapse(self, repo_path: str, collapsed: bool) -> None:
+        self.remember_collapsed({repo_path: collapsed})
+
+    def remember_collapsed(self, changes: dict[str, bool]) -> None:
+        """Store which cards are collapsed ({repo path: collapsed}) in window.json right away."""
+        collapsed = update_collapsed(self.window_state.collapsed, changes)
+        state = replace(self.window_state, collapsed=collapsed)
+
+        if state != self.window_state:
+            self.window_state = state
+            save_window_state(state)
+
+    def show_about(self) -> None:
+        AboutDialog(
+            self.root,
+            on_homepage=lambda: self.actions.open_url(HOMEPAGE, str(Path.home())),
+        ).show()
+
+    def open_settings_folder(self) -> None:
+        """Open the folder of settings.toml in the file manager."""
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        self.actions.open_folder(str(CONFIG_DIR))
+
     def sync_repos(self) -> None:
         """Create, update, reorder and destroy cards to match settings.repos."""
         wanted = {entry.path: entry for entry in self.settings.repos}
@@ -368,9 +426,9 @@ class App:
             state = self.repos.get(entry.path)
 
             if state is None:
-                self.repos[entry.path] = RepoState(
-                    entry, RepoCard(self.sidebar.container, entry, self)
-                )
+                card = RepoCard(self.sidebar.container, entry, self)
+                card.set_collapsed(entry.path in self.window_state.collapsed)
+                self.repos[entry.path] = RepoState(entry, card)
             else:
                 state.entry = entry
                 state.card.set_entry(entry)

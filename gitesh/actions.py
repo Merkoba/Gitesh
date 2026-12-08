@@ -595,7 +595,7 @@ class RepoActions:
         """Run the wizard and append a [[repo]] block to the settings file."""
 
         wizard = RepoWizard(
-            self.app.root, {repo.path for repo in self.app.settings.repos}
+            self.app.root, [repo.path for repo in self.app.settings.repos]
         )
 
         wizard.show()

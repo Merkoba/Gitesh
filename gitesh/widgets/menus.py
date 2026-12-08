@@ -96,11 +96,19 @@ def new_popup(parent: tk.Widget, items: list[MenuItem]) -> tk.Menu:
     return menu
 
 
-def popup_menu(anchor: tk.Widget, items: list[MenuItem]) -> None:
-    """Show a menu right below the anchor widget, aligned to its right edge."""
+def popup_menu(
+    anchor: tk.Widget,
+    items: list[MenuItem],
+    align: Literal["left", "right"] = "right",
+) -> None:
+    """Show a menu right below the anchor widget, aligned to its left or right edge."""
     menu = new_popup(anchor, items)
     menu.update_idletasks()
-    x = anchor.winfo_rootx() + anchor.winfo_width() - menu.winfo_reqwidth()
+    x = anchor.winfo_rootx()
+
+    if align == "right":
+        x += anchor.winfo_width() - menu.winfo_reqwidth()
+
     y = anchor.winfo_rooty() + anchor.winfo_height() + 2
 
     # On X11 tk_popup returns immediately and the menu keeps a grab while open.

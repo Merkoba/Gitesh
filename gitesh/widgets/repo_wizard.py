@@ -9,7 +9,7 @@ from pathlib import Path
 from tkinter import filedialog
 
 from gitesh import git
-from gitesh.config import default_repo_name, normalize_path
+from gitesh.config import default_repo_name, guess_projects_folder, normalize_path
 from gitesh.theme import FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, FONT_UI_TITLE, Colors
 from gitesh.widgets.common import FlatButton, PlaceholderEntry
 from gitesh.widgets.dialogs import Modal
@@ -54,11 +54,16 @@ def pick_directory(parent: tk.Misc, start: str) -> str | None:
 
 
 class RepoWizard(Modal):
-    """After show(), `result` is (name, path) or None if cancelled. name may be ""."""
+    """After show(), `result` is (name, path) or None if cancelled. name may be "".
 
-    def __init__(self, parent: tk.Misc, existing_paths: set[str]) -> None:
+    existing_paths are the registered repos, oldest first: Browse starts in the
+    folder most of them live in (guess_projects_folder), else the home folder.
+    """
+
+    def __init__(self, parent: tk.Misc, existing_paths: list[str]) -> None:
         super().__init__(parent, "Add repository")
         self.existing_paths = existing_paths
+        self.start_folder = guess_projects_folder(existing_paths) or str(Path.home())
         self.result: tuple[str, str] | None = None
         tk.Frame(self, bg=Colors.accent, height=3).pack(fill="x", side="top")
         body = tk.Frame(self, bg=Colors.panel, padx=24, pady=20)
@@ -166,7 +171,7 @@ class RepoWizard(Modal):
         current = self.path_entry.value().strip()
 
         path = pick_directory(
-            self, str(Path(current).expanduser()) if current else str(Path.home())
+            self, str(Path(current).expanduser()) if current else self.start_folder
         )
 
         if path:

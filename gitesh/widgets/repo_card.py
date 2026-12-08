@@ -56,6 +56,8 @@ class CardHandler(Protocol):
 
     def push_hint(self, repo_path: str, on_ready: Callable[[str], None]) -> None: ...
 
+    def on_collapse(self, repo_path: str, collapsed: bool) -> None: ...
+
 
 @dataclass(frozen=True)
 class PrimaryButton:
@@ -649,8 +651,17 @@ class RepoCard(tk.Frame):
         self.message.flash_error()
 
     def toggle(self) -> None:
-        """Collapse or expand the body of the card."""
-        self.collapsed = not self.collapsed
+        """Collapse or expand the body of the card (a click), and let the app remember it."""
+        self.set_collapsed(not self.collapsed)
+        self.handler.on_collapse(self.entry.path, self.collapsed)
+
+    def set_collapsed(self, collapsed: bool) -> None:
+        """Show or hide the body of the card."""
+
+        if collapsed == self.collapsed:
+            return
+
+        self.collapsed = collapsed
         self.toggle_button.set_text("▸" if self.collapsed else "▾")
 
         if self.collapsed:

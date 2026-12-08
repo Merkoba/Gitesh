@@ -387,9 +387,9 @@ class SettingsWindow(Modal):
         """Run the wizard and append the new [[repo]] block to the text."""
 
         try:
-            existing = {repo.path for repo in parse_settings(self.current_text()).repos}
+            existing = [repo.path for repo in parse_settings(self.current_text()).repos]
         except SettingsError:
-            existing = set()
+            existing = []
 
         wizard = RepoWizard(self, existing)
         wizard.show()

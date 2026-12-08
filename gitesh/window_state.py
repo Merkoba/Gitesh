@@ -1,4 +1,5 @@
-"""Main window size, position, maximized state and sidebar width, kept across restarts.
+"""Main window size, position, maximized state, sidebar width and collapsed cards,
+kept across restarts.
 
 Most window managers (KWin included) don't remember the size of non-KDE windows,
 so Gitesh stores it itself in window.json in the state folder when the window
@@ -9,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from gitesh.history import STATE_DIR
@@ -28,7 +29,8 @@ GEOMETRY_RE = re.compile(r"^(\d+)x(\d+)([+-]-?\d+)([+-]-?\d+)$")
 
 @dataclass
 class WindowState:
-    """What is remembered about the main window. x/y are None when unknown."""
+    """What is remembered about the main window. x/y are None when unknown.
+    collapsed holds the paths of the repo cards that are collapsed."""
 
     width: int = DEFAULT_WIDTH
     height: int = DEFAULT_HEIGHT
@@ -36,6 +38,7 @@ class WindowState:
     y: int | None = None
     maximized: bool = False
     sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
+    collapsed: list[str] = field(default_factory=list)
 
 
 def parse_geometry(geometry: str) -> tuple[int, int, int, int] | None:
@@ -47,6 +50,17 @@ def parse_geometry(geometry: str) -> tuple[int, int, int, int] | None:
 
     width, height, x, y = match.groups()
     return int(width), int(height), int(x.lstrip("+")), int(y.lstrip("+"))
+
+
+def update_collapsed(collapsed: list[str], changes: dict[str, bool]) -> list[str]:
+    """Apply {repo path: collapsed} changes to a list of collapsed repo paths.
+
+    Paths not in changes are kept, even for repos that aren't listed right now,
+    so a settings file with errors (no repos loaded) doesn't forget them.
+    """
+    kept = [path for path in collapsed if changes.get(path, True)]
+    added = [path for path, value in changes.items() if value and path not in kept]
+    return kept + added
 
 
 def load_window_state(path: Path = WINDOW_PATH) -> WindowState:
@@ -75,6 +89,11 @@ def load_window_state(path: Path = WINDOW_PATH) -> WindowState:
 
     if isinstance(data.get("maximized"), bool):
         state.maximized = data["maximized"]
+
+    collapsed = data.get("collapsed")
+
+    if isinstance(collapsed, list):
+        state.collapsed = [path for path in collapsed if isinstance(path, str)]
 
     return state
 

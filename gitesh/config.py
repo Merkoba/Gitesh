@@ -11,6 +11,7 @@ import difflib
 import json
 import os
 import tomllib
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -219,6 +220,27 @@ def normalize_path(path: str) -> str:
 def default_repo_name(path: str) -> str:
     """Name used when a repo has no explicit name: the last folder of the path."""
     return Path(path).name or path
+
+
+def guess_projects_folder(repo_paths: list[str]) -> str | None:
+    """Guess where the user keeps their projects, to start the Add repo folder picker there.
+
+    That's the existing folder holding the most registered repos (e.g. ~/projects
+    for ~/projects/app and ~/projects/lib). On a tie, the folder of the most
+    recently added repo (later in the list) wins. None when there's no repo.
+    """
+    parents = [str(Path(path).parent) for path in repo_paths]
+    counts = Counter(parents)
+    best: str | None = None
+
+    for parent in reversed(parents):
+        if best is not None and counts[parent] <= counts[best]:
+            continue
+
+        if Path(parent).is_dir():
+            best = parent
+
+    return best
 
 
 def toml_string(value: str) -> str:

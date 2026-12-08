@@ -37,8 +37,11 @@ tested.
   branch, unpushed/incoming commit counts and changed files. The panel
   scrolls with the mouse wheel and cards can be collapsed. A collapsed card
   still shows how many files changed (e.g. **● 3**) next to its branch.
-- **Remembered window**: size, position, maximized state and sidebar width
-  are restored on the next start (kept in `window.json` in the
+- **App menu**: click **Gitesh** at the top left for About, Expand all /
+  Collapse all (every card at once), Recent activity, Open settings folder
+  and Quit.
+- **Remembered window**: size, position, maximized state, sidebar width
+  and which cards are collapsed are restored on the next start (kept in `window.json` in the
   [state folder](#where-files-are-kept)).
 - **Commit / Push**: type a message and press Enter (or click **Commit**) to
   commit *all* changes (untracked files included, no staging). Like VS Code,
@@ -239,7 +242,9 @@ path = "/some/other/fun"   # no name: shown as "fun"
 ```
 
 **+ Add repo** (in the panel or the settings editor) opens a wizard that
-adds the block for you. **Remove from list** in a card's **⋯** menu deletes
+adds the block for you. Its **Browse…** starts in the folder where most of
+your repositories live (e.g. `~/projects` when you have `~/projects/app`),
+or your home folder before the first one. **Remove from list** in a card's **⋯** menu deletes
 the block. Neither touches the repository on disk.
 
 ## Development

@@ -50,7 +50,8 @@ utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
 gitesh/  (core, no widgets except app.py)
 -------
 __init__.py           Package docstring only.
-info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION, ICON_PATH.
+info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION, ICON_PATH,
+                      About credits (DESCRIPTION, AUTHOR, YEAR, LICENSE_NAME, CONTACT, HOMEPAGE).
 app.py                App: main window and controller.
                         - RepoState (entry, card, status, busy) per repo, in App.repos (keyed by path).
                         - build_layout(): PanedWindow with Sidebar | DiffPane.
@@ -71,6 +72,10 @@ app.py                App: main window and controller.
                           afterwards, shows errors (optional on_error runs before the blocking dialog).
                           One operation per repo at a time.
                         - apply_settings() / open_settings().
+                        - App menu (click the app name): open_app_menu() -> About (AboutDialog), Expand / Collapse all
+                          (set_all_collapsed -> RepoCard.set_collapsed), Recent activity, Open settings folder, Quit.
+                        - Collapsed cards: clicks (CardHandler.on_collapse) and Collapse / Expand all go through
+                          remember_collapsed() -> WindowState.collapsed (saved right away); sync_repos() applies it to new cards.
                         - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
@@ -90,6 +95,7 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
                       (SETTING_TYPES, SETTING_MINIMUMS, REPO_KEYS; unknown keys are rejected with a
                       "Did you mean" hint from check_known_keys()), read/save/load of settings.toml in system.config_dir().
+                      guess_projects_folder(): the folder most repos live in (Add repo's Browse start).
                       The text is never regenerated: add_repo_text(), remove_repo_text() and
                       restore_defaults_text() are line-based edits that keep comments.
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
@@ -151,7 +157,7 @@ history.py            CommitHistory: commit messages per repo (newest first, ded
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
 sound.py              play() a sound file (pw-play / paplay / aplay / afplay, first found; winsound on Windows), WRAP_SOUND.
-window_state.py       WindowState + load/save of <state dir>/window.json. App.restore_window()
+window_state.py       WindowState (+ collapsed: repo paths of collapsed cards, update_collapsed()) + load/save of <state dir>/window.json. App.restore_window()
                       applies it at startup; save_window() stores it (frame offset corrected, skipped if
                       unchanged) 1 s after the last move/resize/sash drag (debounced) and on quit.
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
@@ -184,7 +190,7 @@ find_bar.py           FindBar: find bar for a tk.Text (query, counter, ↑ ↓ �
                       and the diff pane (Ctrl+F, App binds it on the main window -> DiffPane.open_find()).
 toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
                       and an optional on_click for the whole body (push toast opens the commit).
-menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget),
+menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.Menu under a widget, left or right aligned),
                       popup_at_pointer() (context menus); new_popup() destroys the previous popup. The menu's bg is the border
                       color (Colors.menu_border), each entry paints Colors.menu_bg.
 unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (newest first) with their files,
@@ -192,7 +198,7 @@ unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (ne
                       clicking a file line opens it at that commit (on_open, on release).
                       list_lines() (ListLayout: text parts + line -> file), summary_text() and
                       push_hint_text() (Push tooltip) build its text (tested).
-sidebar.py            Sidebar: header (Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
+sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
                       Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
@@ -232,7 +238,8 @@ settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (v
                       FindBar (Ctrl+F or the Find… button).
                       reference=True: read-only DEFAULT_SETTINGS_TEXT (every setting + comments) with
                       only Find… and "Back to editing"; opened over the editor by its Reference button.
-repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk) and optional name; validates
+about_dialog.py       AboutDialog: icon, name, version, description, credits, license, Homepage button.
+repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk, starting in guess_projects_folder()) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
 
 
@@ -244,7 +251,7 @@ test_activity.py      merge_events(), day_label(), summary_text(), activity_line
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
-                      restore_defaults_text().
+                      restore_defaults_text(), guess_projects_folder().
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
                       (repo fixture), parse_activity_log(), parse_recent_tags().
@@ -257,6 +264,7 @@ test_unpushed_dialog.py  list_lines(), summary_text() and push_hint_text() of th
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
 test_find.py          find_matches(), match_index() (wrapping) and count_text() of the find bars.
+test_window_state.py  update_collapsed(), window.json round trip and bad values, parse_geometry().
 test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position().
 
 
@@ -271,6 +279,6 @@ RUNTIME FILES
 Folders come from system.py (Linux paths shown; see the README table for macOS / Windows).
 ~/.config/gitesh/settings.toml   Settings and the [[repo]] list.
 ~/.local/state/gitesh/commit_history.json   Commit message history per repo.
-~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width.
+~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width, collapsed cards.
 ~/.cache/gitesh/discards/        Backups for undoing discards, one folder + .lock per running instance
                                  (removed on quit, or at the next start after a crash).

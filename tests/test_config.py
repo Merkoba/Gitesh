@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +13,7 @@ from gitesh.config import (
     SettingsError,
     Settings,
     add_repo_text,
+    guess_projects_folder,
     normalize_path,
     parse_settings,
     remove_repo_text,
@@ -96,3 +98,37 @@ def test_restore_defaults_keeps_repos() -> None:
     settings = parse_settings(restored)
     assert settings.editor == Settings().editor
     assert [repo.name for repo in settings.repos] == ["Mine"]
+
+
+def test_guess_projects_folder_picks_the_most_common_parent(tmp_path: Path) -> None:
+    projects = tmp_path / "projects"
+    other = tmp_path / "other"
+    projects.mkdir()
+    other.mkdir()
+
+    paths = [
+        str(projects / "app"),
+        str(other / "tool"),
+        str(projects / "lib"),
+    ]
+
+    assert guess_projects_folder(paths) == str(projects)
+
+
+def test_guess_projects_folder_prefers_the_latest_repo_on_ties(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    paths = [str(first / "a"), str(second / "b")]
+    assert guess_projects_folder(paths) == str(second)
+
+
+def test_guess_projects_folder_skips_missing_folders(tmp_path: Path) -> None:
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    gone = tmp_path / "gone"
+    paths = [str(kept / "a"), str(gone / "b"), str(gone / "c")]
+    assert guess_projects_folder(paths) == str(kept)
+    assert guess_projects_folder([str(gone / "b")]) is None
+    assert guess_projects_folder([]) is None

@@ -95,6 +95,7 @@ class FakeToasts:
 @dataclass
 class FakeSettings:
     notify_on_push: bool = False
+    push_on_commit: bool = False
 
 
 @dataclass
@@ -185,3 +186,88 @@ def test_create_tag_refused_pushes_nothing(tag_git: list[str], name: str) -> Non
     make_actions(app).create_tag("/r", name)
     assert not [call for call in tag_git if call.startswith(("push", "create"))]
     assert [kind for _text, kind in app.toasts.shown] == ["warning"]
+
+
+@dataclass
+class FakeCard:
+    cleared: int = 0
+    flashed: int = 0
+
+    def clear_message(self) -> None:
+        self.cleared += 1
+
+    def flash_message(self) -> None:
+        self.flashed += 1
+
+
+@dataclass
+class FakeHistory:
+    added: list[tuple[str, str]] = field(default_factory=list)
+
+    def add(self, path: str, message: str) -> None:
+        self.added.append((path, message))
+
+
+@dataclass
+class CommitState(FakeState):
+    card: FakeCard = field(default_factory=FakeCard)
+
+
+@dataclass
+class CommitApp(TagApp):
+    """A TagApp that can commit: a card to clear and a message history."""
+
+    commit_history: FakeHistory = field(default_factory=FakeHistory)
+
+
+def make_commit_app(push_on_commit: bool = False) -> CommitApp:
+    """A CommitApp with one repo "/r" that has a modified file."""
+    app = CommitApp(settings=FakeSettings(push_on_commit=push_on_commit))
+    app.repos["/r"] = CommitState(RepoStatus(files=[git.FileChange("a.py", "M")]))
+    return app
+
+
+def record_pushes(
+    monkeypatch: pytest.MonkeyPatch, actions: RepoActions
+) -> list[tuple[str, bool]]:
+    """Replace actions.push, recording (path, confirm) for each call."""
+    calls: list[tuple[str, bool]] = []
+
+    def fake_push(path: str, confirm: bool = True) -> None:
+        calls.append((path, confirm))
+
+    monkeypatch.setattr(actions, "push", fake_push)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("push", "push_on_commit", "pushed"),
+    [
+        (False, False, []),
+        (True, False, [("/r", False)]),
+        (False, True, [("/r", False)]),
+    ],
+)
+def test_commit_pushes_after_when_asked(
+    monkeypatch: pytest.MonkeyPatch,
+    push: bool,
+    push_on_commit: bool,
+    pushed: list[tuple[str, bool]],
+) -> None:
+    # Ctrl+Enter (push=True) and push_on_commit both push right after, without asking.
+    monkeypatch.setattr(git, "commit_all", lambda *_args: None)
+    app = make_commit_app(push_on_commit)
+    actions = make_actions(app)
+    calls = record_pushes(monkeypatch, actions)
+    actions.commit("/r", " Fix ", push=push)
+    assert calls == pushed
+    assert app.commit_history.added == [("/r", "Fix")]
+
+
+def test_commit_without_message_never_pushes(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = make_commit_app()
+    actions = make_actions(app)
+    calls = record_pushes(monkeypatch, actions)
+    actions.commit("/r", "  ", push=True)
+    assert calls == []
+    assert cast("CommitState", app.repos["/r"]).card.flashed == 1

@@ -60,6 +60,9 @@ app.py                App: main window and controller.
                           in parallel (poll_pool, POLL_WORKERS); the overview refreshes once per poll. After the first
                           poll, show_first_file() opens the first changed file if nothing is shown.
                           (only while focused unless poll_when_unfocused), on_focus_in() refreshes.
+                        - Message box focus: on_any_click() (any click outside an input unfocuses the
+                          commit message boxes), on_focus_out() -> release_empty_messages() (the app losing
+                          the focus unfocuses empty boxes, so Tk doesn't refocus them on return).
                         - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.
                           When the working-copy file shown stops being a change, show_activity() instead.
@@ -198,10 +201,10 @@ unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (ne
                       list_lines() (ListLayout: text parts + line -> file) and summary_text()
                       build its text (tested).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
-                      Clicking its background takes the focus (unfocuses a message box).
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
-                      message entry (Up/Down = message history) + main button: Commit while there are changes, else
+                      message entry (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
+                      also after a commit) + main button: Commit while there are changes, else
                       Push (N) (primary_button() decides), info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.

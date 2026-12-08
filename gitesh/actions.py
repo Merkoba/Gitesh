@@ -69,8 +69,11 @@ class RepoActions:
 
     # ----- Commit / push -----
 
-    def commit(self, path: str, message: str) -> None:
-        """Commit every change (untracked included). Pushes too if push_on_commit."""
+    def commit(self, path: str, message: str, push: bool = False) -> None:
+        """Commit every change (untracked included).
+
+        Pushes afterwards, without asking, when push is True (Ctrl+Enter) or push_on_commit.
+        """
         state = self.state(path)
 
         if state is None:
@@ -92,7 +95,7 @@ class RepoActions:
             self.app.commit_history.add(path, message)
             state.card.clear_message()
 
-            if self.app.settings.push_on_commit:
+            if push or self.app.settings.push_on_commit:
                 self.push(path, confirm=False)
 
         self.app.run_repo_task(

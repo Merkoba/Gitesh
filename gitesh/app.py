@@ -114,6 +114,12 @@ class App:
         install_wheel_router(self.root)
         self.sync_repos()
         self.root.bind("<FocusIn>", self.on_focus_in, add="+")
+        self.root.bind("<FocusOut>", self.on_focus_out, add="+")
+
+        # Any click outside an input takes the focus away from a commit message box
+        # (buttons are labels and wouldn't take it themselves).
+        self.root.bind_all("<ButtonPress-1>", self.on_any_click, add="+")
+
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         self.root.bind("<Configure>", self.on_configure, add="+")
 
@@ -560,6 +566,41 @@ class App:
         if time.monotonic() - self.last_poll > FOCUS_POLL_GAP:
             self.poll_now()
 
+    def on_focus_out(self, _event: tk.Event[tk.Misc]) -> None:
+        # Checked once the focus has settled: it may only be moving inside the app.
+        self.root.after_idle(self.release_empty_messages)
+
+    def release_empty_messages(self) -> None:
+        """When the app loses the focus, unfocus empty message boxes.
+
+        Otherwise Tk gives the focus back to the box when the window is focused
+        again, and its cursor blinks for nothing. A box with a draft keeps it.
+        """
+        try:
+            if self.root.focus_get() is not None:
+                return
+        except (KeyError, tk.TclError):
+            # focus_get() fails on some Tk-internal windows (menus): the app still has the focus.
+            return
+
+        for state in self.repos.values():
+            if not state.card.message.value():
+                state.card.release_message()
+
+    def on_any_click(self, event: tk.Event[tk.Misc]) -> None:
+        """Unfocus the commit message boxes when something else is clicked."""
+        widget = event.widget
+
+        # Menu entries report a string, inputs keep the focus they just took.
+        if not isinstance(widget, tk.Misc) or isinstance(widget, tk.Entry):
+            return
+
+        if widget.winfo_toplevel() is not self.root:
+            return
+
+        for state in self.repos.values():
+            state.card.release_message()
+
     def refresh_repo(self, path: str) -> None:
         """Refresh a single repository now."""
         state = self.repos.get(path)
@@ -677,8 +718,8 @@ class App:
 
     # ----- RepoCard handler protocol -----
 
-    def on_commit(self, repo_path: str, message: str) -> None:
-        self.actions.commit(repo_path, message)
+    def on_commit(self, repo_path: str, message: str, push: bool = False) -> None:
+        self.actions.commit(repo_path, message, push)
 
     def message_history(self, repo_path: str) -> list[str]:
         return self.commit_history.get(repo_path, self.settings.default_commit_message)

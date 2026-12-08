@@ -37,7 +37,7 @@ MAX_FILES_SHOWN = 300
 class CardHandler(Protocol):
     """What a card asks the application to do. Implemented by App."""
 
-    def on_commit(self, repo_path: str, message: str) -> None: ...
+    def on_commit(self, repo_path: str, message: str, push: bool = False) -> None: ...
 
     def message_history(self, repo_path: str) -> list[str]: ...
 
@@ -66,6 +66,16 @@ class PrimaryButton:
     action: Literal["commit", "push"] | None
 
 
+def can_push(status: RepoStatus | None) -> bool:
+    """Whether the branch has a remote to push to (not detached, no status error)."""
+    return (
+        status is not None
+        and not status.error
+        and status.has_remote
+        and status.branch != "(detached)"
+    )
+
+
 def primary_button(status: RepoStatus | None, busy_text: str | None) -> PrimaryButton:
     """Commit while there are changes, then Push (N) once they're all committed.
 
@@ -82,7 +92,7 @@ def primary_button(status: RepoStatus | None, busy_text: str | None) -> PrimaryB
     if status.files:
         return PrimaryButton("Commit", "commit")
 
-    if status.ahead > 0 and status.has_remote and status.branch != "(detached)":
+    if status.ahead > 0 and can_push(status):
         return PrimaryButton(f"Push ({status.ahead})", "push")
 
     return PrimaryButton("Push", None)
@@ -337,6 +347,9 @@ class RepoCard(tk.Frame):
             side="right", fill="y", padx=(6, 0), pady=ENTRY_BORDER + 1
         )
 
+        # Only set while the button pushes (see update_primary), empty shows nothing.
+        self.primary_tooltip = Tooltip(self.primary_button, "")
+
         self.message = PlaceholderEntry(
             message_row, placeholder="Message (Enter to commit)", focus_ring=False
         )
@@ -344,8 +357,11 @@ class RepoCard(tk.Frame):
         self.message.pack(side="left", fill="x", expand=True)
         self.message.bind("<Return>", self.on_enter_key)
         self.message.bind("<KP_Enter>", self.on_enter_key)
+        self.message.bind("<Control-Return>", self.on_control_enter_key)
+        self.message.bind("<Control-KP_Enter>", self.on_control_enter_key)
         self.message.bind("<Up>", lambda _event: self.recall_message(1))
         self.message.bind("<Down>", lambda _event: self.recall_message(-1))
+        self.message.bind("<Escape>", lambda _event: self.release_message())
 
         self.info_label = tk.Label(
             self.body,
@@ -440,6 +456,11 @@ class RepoCard(tk.Frame):
         self.primary = primary_button(self.status, self.busy_text)
         self.primary_button.set_text(self.primary.text)
         self.primary_button.set_enabled(self.primary.action is not None)
+        push = self.primary.action == "push"
+
+        self.primary_tooltip.text = (
+            "Ctrl+Enter in the message box pushes too" if push else ""
+        )
 
     def on_primary(self) -> None:
         """Commit with the typed message, or push, depending on what the button shows."""
@@ -592,8 +613,23 @@ class RepoCard(tk.Frame):
         self.update_info()
 
     def clear_message(self) -> None:
+        """Empty the box after a commit, and stop its cursor blinking."""
         self.message.clear()
         self.history_index = -1
+        self.release_message()
+
+    def message_focused(self) -> bool:
+        """Whether the message box has (or will get back) the keyboard focus."""
+        return self.message.focus_lastfor() is self.message
+
+    def release_message(self) -> None:
+        """Move the keyboard focus out of the message box, to the window itself.
+
+        The window keeps its key bindings (Up/Down through the changes), and Tk
+        won't put the focus back in the box when the window is focused again.
+        """
+        if self.message_focused():
+            self.winfo_toplevel().focus_set()
 
     def restore_message(self, text: str) -> None:
         """Put a message back in the box (after undoing a commit), unless something is typed."""
@@ -629,7 +665,7 @@ class RepoCard(tk.Frame):
         return "break"
 
     def flash_message(self) -> None:
-        self.message.focus_set()
+        """Signal an empty message without taking the focus (clicking the box focuses it)."""
         self.message.flash_error()
 
     def toggle(self) -> None:
@@ -660,5 +696,25 @@ class RepoCard(tk.Frame):
         # Enter always commits; the button commits too while there are changes.
         if self.busy_text is None:
             self.handler.on_commit(self.entry.path, self.message.value())
+
+        return "break"
+
+    def on_control_enter_key(self, _event: tk.Event[tk.Misc]) -> str:
+        """Ctrl+Enter: commit the typed message then push, or just push when the box is empty.
+
+        Like the main button, it only pushes when there's somewhere to push to,
+        and with an empty box only when there are commits to push.
+        """
+        if self.busy_text is not None:
+            return "break"
+
+        message = self.message.value()
+
+        if message.strip():
+            self.handler.on_commit(self.entry.path, message, push=can_push(self.status))
+        elif self.primary.action == "push":
+            self.handler.on_push(self.entry.path)
+        else:
+            self.message.flash_error()
 
         return "break"

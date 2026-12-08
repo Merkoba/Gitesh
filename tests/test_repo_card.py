@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from gitesh.git import FileChange, RepoStatus
-from gitesh.widgets.repo_card import PrimaryButton, primary_button
+from gitesh.widgets.repo_card import PrimaryButton, can_push, primary_button
 
 CHANGE = FileChange("a.py", "M")
 
@@ -39,3 +39,12 @@ def test_busy_and_errors_disable_it() -> None:
     assert primary_button(status(files=[CHANGE]), "Pushing…") == expected
     assert primary_button(status(error="Folder not found"), None).action is None
     assert primary_button(None, None).action is None
+
+
+def test_can_push_needs_a_remote_and_a_branch() -> None:
+    # Ctrl+Enter pushes after its commit only when this holds (with or without commits ahead yet).
+    assert can_push(status())
+    assert not can_push(status(has_remote=False))
+    assert not can_push(status(branch="(detached)"))
+    assert not can_push(status(error="Folder not found"))
+    assert not can_push(None)

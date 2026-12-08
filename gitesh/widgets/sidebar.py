@@ -117,17 +117,9 @@ class Sidebar(tk.Frame):
 
         self.cards: list[RepoCard] = []
 
-        # Clicking the pane's background takes the focus away from a message box.
-        for widget in (self, header, self.scroll.canvas, self.container):
-            widget.bind("<Button-1>", self.take_focus, add="+")
-
     def hover_name(self, inside: bool) -> None:
         """Turn the clickable app name orange while the pointer is over it."""
         self.app_name.configure(fg=Colors.title_hover if inside else Colors.accent)
-
-    def take_focus(self, _event: tk.Event[tk.Misc]) -> None:
-        """Move the keyboard focus to the pane itself (the window still gets its keys)."""
-        self.focus_set()
 
     def show_cards(self, cards: list[RepoCard]) -> None:
         """Display the given cards in order."""

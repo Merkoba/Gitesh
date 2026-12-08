@@ -45,8 +45,9 @@ tested.
   [state folder](#where-files-are-kept)). Double-click the divider next to the
   sidebar to reset it to its default width.
 - **Commit / Push**: type a message and press Enter (or click **Commit**) to
-  commit *all* changes (untracked files included, no staging). Like VS Code,
-  the button next to the box reads **Commit** while there are changes, and
+  commit *all* changes (untracked files included, no staging). Ctrl+Enter
+  commits and then pushes, or with an empty box pushes the commits waiting to
+  go out. Like VS Code, the button next to the box reads **Commit** while there are changes, and
   only turns into **Push (N)** once everything is committed, so it never
   pushes by accident. It's disabled when there's nothing to push, no remote,
   or a detached HEAD. The first push of a new branch sets its upstream. Click the "pushed" notification to
@@ -54,7 +55,8 @@ tested.
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
   `commit_history.json` in the state folder). With no history yet, Up
-  fills in `Mods` (see `default_commit_message`).
+  fills in `Mods` (see `default_commit_message`). Escape, or clicking
+  anywhere else, leaves the box.
 - **Diff view** with two modes:
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.

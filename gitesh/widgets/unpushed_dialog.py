@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from tkinter import ttk
 
 from gitesh.git import CommittedFile, UnpushedCommit, unique_files
+from gitesh.text import plural
 from gitesh.theme import (
     FONT_MONO,
     FONT_MONO_BOLD,
@@ -26,6 +27,7 @@ from gitesh.theme import (
 )
 from gitesh.widgets.common import FlatButton, copy_to_clipboard
 from gitesh.widgets.dialogs import Modal
+from gitesh.widgets.link_text import LinkText
 
 # Text tags of the commit list (status letters use "status_<letter>").
 LIST_TAGS = {
@@ -34,15 +36,10 @@ LIST_TAGS = {
     "date": {"foreground": Colors.text_faint},
     "path": {"foreground": Colors.text},
     "dim": {"foreground": Colors.text_dim},
-    "hover": {"background": Colors.card_hover},
 }
 
 # Called with the commit and file of a clicked line.
 OpenFile = Callable[[UnpushedCommit, CommittedFile], None]
-
-
-def plural(count: int, word: str) -> str:
-    return f"{count} {word}{'' if count == 1 else 's'}"
 
 
 def summary_text(commits: list[UnpushedCommit], limit: int) -> str:
@@ -127,9 +124,6 @@ class UnpushedDialog(Modal):
         self.on_open = on_open
         self.on_undo = on_undo
         self.layout = list_lines(commits)
-
-        # File line under the last button press, opened if the release is on it too.
-        self.pressed_line: int | None = None
         tk.Frame(self, bg=Colors.accent, height=3).pack(fill="x", side="top")
         body = tk.Frame(self, bg=Colors.panel, padx=24, pady=20)
         body.pack(fill="both", expand=True)
@@ -187,8 +181,9 @@ class UnpushedDialog(Modal):
         parts = self.layout.parts
         lines = sum(text.count("\n") for text, _tag in parts)
 
-        self.text = text = tk.Text(
+        self.text = text = LinkText(
             box,
+            self.open_line,
             height=min(max(lines, 4), 24),
             width=90,
             wrap="none",
@@ -224,55 +219,17 @@ class UnpushedDialog(Modal):
 
         text.insert("1.0", *[item for part in parts for item in part])
         text.configure(state="disabled")
-        text.bind("<Motion>", self.on_motion)
-        text.bind("<Leave>", lambda _event: self.set_hover(None))
-        text.bind("<ButtonPress-1>", self.on_press)
-        text.bind("<ButtonRelease-1>", self.on_release)
+        text.set_clickable(self.layout.files)
         text.pack(side="left", fill="both", expand=True, padx=1, pady=1)
         scrollbar.pack(side="right", fill="y")
 
-    def line_at(self, event: tk.Event[tk.Misc]) -> int:
-        return int(self.text.index(f"@{event.x},{event.y}").split(".")[0])
-
-    def set_hover(self, line: int | None) -> None:
-        """Highlight a file line (the hand cursor says it can be clicked)."""
-        self.text.tag_remove("hover", "1.0", "end")
-
-        if line is None:
-            self.text.configure(cursor="")
-        else:
-            self.text.tag_add("hover", f"{line}.0", f"{line + 1}.0")
-            self.text.configure(cursor="hand2")
-
-    def on_motion(self, event: tk.Event[tk.Misc]) -> None:
-        line = self.line_at(event)
-        self.set_hover(line if line in self.layout.files else None)
-
-    def on_press(self, event: tk.Event[tk.Misc]) -> str | None:
-        """Arm a file line; clicks elsewhere select text as usual."""
-        line = self.line_at(event)
-        self.pressed_line = line if line in self.layout.files else None
-        return "break" if self.pressed_line is not None else None
-
-    def on_release(self, event: tk.Event[tk.Misc]) -> str | None:
-        """Open the clicked file at its commit (press and release on the same line).
-
-        Done on release: closing on press would leave the button held over the
-        diff view, and moving the mouse before letting go would select its text.
-        """
-
-        pressed = self.pressed_line
-        self.pressed_line = None
-
-        if pressed is None or self.line_at(event) != pressed:
-            return None
-
-        commit_index, file_index = self.layout.files[pressed]
+    def open_line(self, line: int) -> None:
+        """Close the list and show the clicked file at its commit."""
+        commit_index, file_index = self.layout.files[line]
         commit = self.commits[commit_index]
         file = commit.files[file_index]
         self.close()
         self.on_open(commit, file)
-        return "break"
 
     def undo(self) -> None:
         """Close the list, then undo the last commit (it asks for confirmation itself)."""

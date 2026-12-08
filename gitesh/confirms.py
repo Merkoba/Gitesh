@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from gitesh.text import plural
 from gitesh.widgets.dialogs import ConfirmSpec
 
 UNDO_HINT = "You can undo this from the notification, or later from the ⋯ menu of the repository (until Gitesh is closed)."
@@ -27,8 +28,11 @@ def discard_file(path: str, untracked: bool) -> ConfirmSpec:
 
 def discard_all(repo_name: str, count: int, untracked: int) -> ConfirmSpec:
     """Discarding every change of a repository."""
-    files = "1 file" if count == 1 else f"{count} files"
-    extra = f"\n{untracked} untracked file(s) will be deleted." if untracked else ""
+    files = plural(count, "file")
+
+    extra = (
+        f"\n{plural(untracked, 'untracked file')} will be deleted." if untracked else ""
+    )
 
     return ConfirmSpec(
         title="Discard all changes",

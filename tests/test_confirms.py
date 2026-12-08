@@ -30,3 +30,10 @@ def test_create_tag_with_unpushed_commits() -> None:
     assert (
         "2 unpushed commits will be pushed first." in confirms.create_tag("r", 2).detail
     )
+
+
+def test_discard_all_counts_files() -> None:
+    spec = confirms.discard_all("r", 3, 1)
+    assert "changes in 3 files" in spec.detail
+    assert "1 untracked file will be deleted" in spec.detail
+    assert "untracked" not in confirms.discard_all("r", 1, 0).detail

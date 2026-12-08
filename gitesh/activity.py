@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 
 from gitesh.clock import CLOCK_WIDTH, clock_text
 from gitesh.git import ActivityCommit, RecentTag, RepoActivity, RepoStatus
+from gitesh.text import plural
 
 # Most commits fetched per repo, and shown in the whole timeline.
 MAX_COMMITS = 100
@@ -75,10 +76,6 @@ class ActivityLayout:
 
     parts: list[tuple[str, str]] = field(default_factory=list)
     actions: dict[int, Action] = field(default_factory=dict)
-
-
-def plural(count: int, word: str) -> str:
-    return f"{count} {word}{'' if count == 1 else 's'}"
 
 
 def merge_events(feeds: list[RepoFeed], limit: int) -> tuple[list[FeedEvent], bool]:

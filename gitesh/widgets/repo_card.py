@@ -10,6 +10,7 @@ from typing import Literal, Protocol
 
 from gitesh.config import RepoEntry
 from gitesh.git import FileChange, RepoStatus
+from gitesh.text import plural
 from gitesh.theme import (
     FONT_MONO_BOLD,
     FONT_UI,
@@ -465,7 +466,7 @@ class RepoCard(tk.Frame):
             text = "No commits yet"
         elif status.behind:
             text, color = (
-                f"{status.behind} incoming commit(s). Use ⋯ → Pull.",
+                f"{plural(status.behind, 'incoming commit')}. Use ⋯ → Pull.",
                 Colors.warning,
             )
         elif not status.has_remote:
@@ -491,7 +492,7 @@ class RepoCard(tk.Frame):
             return
 
         self.badge.configure(text=f"● {count}")
-        self.badge_tooltip.text = f"{count} changed file{'' if count == 1 else 's'}"
+        self.badge_tooltip.text = plural(count, "changed file")
 
         if not self.badge.winfo_manager():
             self.badge.pack(side="left", padx=(8, 0))

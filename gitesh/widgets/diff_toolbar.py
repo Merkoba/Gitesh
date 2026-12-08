@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from gitesh.clock import clock_text
 from gitesh.git import HistoryEntry
+from gitesh.text import plural
 from gitesh.theme import FONT_UI_BOLD, FONT_UI_SMALL, STATUS_LABELS, Colors
 from gitesh.widgets.common import FlatButton, Tooltip
 
@@ -39,7 +40,7 @@ def info_parts(
         )
 
         count = (
-            f"  ·  {len(entries)} commit(s) touched this file"
+            f"  ·  {plural(len(entries), 'commit')} touched this file"
             if history is not None
             else ""
         )

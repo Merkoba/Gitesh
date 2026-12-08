@@ -2,7 +2,7 @@
 
 A read-only, vertically scrolling Text. The content comes from
 gitesh/activity.py (activity_lines()); this widget inserts it, keeps the
-opened commits, highlights clickable lines and reports clicks: a file at a
+opened commits and reports clicks on its lines (LinkText): a file at a
 commit or a repo's unpushed commits go to on_action, opening a commit's file
 list is handled here.
 """
@@ -17,14 +17,10 @@ from typing import Any
 
 from gitesh.activity import Action, ActivityLayout, RepoFeed, activity_lines
 from gitesh.theme import FONT_MONO, FONT_MONO_BOLD, Colors
-from gitesh.widgets.common import pointer_inside
+from gitesh.widgets.link_text import LinkText
 from gitesh.widgets.wheel import set_wheel_handler
 
 WHEEL_LINES = 3
-
-# A release this many pixels from its press still clicks the pressed line,
-# even if it slipped onto the next one (the lines are close together).
-CLICK_SLOP = 6
 
 # Text tags used by activity_lines().
 ACTIVITY_TAGS: dict[str, dict[str, Any]] = {
@@ -48,7 +44,6 @@ ACTIVITY_TAGS: dict[str, dict[str, Any]] = {
     "link": {"foreground": Colors.accent},
     "text": {"foreground": Colors.text},
     "dim": {"foreground": Colors.text_dim},
-    "hover": {"background": Colors.card_hover},
 }
 
 
@@ -67,12 +62,9 @@ class ActivityView(tk.Frame):
         self.expanded: set[tuple[str, str]] = set()
         self.show_all: set[tuple[str, str]] = set()
 
-        # Clickable line under the last button press, acted on if the release is on it too.
-        self.pressed_line: int | None = None
-        self.press_xy = (0, 0)
-
-        self.text = text = tk.Text(
+        self.text = text = LinkText(
             self,
+            self.on_click,
             wrap="none",
             font=FONT_MONO,
             bg=Colors.diff_bg,
@@ -103,11 +95,6 @@ class ActivityView(tk.Frame):
 
         for tag, options in ACTIVITY_TAGS.items():
             text.tag_configure(tag, options)
-
-        text.bind("<Motion>", self.on_motion)
-        text.bind("<Leave>", lambda _event: self.set_hover(None))
-        text.bind("<ButtonPress-1>", self.on_press)
-        text.bind("<ButtonRelease-1>", self.on_release)
 
         set_wheel_handler(
             text, lambda steps: text.yview_scroll(steps * WHEEL_LINES, "units")
@@ -167,67 +154,20 @@ class ActivityView(tk.Frame):
 
         text.configure(state="disabled")
         text.yview_moveto(top)
-        pressed = self.pressed_line
+        pressed = text.pressed_line
 
         # A press survives the rebuild if its line still does the same thing.
         if pressed is not None:
             action = layout.actions.get(pressed)
 
             if action is None or action != old.actions.get(pressed):
-                self.pressed_line = None
+                text.pressed_line = None
 
-        self.refresh_hover()
+        text.set_clickable(layout.actions)
 
-    def refresh_hover(self) -> None:
-        """Highlight the clickable line under the pointer, wherever the text moved."""
-        if not pointer_inside(self.text):
-            self.set_hover(None)
-            return
-
-        x = self.text.winfo_pointerx() - self.text.winfo_rootx()
-        y = self.text.winfo_pointery() - self.text.winfo_rooty()
-        line = int(self.text.index(f"@{x},{y}").split(".")[0])
-        self.set_hover(line if line in self.layout.actions else None)
-
-    def line_at(self, event: tk.Event[tk.Misc]) -> int:
-        return int(self.text.index(f"@{event.x},{event.y}").split(".")[0])
-
-    def set_hover(self, line: int | None) -> None:
-        """Highlight a clickable line (the hand cursor says it can be clicked)."""
-        self.text.tag_remove("hover", "1.0", "end")
-
-        if line is None:
-            self.text.configure(cursor="")
-        else:
-            self.text.tag_add("hover", f"{line}.0", f"{line + 1}.0")
-            self.text.configure(cursor="hand2")
-
-    def on_motion(self, event: tk.Event[tk.Misc]) -> None:
-        line = self.line_at(event)
-        self.set_hover(line if line in self.layout.actions else None)
-
-    def on_press(self, event: tk.Event[tk.Misc]) -> None:
-        """Arm a clickable line (presses elsewhere do nothing)."""
-        line = self.line_at(event)
-        self.pressed_line = line if line in self.layout.actions else None
-        self.press_xy = (event.x, event.y)
-
-    def on_release(self, event: tk.Event[tk.Misc]) -> str | None:
-        """Act on the clicked line (press and release on the same line)."""
-        pressed = self.pressed_line
-        self.pressed_line = None
-
-        if pressed is None:
-            return None
-
-        dx = abs(event.x - self.press_xy[0])
-        dy = abs(event.y - self.press_xy[1])
-        near = dx <= CLICK_SLOP and dy <= CLICK_SLOP
-
-        if not near and self.line_at(event) != pressed:
-            return None
-
-        action = self.layout.actions[pressed]
+    def on_click(self, line: int) -> None:
+        """A clicked line: open / close a commit, list all its files, or tell the app."""
+        action = self.layout.actions[line]
         key = (action.repo_path, action.sha)
 
         if action.kind == "toggle":
@@ -238,5 +178,3 @@ class ActivityView(tk.Frame):
             self.render()
         else:
             self.on_action(action)
-
-        return "break"

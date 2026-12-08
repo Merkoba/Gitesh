@@ -140,6 +140,7 @@ syntax.py             Syntax highlighting with Pygments. highlight_lines() fills
                       MAX_HIGHLIGHT_CHARS.
 clock.py              clock_text(): 12-hour times ("3:05 pm"), hand-made so they don't depend on the locale.
                       CLOCK_WIDTH for aligned columns. Used by activity.py, discards.py and the diff toolbar.
+text.py               plural() ("1 file", "3 files"), for every counted word in messages and labels.
 discards.py           DiscardStore: backs up files to <cache dir>/discards/<instance> before a discard and
                       restores them on undo. Session-only, thread-safe. Each running instance has its own
                       folder, locked by <instance>.lock (try_lock) while it runs; remove_stale_folders()
@@ -193,7 +194,7 @@ menus.py              MenuItem dataclass, build_menu(), popup_menu() (styled tk.
                       color (Colors.menu_border), each entry paints Colors.menu_bg.
 unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (newest first) with their files,
                       Copy file list, Undo last commit… (on_undo; the list reopens after an undo);
-                      clicking a file line opens it at that commit (on_open, on release).
+                      clicking a file line (LinkText) opens it at that commit (on_open).
                       list_lines() (ListLayout: text parts + line -> file) and summary_text()
                       build its text (tested).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
@@ -216,7 +217,9 @@ diff_pane.py          DiffPane: the controller of the right pane, made of a Diff
                       trail across files: past the first/last group it asks App.navigate_file() for
                       another file (pending_land = land on its first/last group), so Prev retraces Next.
                       current_group() = last jump, or the group in view after a manual scroll.
-activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only Text, scrollbar only
+link_text.py          LinkText: read-only tk.Text with clickable lines (set_clickable(), hover highlight + hand
+                      cursor, click on release with CLICK_SLOP). Used by ActivityView and UnpushedDialog.
+activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only LinkText, scrollbar only
                       when needed). Inserts activity_lines(), opens / closes commits itself, sends other
                       clicks (Action) to the app. set_feeds() re-renders keeping the scroll position.
 diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
@@ -255,7 +258,7 @@ test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commi
                       (repo fixture), parse_activity_log(), parse_recent_tags().
 test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
 test_actions.py       RepoActions.show_unpushed() reopening and create_tag(), with a fake App and runner.
-test_confirms.py      Confirmation texts that depend on the repo state (push).
+test_confirms.py      Confirmation texts that depend on the repo state (push, discard all).
 test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
@@ -263,7 +266,7 @@ test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, an
                       checkerboard(), image_doc() and image documents from a real temporary repo.
 test_find.py          find_matches(), match_index() (wrapping) and count_text() of the find bars.
 test_window_state.py  update_collapsed(), window.json round trip and bad values, parse_geometry().
-test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position().
+test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position(), plural().
 
 
 gitesh/assets/

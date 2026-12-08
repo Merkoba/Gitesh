@@ -22,6 +22,7 @@ from gitesh.config import (
 from gitesh.discards import DiscardBatch
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
+from gitesh.text import plural
 from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.dialogs import ask_confirm, ask_confirm_input
 from gitesh.widgets.menus import MenuItem
@@ -34,10 +35,6 @@ if TYPE_CHECKING:
 
 # Most commits shown by "Unpushed commits" (a branch with no remote lists its whole history).
 UNPUSHED_LIMIT = 300
-
-
-def plural(count: int, word: str) -> str:
-    return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
 def error_summary(exc: Exception, limit: int = 200) -> str:

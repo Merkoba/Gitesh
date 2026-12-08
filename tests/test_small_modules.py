@@ -10,6 +10,7 @@ from gitesh.editor import build_editor_command
 from gitesh.git import FileChange, HistoryEntry
 from gitesh.history import MAX_MESSAGES, CommitHistory
 from gitesh.system import write_text_atomic
+from gitesh.text import plural
 from gitesh.widgets.diff_pane import DiffTarget, commit_position
 from gitesh.widgets.diff_toolbar import entry_at, exact_date, info_parts, info_text
 
@@ -64,7 +65,7 @@ def test_info_text() -> None:
     target = DiffTarget("/r", "r", "a.py", FileChange("a.py", "M"), True)
     entry = HistoryEntry("c1", "c1", "Fix", "Me", "today", 0, None, "old.py", "old.py")
     assert info_text(target, None, 0).startswith("Now  ·  Working copy  ·  ")
-    assert info_text(target, [entry], 0).endswith("1 commit(s) touched this file")
+    assert info_text(target, [entry], 0).endswith("1 commit touched this file")
     assert info_text(target, None, 2) == "Version 2"
     assert info_text(target, [entry], 1).endswith("(as old.py)")
 
@@ -107,3 +108,9 @@ def test_write_text_atomic(tmp_path: Path) -> None:
     write_text_atomic(path, "two")
     assert path.read_text() == "two"
     assert [child.name for child in path.parent.iterdir()] == ["file.json"]
+
+
+def test_plural() -> None:
+    assert plural(1, "file") == "1 file"
+    assert plural(0, "file") == "0 files"
+    assert plural(3, "incoming commit") == "3 incoming commits"

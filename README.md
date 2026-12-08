@@ -42,7 +42,8 @@ tested.
   and Quit.
 - **Remembered window**: size, position, maximized state, sidebar width
   and which cards are collapsed are restored on the next start (kept in `window.json` in the
-  [state folder](#where-files-are-kept)).
+  [state folder](#where-files-are-kept)). Double-click the divider next to the
+  sidebar to reset it to its default width.
 - **Commit / Push**: type a message and press Enter (or click **Commit**) to
   commit *all* changes (untracked files included, no staging). Like VS Code,
   the button next to the box reads **Commit** while there are changes, and

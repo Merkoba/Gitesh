@@ -39,6 +39,7 @@ from gitesh.widgets.sidebar import Sidebar
 from gitesh.widgets.toast import ToastManager
 from gitesh.widgets.wheel import install_wheel_router
 from gitesh.window_state import (
+    DEFAULT_SIDEBAR_WIDTH,
     load_window_state,
     parse_geometry,
     save_window_state,
@@ -145,6 +146,7 @@ class App:
         )
 
         self.paned.pack(fill="both", expand=True)
+        self.paned.bind("<Double-Button-1>", self.on_sash_double_click)
 
         self.sidebar = Sidebar(
             self.paned,
@@ -173,6 +175,18 @@ class App:
 
         self.paned.add(self.diff_pane, minsize=420, stretch="always")
         self.diff_pane.apply_settings(self.settings)
+
+    def on_sash_double_click(self, event: tk.Event[tk.Misc]) -> None:
+        """Reset the sidebar to its default width when the sash is double-clicked.
+
+        The new width is saved by on_configure, like after a drag.
+        """
+
+        # The panes cover the rest of the paned window, but check it's the sash anyway.
+        if "sash" not in str(self.paned.identify(event.x, event.y)):
+            return
+
+        self.paned.sash_place(0, DEFAULT_SIDEBAR_WIDTH, 0)
 
     def load_icon(self) -> tk.PhotoImage | None:
         """Set the window icon (also used by dialogs). Returns the image to keep it alive."""

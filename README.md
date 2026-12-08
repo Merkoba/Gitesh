@@ -74,6 +74,9 @@ tested.
   file" notice, read with [Pillow](https://python-pillow.org/): a changed
   image shows Before and After side by side, scaled down to fit the pane,
   and animated GIFs play.
+
+  ![Image diff showing Before and After](img/images.png)
+
 - **Recent activity**: with no file selected (on start with nothing
   changed, or with the **⌂** button), the diff pane shows the last 7 days
   of commits across every repository (see `activity_days`), newest first and

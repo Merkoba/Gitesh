@@ -201,7 +201,9 @@ def test_activity_lines_opened_group_tags() -> None:
     assert ("-0", "stat_deleted") in parts
     assert ("README.md", "path group_end") in parts
     assert ("\n", "group_end") in parts
-    assert ("▾ ", "marker group_top") in parts
+
+    # Nothing is added above the opened commit's line, so it doesn't move or grow.
+    assert ("▾ ", "marker") in parts
 
     # A closed commit has no group tags.
     closed = activity_lines(feeds, 7, NOW, set(), set()).parts

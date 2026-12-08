@@ -319,8 +319,7 @@ def activity_lines(
         if commit.files:
             pieces.append((f"   {stats_text(commit)}", "dim"))
 
-        # An opened commit gets some room above, to set its file list apart.
-        number = add(*pieces, line_tag="group_top" if is_open else "")
+        number = add(*pieces)
 
         if commit.files:
             layout.actions[number] = Action("toggle", event.repo_path, commit.sha)

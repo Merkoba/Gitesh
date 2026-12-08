@@ -37,9 +37,10 @@ ACTIVITY_TAGS: dict[str, dict[str, Any]] = {
     "guide": {"foreground": Colors.text_faint},
     "stat_added": {"foreground": Colors.added},
     "stat_deleted": {"foreground": Colors.deleted},
-    # Room around an opened commit and its files (pixels, on top of the
-    # widget's own spacing), so the group stands apart from its neighbors.
-    "group_top": {"spacing1": 8},
+    # Room below an opened commit's files (pixels, on top of the widget's own
+    # spacing), so the group stands apart from the next commit. Nothing goes
+    # above the commit line: it would push the clicked line down and make its
+    # hover highlight taller.
     "group_end": {"spacing3": 10},
     "link": {"foreground": Colors.accent},
     "text": {"foreground": Colors.text},
@@ -142,8 +143,15 @@ class ActivityView(tk.Frame):
         if layout.parts == old.parts:
             return
 
-        top = self.text.yview()[0]
         text = self.text
+
+        # Remember the top visible line and how far up it's scrolled, in
+        # pixels: a fraction of the total height (yview) would land elsewhere
+        # once the content grows or shrinks, like when a commit opens below.
+        anchor = text.index("@0,0")
+        info = text.dlineinfo(anchor)
+        anchor_y = info[1] if info else 0
+
         text.configure(state="normal")
         text.delete("1.0", "end")
         pieces = [item for part in layout.parts for item in part]
@@ -153,7 +161,7 @@ class ActivityView(tk.Frame):
             text.insert("end", "", (), *pieces)
 
         text.configure(state="disabled")
-        text.yview_moveto(top)
+        self.restore_scroll(anchor, anchor_y)
         pressed = text.pressed_line
 
         # A press survives the rebuild if its line still does the same thing.
@@ -164,6 +172,15 @@ class ActivityView(tk.Frame):
                 text.pressed_line = None
 
         text.set_clickable(layout.actions)
+
+    def restore_scroll(self, anchor: str, anchor_y: int) -> None:
+        """Scroll back so the line at index anchor sits at pixel anchor_y again."""
+        text = self.text
+        text.yview(anchor)
+        info = text.dlineinfo(anchor)
+
+        if info and info[1] != anchor_y:
+            text.yview_scroll(info[1] - anchor_y, "pixels")
 
     def on_click(self, line: int) -> None:
         """A clicked line: open / close a commit, list all its files, or tell the app."""

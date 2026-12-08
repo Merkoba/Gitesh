@@ -139,7 +139,7 @@ tested.
 
 ## Running
 
-With Nix:
+### Nix
 
 ```sh
 nix run                # run the packaged app
@@ -151,13 +151,57 @@ The Nix package also installs a `gitesh.desktop` entry with the app icon, so
 Gitesh shows up in app launchers (rofi, GNOME, KDE, ...) once it's in your
 system or home-manager packages.
 
-Without Nix you need Python 3.12+ with tkinter, and git. Then:
+### Arch Linux
+
+A `PKGBUILD` for the AUR (`gitesh-git`, built from the latest commit) is in
+`packaging/arch`. It installs the `gitesh` command, the launcher entry and the
+icon, with tkinter and git as dependencies. Without an AUR helper:
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+### Other Linux distributions (pipx)
+
+Gitesh needs Python 3.12+ with tkinter, and git. Install those with your
+package manager, plus [pipx](https://pipx.pypa.io), which installs Python apps
+in their own environment:
+
+```sh
+sudo apt install python3-tk git pipx          # Debian 13+ / Ubuntu 24.04+
+sudo pacman -S python tk git python-pipx      # Arch
+sudo dnf install python3-tkinter git pipx     # Fedora
+```
+
+Then install Gitesh and add it to your app launchers:
+
+```sh
+pipx install git+https://github.com/merkoba/gitesh
+gitesh --install-desktop
+```
+
+`gitesh --install-desktop` writes `~/.local/share/applications/gitesh.desktop`
+(and a copy of the icon), so Gitesh shows up in rofi, GNOME, KDE, ...
+`gitesh --uninstall-desktop` removes them. Update with `pipx upgrade gitesh`
+and remove with `pipx uninstall gitesh`. If the `gitesh` command isn't found,
+run `pipx ensurepath` and open a new terminal.
+`uv tool install git+https://github.com/merkoba/gitesh` works too.
+
+### From the source tree
+
+With Python 3.12+ (with tkinter) and git installed:
 
 ```sh
 pip install -r requirements.txt   # platformdirs, pygments, pillow
 ./run.sh               # Linux / macOS
 python main.py         # Windows (pythonw main.py to run without a console)
 ```
+
+Running `python3 main.py --install-desktop` from the source tree adds a
+launcher entry that runs this checkout.
+
+### Optional tools
 
 `zenity` (or `kdialog`) is optional. When installed, the "Add repo" wizard
 uses it for a native folder picker.

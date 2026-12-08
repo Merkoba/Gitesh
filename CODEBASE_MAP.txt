@@ -24,11 +24,15 @@ Data flow in one paragraph:
 
 ROOT
 ----
-main.py               Entry point. Calls gitesh.app.main().
+main.py               Entry point from the source tree. Calls gitesh.cli.main().
+pyproject.toml        Python package metadata (pipx / pip install): the `gitesh` command (gitesh.cli:main),
+                      version read from gitesh/info.py, assets as package data. Keep its dependencies in sync.
+packaging/arch/PKGBUILD  AUR package (gitesh-git): wheel via python-build/installer, desktop entry generated
+                      with desktop.build_desktop_entry(), icon in /usr/share/pixmaps.
 run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
 flake.nix             Nix package (nix run), app and dev shell (python+tkinter+platformdirs+pygments+pillow, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
                       pythonFor = the app's Python, pythonDevFor = the dev shell's (adds pytest).
-requirements.txt      pip dependencies (platformdirs, pygments, pillow). Keep it in sync with flake.nix.
+requirements.txt      pip dependencies (platformdirs, pygments, pillow). Keep it in sync with flake.nix and pyproject.toml.
 requirements-dev.txt  requirements.txt + development tools (pytest).
 pytest.ini            pytest settings (testpaths = tests).
 pyrightconfig.json    Pyright settings (checks main.py, gitesh/ and tests/).
@@ -50,6 +54,14 @@ utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
 gitesh/  (core, no widgets except app.py)
 -------
 __init__.py           Package docstring only.
+__main__.py           `python -m gitesh`: calls cli.main().
+cli.py                Command line (argparse): --version, --install-desktop, --uninstall-desktop, else starts
+                      app.main(). Imports the Tk app only when starting it.
+desktop.py            Linux launcher entry for non-Nix installs: install_desktop_entry() writes
+                      ~/.local/share/applications/gitesh.desktop and copies the icon to the data folder,
+                      uninstall_desktop_entry(), build_desktop_entry() / quote_exec_arg() (Exec quoting),
+                      launch_command() (installed script, or python + main.py from the source tree),
+                      is_nix_store() (refuses the install there: the Nix package has its own entry).
 info.py               APP_NAME (display name "Gitesh"), APP_ID (lowercase id for WM_CLASS), VERSION, ICON_PATH,
                       About credits (DESCRIPTION, AUTHOR, YEAR, LICENSE_NAME, CONTACT, HOMEPAGE).
 app.py                App: main window and controller.
@@ -131,7 +143,8 @@ images.py             Image previews, Tk-free (Pillow): ImageVersion, decode_ima
                       frames shrunk to MAX_SIDE before the RGBA conversion (shrink_rgba, JPEG draft),
                       animation frames + durations, errors kept in .error),
                       fit_size(), image_caption(), checkerboard() (behind transparent images).
-system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_dir() / cache_dir()
+system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_dir() / cache_dir() / data_dir(),
+                      applications_dir() (.desktop entries)
                       (from platformdirs: XDG on Linux, ~/Library on macOS, %APPDATA% / %LOCALAPPDATA% on Windows),
                       NO_WINDOW_FLAGS (no console windows for git on Windows), try_lock() (non-blocking
                       exclusive file lock: flock / msvcrt), write_text_atomic() (temp file + replace, used
@@ -250,9 +263,11 @@ repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk, starting
 tests/  (pytest, run with utils/test.sh; no Tk windows)
 ------
 __init__.py           Package docstring only.
+test_cli.py           Flag parsing, --version, unknown flags.
 test_clock.py         clock_text() hours, am/pm, seconds, CLOCK_WIDTH.
 test_activity.py      merge_events(), day_label(), summary_text(), activity_lines(), ActivityCache, activity_key().
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
+test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in a temp XDG_DATA_HOME.
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text(), guess_projects_folder().
@@ -286,3 +301,5 @@ Folders come from system.py (Linux paths shown; see the README table for macOS /
 ~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width, collapsed cards.
 ~/.cache/gitesh/discards/        Backups for undoing discards, one folder + .lock per running instance
                                  (removed on quit, or at the next start after a crash).
+~/.local/share/applications/gitesh.desktop + ~/.local/share/gitesh/gitesh.png
+                                 Only after `gitesh --install-desktop` (removed by --uninstall-desktop).

@@ -4,3 +4,5 @@ __pycache__/
 .ruff_cache/
 result
 .directory
+build/
+*.egg-info/

@@ -6,7 +6,7 @@
 
 ## Project Notes
 
-- Gitesh is a Python + Tkinter desktop app, made for Linux but kept working on Windows and macOS: OS-specific paths and commands go through `gitesh/system.py`. Entry point: `main.py` → `gitesh/app.py`.
+- Gitesh is a Python + Tkinter desktop app, made for Linux but kept working on Windows and macOS: OS-specific paths and commands go through `gitesh/system.py`. Entry point: `main.py` (source tree) or the installed `gitesh` command → `gitesh/cli.py` (flags) → `gitesh/app.py`.
 - Git calls are blocking and must run in background threads through `TaskRunner` (`gitesh/tasks.py`). Never touch Tk widgets from a worker thread.
 - Repository actions go in `gitesh/actions.py`. New entries for a repo's "⋯" menu go in `RepoActions.menu_items()`.
 - Confirmations use the generic system: add a preset to `gitesh/confirms.py` and show it with `ask_confirm()`.
@@ -128,7 +128,7 @@ Third-party dependencies are allowed. Gitesh is not a stdlib-only project.
 
 - **Prefer a well-maintained library over hand-written code** when it does the job better: more correct, covers more cases (other OSs, more languages), or is the standard tool for it. Examples: `platformdirs` for data folders, `pygments` for syntax highlighting. Don't reimplement these by hand to avoid a dependency.
 - Only ask first when a dependency is heavy (large, native extensions, a whole framework) or replaces just a few trivial lines.
-- When adding or removing one, edit both `requirements.txt` and `flake.nix` (the `pythonFor` package list), and update this list.
+- When adding or removing one, edit `requirements.txt`, `pyproject.toml` (`dependencies`), `flake.nix` (the `pythonFor` package list) and `packaging/arch/PKGBUILD` (`depends`, Arch's `python-<name>` package), and update this list.
 - Pygments has no type hints: libraries without them need an `ignore_missing_imports` section in `mypy.ini`.
 - Current third-party dependencies: `platformdirs`, `pygments`, `pillow`. Development only: `pytest` (`requirements-dev.txt` and the dev shell's `pythonDevFor` in `flake.nix`).
 

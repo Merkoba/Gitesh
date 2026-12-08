@@ -1,0 +1,52 @@
+# Python package metadata: `pipx install .` (or a git URL) installs the `gitesh` command.
+# The dependencies must match requirements.txt and flake.nix (pythonFor).
+# Tool settings stay in their own files (ruff.toml, mypy.ini, pyrightconfig.json, pytest.ini).
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gitesh"
+description = "A mouse-driven git overview for multiple repositories"
+readme = "README.md"
+# Read from gitesh/info.py (VERSION), the single place the version is set.
+dynamic = ["version"]
+requires-python = ">=3.12"
+license = "GPL-3.0-only OR LicenseRef-Merkoba-Commercial"
+license-files = ["LICENSE", "LICENSE-GPL3"]
+authors = [{ name = "Merkoba", email = "contact@merkoba.com" }]
+keywords = ["git", "gui", "tkinter"]
+classifiers = [
+  "Environment :: X11 Applications",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Version Control :: Git",
+]
+# tkinter and git can't come from pip: install them with the system package manager.
+dependencies = [
+  "platformdirs",
+  "pygments",
+  "pillow",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.urls]
+Homepage = "https://github.com/merkoba/gitesh"
+
+# A GUI script: on Windows it runs without a console window.
+[project.gui-scripts]
+gitesh = "gitesh.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "gitesh.info.VERSION" }
+
+[tool.setuptools.packages.find]
+include = ["gitesh*"]
+
+# Icon and sounds, found next to the code through __file__.
+[tool.setuptools.package-data]
+gitesh = ["assets/*"]

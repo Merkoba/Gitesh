@@ -49,6 +49,16 @@ def cache_dir() -> Path:
     return platformdirs.user_cache_path(APP_ID, appauthor=False)
 
 
+def data_dir() -> Path:
+    """Folder for installed files that aren't settings (the launcher icon)."""
+    return platformdirs.user_data_path(APP_ID, appauthor=False)
+
+
+def applications_dir() -> Path:
+    """Folder where app launchers look for the user's .desktop entries (Linux, ~/.local/share/applications)."""
+    return platformdirs.user_data_path(appauthor=False) / "applications"
+
+
 def try_lock(handle: BinaryIO) -> bool:
     """Take an exclusive lock on an open file without waiting.
 

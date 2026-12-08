@@ -78,6 +78,8 @@ app.py                App: main window and controller.
                         - Message box focus: on_any_click() (any click outside an input unfocuses the
                           commit message boxes), on_focus_out() -> release_empty_messages() (the app losing
                           the focus unfocuses empty boxes, so Tk doesn't refocus them on return).
+                        - toggle_fullscreen() (F11 on the main window), is_fullscreen() (save_window()
+                          skips saving while fullscreen).
                         - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.
                           When the working-copy file shown stops being a change, show_activity() instead.

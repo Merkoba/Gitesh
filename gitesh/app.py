@@ -129,6 +129,7 @@ class App:
             self.root.bind(key, self.make_nav_handler(step))
 
         self.root.bind("<Control-f>", lambda _event: self.diff_pane.open_find())
+        self.root.bind("<F11>", self.toggle_fullscreen)
 
         if settings_error:
             message = f"{settings_error}\n\nThe defaults are used until the file is fixed (⚙ Settings)."
@@ -304,6 +305,21 @@ class App:
         except tk.TclError:
             pass
 
+    def toggle_fullscreen(self, _event: object = None) -> str:
+        """Switch the main window in or out of fullscreen (F11)."""
+        try:
+            self.root.attributes("-fullscreen", not self.is_fullscreen())
+        except tk.TclError:
+            pass
+
+        return "break"
+
+    def is_fullscreen(self) -> bool:
+        try:
+            return bool(self.root.attributes("-fullscreen"))
+        except tk.TclError:
+            return False
+
     def on_configure(self, event: tk.Event[tk.Misc]) -> None:
         """Schedule a layout save after the window or the sidebar is moved or resized.
 
@@ -324,9 +340,14 @@ class App:
     def save_window(self) -> None:
         """Store the current layout, skipping the write when nothing changed.
 
-        While maximized, the last normal size and position are kept.
+        While maximized, the last normal size and position are kept. Nothing is
+        saved while fullscreen, so the screen-sized window isn't remembered.
         """
         self.window_save_job = None
+
+        if self.is_fullscreen():
+            return
+
         old = self.window_state
         maximized = self.is_maximized()
         sidebar_width = self.paned.sash_coord(0)[0]

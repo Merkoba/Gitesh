@@ -18,6 +18,7 @@ optdepends=(
   'kdialog: native folder picker in the Add repo wizard (KDE)'
   'libnotify: desktop notifications when a push finishes'
   'xdg-utils: open files, folders and links'
+  'pipewire: sound when file navigation wraps around (or libpulse / alsa-utils)'
 )
 provides=(gitesh)
 conflicts=(gitesh)
@@ -34,6 +35,11 @@ pkgver() {
 
 build() {
   cd gitesh
+
+  # makepkg reuses src/gitesh between builds: drop the last build's output, or an old
+  # wheel (dist/*.whl matches both) or modules deleted since (build/lib) get packaged.
+  rm -rf build dist ./*.egg-info
+
   python -m build --wheel --no-isolation
 
   # Launcher entry from the same code `gitesh --install-desktop` uses, with the system icon name.

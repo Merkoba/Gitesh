@@ -84,6 +84,9 @@ class ConfirmSpec:
     # When set, the dialog shows a single-line input with this hint (read it with ask_confirm_input).
     input_placeholder: str | None = None
 
+    # Text the input starts with, all selected so typing replaces it.
+    input_value: str = ""
+
 
 class ConfirmDialog(Modal):
     """Shows a ConfirmSpec. Cancel is focused, Enter does nothing on purpose.
@@ -133,6 +136,12 @@ class ConfirmDialog(Modal):
         if spec.input_placeholder is not None:
             self.entry = PlaceholderEntry(body, placeholder=spec.input_placeholder)
             self.entry.pack(fill="x", pady=(14, 0))
+
+            if spec.input_value:
+                self.entry.set_value(spec.input_value)
+                self.entry.select_range(0, "end")
+                self.entry.icursor("end")
+
             self.entry.bind("<Return>", lambda _event: self.on_confirm())
             self.initial_focus = self.entry
 

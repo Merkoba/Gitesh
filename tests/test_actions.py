@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
@@ -353,3 +355,45 @@ def test_publish_release_edits_existing(
     assert edited == [request]
     assert tag_git == []
     assert app.toasts.shown == [("Updated the release v1 of r (draft)", "success")]
+
+
+def branch_repo(tmp_path: Path) -> str:
+    """A repository on main with a feature branch holding one commit found nowhere else."""
+
+    def run(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=T", "-c", "user.email=t@t", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    run("init", "-q", "-b", "main")
+    run("commit", "-q", "--allow-empty", "-m", "First")
+    run("switch", "-q", "-c", "feature")
+    run("commit", "-q", "--allow-empty", "-m", "Only here")
+    run("switch", "-q", "main")
+    return str(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("typed", "deleted"), [(None, False), ("featur", False), ("feature", True)]
+)
+def test_delete_branch_with_lost_commits_needs_the_typed_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, typed: str | None, deleted: bool
+) -> None:
+    path = branch_repo(tmp_path)
+    monkeypatch.setattr(actions_module, "ask_confirm_input", lambda _root, _spec: typed)
+
+    # The plain confirm must not be used when commits would be lost.
+    monkeypatch.setattr(
+        actions_module,
+        "ask_confirm",
+        lambda _root, _spec: pytest.fail("plain confirm used"),
+    )
+
+    app = TagApp()
+    app.repos[path] = FakeState(RepoStatus(branch="main"))
+    make_actions(app).delete_branch(path, "feature")
+    assert (git.branch_sha(path, "feature") is None) == deleted
+    assert app.busy_texts == (["Deleting branch…"] if deleted else [])

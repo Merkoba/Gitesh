@@ -341,3 +341,149 @@ def test_release_tag_helpers(repo: Path) -> None:
     assert git.previous_tag(path, "v1.1.0", "v1.1.0") == "v1.0.0"
     assert git.commit_subjects(path, "v1.0.0..v1.1.0", 10) == ["Mods", "Add the b file"]
     assert git.commit_subjects(path, "v1.0.0..v1.1.0", 1) == ["Mods"]
+
+
+def branch_names(path: str) -> dict[str, git.Branch]:
+    return {branch.name: branch for branch in git.list_branches(path).branches}
+
+
+def test_branch_listing_and_recent_order(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    run(repo, "fetch", "-q", "origin")
+    run(repo, "remote", "set-head", "origin", "main")
+    run(repo, "branch", "feature")
+    run(repo, "switch", "-q", "feature")
+    run(repo, "switch", "-q", "main")
+    path = str(repo)
+    listing = git.list_branches(path)
+    branches = {branch.name: branch for branch in listing.branches}
+
+    # origin/HEAD is a symbolic ref and isn't listed.
+    assert sorted(branches) == ["feature", "main", "origin/main"]
+    assert branches["main"].current
+    assert branches["main"].upstream == "origin/main"
+    assert branches["main"].published_as() == "origin/main"
+    assert branches["origin/main"].remote
+    assert branches["feature"].upstream is None
+    assert listing.recent[:2] == ["main", "feature"]
+
+
+def test_parse_recent_checkouts() -> None:
+    raw = (
+        "checkout: moving from main to feature/x\n"
+        "commit: Something\n"
+        "checkout: moving from dev to main\n"
+        "checkout: moving from main to feature/x\n"
+    )
+
+    assert git.parse_recent_checkouts(raw) == ["feature/x", "main"]
+
+
+def test_switch_create_and_remote_branches(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    path = str(repo)
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "branch", "shared")
+    run(repo, "push", "-q", "origin", "shared")
+    run(repo, "branch", "-D", "shared")
+
+    # Uncommitted changes come along to the new branch.
+    (repo / "a.txt").write_text("changed\n")
+    git.create_branch(path, "work")
+    status = git.get_status(path)
+    assert status.branch == "work"
+    assert [change.path for change in status.files] == ["a.txt"]
+
+    # A remote-only branch gets a local branch that tracks it.
+    git.switch_branch(path, branch_names(path)["origin/shared"])
+    status = git.get_status(path)
+    assert (status.branch, status.upstream) == ("shared", "origin/shared")
+
+    git.switch_branch(path, branch_names(path)["main"])
+    assert git.get_status(path).branch == "main"
+
+
+def test_rename_branch_drops_the_old_upstream(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    path = str(repo)
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    git.rename_branch(path, "main", "trunk")
+    status = git.get_status(path)
+    assert (status.branch, status.upstream) == ("trunk", None)
+
+    # An upstream that is a local branch has nothing to do with the remote: it's kept.
+    run(repo, "branch", "--track", "local-follow", "trunk")
+    git.rename_branch(path, "local-follow", "follower")
+    assert branch_names(path)["follower"].upstream == "trunk"
+
+    # Unpublished branches rename the same way.
+    run(repo, "branch", "side")
+    git.rename_branch(path, "side", "other")
+    assert "other" in branch_names(path)
+    assert "side" not in branch_names(path)
+
+
+def test_delete_info_counts_commits_found_nowhere_else(repo: Path) -> None:
+    path = str(repo)
+    run(repo, "branch", "merged")
+    run(repo, "switch", "-q", "-c", "feature")
+    commit_file(repo, "b.txt", "Only on feature")
+    run(repo, "switch", "-q", "main")
+
+    # A branch whose name prefixes another must not be hidden by --exclude.
+    run(repo, "branch", "feature-2", "feature")
+
+    assert git.branch_delete_info(path, "merged").unique_count == 0
+    assert git.branch_delete_info(path, "feature").unique_count == 0
+    run(repo, "branch", "-D", "feature-2")
+    info = git.branch_delete_info(path, "feature")
+    assert info.unique_count == 1
+    assert info.unique_commits[0].endswith("Only on feature")
+
+    # A tag keeps the commit, so nothing is lost. A tag named like the branch doesn't confuse the upstream.
+    run(repo, "tag", "feature", "feature")
+    run(repo, "branch", "--set-upstream-to=main", "feature")
+    info = git.branch_delete_info(path, "feature")
+    assert info.unique_count == 0
+    assert info.upstream == "main"
+    assert info.published_as is None
+
+
+def test_delete_branch_only_when_unmoved_and_restore(repo: Path) -> None:
+    path = str(repo)
+    run(repo, "switch", "-q", "-c", "feature")
+    commit_file(repo, "b.txt", "Feature work")
+    run(repo, "switch", "-q", "main")
+    info = git.branch_delete_info(path, "feature")
+
+    # The branch moved after the check: it's not deleted.
+    run(repo, "switch", "-q", "feature")
+    commit_file(repo, "c.txt", "More work")
+    run(repo, "switch", "-q", "main")
+
+    with pytest.raises(ValueError, match="changed since it was checked"):
+        git.delete_branch(path, "feature", info.sha)
+
+    assert git.branch_sha(path, "feature") is not None
+    info = git.branch_delete_info(path, "feature")
+    git.delete_branch(path, "feature", info.sha)
+    assert git.branch_sha(path, "feature") is None
+    git.restore_branch(path, "feature", info.sha, info.upstream)
+    assert git.branch_sha(path, "feature") == info.sha
+
+
+def test_delete_info_of_a_missing_branch(repo: Path) -> None:
+    with pytest.raises(ValueError, match="no branch named nope"):
+        git.branch_delete_info(str(repo), "nope")

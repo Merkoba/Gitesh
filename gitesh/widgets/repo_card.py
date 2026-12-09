@@ -51,6 +51,8 @@ class CardHandler(Protocol):
 
     def on_tag(self, repo_path: str) -> None: ...
 
+    def on_branches(self, repo_path: str) -> None: ...
+
     def on_refresh(self, repo_path: str) -> None: ...
 
     def on_menu(self, repo_path: str, anchor: tk.Widget) -> None: ...
@@ -332,6 +334,15 @@ class RepoCard(tk.Frame):
 
         self.branch_label.pack(side="left")
 
+        # Clicking the branch name opens the branch picker (also in the ⋯ menu).
+        self.branch_label.bind(
+            "<Button-1>", lambda _event: self.handler.on_branches(self.entry.path)
+        )
+
+        self.branch_label.bind("<Enter>", lambda _event: self.hover_branch(True))
+        self.branch_label.bind("<Leave>", lambda _event: self.hover_branch(False))
+        Tooltip(self.branch_label, "Switch, create, rename or delete branches")
+
         # Changed-file count shown in the header while the card is collapsed (packed by update_badge).
         self.badge = tk.Label(
             header,
@@ -479,6 +490,11 @@ class RepoCard(tk.Frame):
         self.update_info()
         self.update_files()
         self.update_badge()
+
+    def hover_branch(self, inside: bool) -> None:
+        """Brighten the branch name under the pointer, a hint that it can be clicked."""
+        hovered = inside and self.status is not None and self.status.has_head
+        self.branch_label.configure(fg=Colors.text if hovered else Colors.text_dim)
 
     def update_branch(self) -> None:
         status = self.status

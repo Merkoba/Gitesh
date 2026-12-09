@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gitesh import confirms, editor, git, github, release, suggest
+from gitesh.branches import BranchChoice, branch_name_problem
 from gitesh.config import (
     SettingsError,
     add_repo_text,
@@ -24,6 +25,7 @@ from gitesh.github import ReleaseRequest
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
 from gitesh.text import error_summary, plural
+from gitesh.widgets.branch_dialog import ask_branch
 from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.dialogs import ask_confirm, ask_confirm_input
 from gitesh.widgets.menus import MenuItem
@@ -58,6 +60,10 @@ class RepoActions:
 
     def __init__(self, app: App) -> None:
         self.app = app
+
+        # Repos whose branch picker is loading or open: a double-click on the branch
+        # name would otherwise stack a second picker over the first.
+        self.branch_pickers: set[str] = set()
 
     def state(self, path: str) -> RepoState | None:
         return self.app.repos.get(path)
@@ -290,6 +296,196 @@ class RepoActions:
             "Pulling…",
             lambda: git.pull(path),
             error_title="Pull failed",
+        )
+
+    # ----- Branches -----
+
+    def branches(self, path: str) -> None:
+        """Open the branch picker (⋯ → Branches…, or a click on the card's branch name).
+
+        Like the menu item, only for an idle repo with a readable status and a first commit.
+        """
+
+        state = self.state(path)
+
+        if state is None or state.busy:
+            return
+
+        status = state.status
+
+        if status is None or status.error or not status.has_head:
+            return
+
+        if path in self.branch_pickers:
+            return
+
+        name = state.entry.name
+        changed = len(status.files)
+        self.branch_pickers.add(path)
+
+        def done(info: git.BranchList) -> None:
+            # The repo may have been removed, or started an operation, while the list loaded.
+            if self.state(path) is not state or state.busy:
+                self.branch_pickers.discard(path)
+                return
+
+            try:
+                choice = ask_branch(self.app.root, name, info, changed)
+            finally:
+                self.branch_pickers.discard(path)
+
+            if choice is not None:
+                self.run_branch_choice(path, choice, info)
+
+        def failed(exc: Exception) -> None:
+            self.branch_pickers.discard(path)
+            self.app.show_error("Could not list the branches", exc)
+
+        self.app.runner.run(lambda: git.list_branches(path), done, failed)
+
+    def run_branch_choice(
+        self, path: str, choice: BranchChoice, info: git.BranchList
+    ) -> None:
+        """Carry out what was picked in the branch picker."""
+        branch = choice.branch
+
+        if choice.action == "switch" and branch is not None:
+            self.app.run_repo_task(
+                path,
+                "Switching branch…",
+                lambda: git.switch_branch(path, branch),
+                error_title="Could not switch branch",
+            )
+        elif choice.action == "create":
+            self.app.run_repo_task(
+                path,
+                "Creating branch…",
+                lambda: git.create_branch(path, choice.name),
+                error_title="Could not create the branch",
+            )
+        elif choice.action == "rename" and branch is not None:
+            self.rename_branch(path, branch, info)
+        elif choice.action == "delete":
+            self.delete_branch(path, choice.name)
+
+    def rename_branch(
+        self, path: str, branch: git.Branch, info: git.BranchList
+    ) -> None:
+        """Ask for a new name, then rename. Canceling goes back to the picker."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        repo_name = state.entry.name
+        spec = confirms.rename_branch(repo_name, branch.name, branch.published_as())
+        new_name = ask_confirm_input(self.app.root, spec)
+
+        if new_name is None or new_name in ("", branch.name):
+            self.branches(path)
+            return
+
+        taken = {other.name for other in info.branches if not other.remote}
+
+        problem = (
+            f"There's already a branch named {new_name}"
+            if new_name in taken
+            else branch_name_problem(new_name)
+        )
+
+        if problem is not None:
+            self.app.toasts.show(f"{repo_name}: {problem}", "warning")
+            return
+
+        def done(_result: None) -> None:
+            self.app.toasts.show(
+                f"{repo_name}: renamed {branch.name} to {new_name}", "success"
+            )
+
+        self.app.run_repo_task(
+            path,
+            "Renaming branch…",
+            lambda: git.rename_branch(path, branch.name, new_name),
+            done,
+            "Could not rename the branch",
+        )
+
+    def delete_branch(self, path: str, name: str) -> None:
+        """Delete a local branch, after a confirm that says which commits would be lost.
+
+        Commits found on no other branch, remote branch or tag make it a typed confirm
+        (the branch name). The branch is only deleted if it didn't move meanwhile, and
+        the notification afterwards can restore it.
+        """
+
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        repo_name = state.entry.name
+
+        def confirmed(info: git.BranchDeleteInfo) -> bool:
+            spec = confirms.delete_branch(repo_name, name, info)
+
+            if not info.unique_count:
+                return ask_confirm(self.app.root, spec)
+
+            typed = ask_confirm_input(self.app.root, spec)
+
+            if typed is not None and typed != name:
+                self.app.toasts.show(
+                    f"{name} was not deleted: the typed name didn't match", "warning"
+                )
+
+            return typed == name
+
+        def checked(info: git.BranchDeleteInfo) -> None:
+            if self.state(path) is not state:
+                return
+
+            if not confirmed(info):
+                return
+
+            def done(_result: None) -> None:
+                self.app.toasts.show(
+                    f"{repo_name}: deleted branch {name}",
+                    "success",
+                    action=("Restore", lambda: self.restore_branch(path, name, info)),
+                    timeout_ms=12000,
+                )
+
+            self.app.run_repo_task(
+                path,
+                "Deleting branch…",
+                lambda: git.delete_branch(path, name, info.sha),
+                done,
+                "Could not delete the branch",
+            )
+
+        self.app.runner.run(
+            lambda: git.branch_delete_info(path, name),
+            checked,
+            lambda exc: self.app.show_error("Could not check the branch", exc),
+        )
+
+    def restore_branch(self, path: str, name: str, info: git.BranchDeleteInfo) -> None:
+        """Recreate a branch deleted from Gitesh (the notification's Restore button)."""
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        repo_name = state.entry.name
+
+        self.app.run_repo_task(
+            path,
+            "Restoring branch…",
+            lambda: git.restore_branch(path, name, info.sha, info.upstream),
+            lambda _result: self.app.toasts.show(
+                f"{repo_name}: restored branch {name}", "success"
+            ),
+            "Could not restore the branch",
         )
 
     # ----- Tag -----
@@ -573,6 +769,11 @@ class RepoActions:
             MenuItem("Fetch", command=lambda: self.fetch(path), enabled=not busy),
             MenuItem("Pull", command=lambda: self.pull(path), enabled=not busy),
             MenuItem("Push", command=lambda: self.push(path), enabled=not busy),
+            MenuItem(
+                "Branches…",
+                command=lambda: self.branches(path),
+                enabled=has_head and not busy,
+            ),
             MenuItem(separator=True),
             MenuItem("Open folder", command=lambda: self.open_folder(path)),
             MenuItem("Open repo", command=lambda: self.open_remote(path)),

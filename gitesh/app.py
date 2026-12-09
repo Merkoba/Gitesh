@@ -762,6 +762,9 @@ class App:
     def on_tag(self, repo_path: str) -> None:
         self.actions.tag(repo_path)
 
+    def on_branches(self, repo_path: str) -> None:
+        self.actions.branches(repo_path)
+
     def on_refresh(self, repo_path: str) -> None:
         self.refresh_repo(repo_path)
 

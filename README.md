@@ -131,9 +131,22 @@ tested.
   the total commit count (e.g. `1200`). With `confirm_tag` off there is no
   dialog and the commit count is used. Unpushed commits are pushed first. If
   the name is invalid or the tag already exists, nothing happens.
-- **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
+- **⋯ menu**: Fetch, Pull, Push, Branches, Open folder, Open repo (the remote's web
   page, e.g. on GitHub), Copy path, Unpushed commits, Undo last commit,
   Undo discard, Make release, Remove from list.
+- **Branches** (⋯ menu, or click the branch name on the card): a filter box
+  over the repository's branches: the current one, then the ones used most
+  recently, then remote branches with no local copy yet. Type to filter,
+  Up/Down to select, Enter or double-click to switch. Uncommitted changes come
+  along; if they'd conflict, git refuses and nothing changes. Picking a remote
+  branch creates a local one that tracks it. Typing a name that isn't a branch
+  offers **Create branch** (from the current commit, then switches to it).
+  **Rename…** renames the selected branch; a published one stops tracking its
+  old remote name, and the next push publishes it under the new one.
+  **Delete…** deletes a local branch (never the current one, and never the
+  remote branch). The confirmation says whether any of its commits are on no
+  other branch, remote branch or tag; if so it lists them and you have to type
+  the branch name. The notification afterwards can restore the branch.
 - **Unpushed commits** (⋯ menu): lists the commits a push would upload,
   newest first (the order Undo last commit takes them back), with the files
   each one changed. Click a file to see that commit's version of it in the

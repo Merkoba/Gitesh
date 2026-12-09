@@ -777,6 +777,279 @@ def pull(repo: str) -> None:
     run_git(repo, ["pull"], timeout=NETWORK_TIMEOUT)
 
 
+# ----- Branches -----
+
+# One line per ref for parse_branches(), fields separated by NUL (ref names can't hold one).
+BRANCH_FORMAT = (
+    "%(refname)%00%(symref)%00%(objectname)%00%(HEAD)%00"
+    "%(upstream:short)%00%(upstream:remotename)%00%(upstream:track,nobracket)%00"
+    "%(committerdate:unix)%00%(committerdate:relative)"
+)
+
+# How many reflog entries are read to order branches by last use.
+REFLOG_LIMIT = 500
+
+
+@dataclass
+class Branch:
+    """A local branch, or a remote one (named like "origin/feature")."""
+
+    name: str
+    remote: bool = False
+    current: bool = False
+    sha: str = ""
+    upstream: str | None = None
+
+    # Remote of the upstream ("origin"), "." when the upstream is a local branch.
+    upstream_remote: str = ""
+
+    # git's tracking summary: "ahead 2, behind 1", "gone" (upstream deleted) or "".
+    track: str = ""
+
+    timestamp: int = 0
+    date: str = ""
+
+    def published_as(self) -> str | None:
+        """The remote branch this one is published as, or None (no upstream, a local one, or deleted)."""
+        if self.upstream_remote in ("", ".") or self.track == "gone":
+            return None
+
+        return self.upstream
+
+
+@dataclass
+class BranchList:
+    """Every branch, plus the local ones by last checkout (most recent first)."""
+
+    branches: list[Branch] = field(default_factory=list)
+    recent: list[str] = field(default_factory=list)
+
+
+@dataclass
+class BranchDeleteInfo:
+    """What deleting a branch would lose: commits found on no other branch, remote branch or tag."""
+
+    sha: str
+
+    # The upstream to track again on restore, and the remote branch it's published as (if any).
+    upstream: str | None
+    published_as: str | None
+
+    unique_count: int
+
+    # "abc1234  Subject" of the newest unique commits (a few at most).
+    unique_commits: list[str] = field(default_factory=list)
+
+
+def parse_branches(raw: str) -> list[Branch]:
+    """Parse `git for-each-ref --format=BRANCH_FORMAT refs/heads refs/remotes`.
+
+    Symbolic refs (like origin/HEAD) are skipped: they only point at another branch.
+    """
+
+    branches: list[Branch] = []
+
+    for line in raw.splitlines():
+        fields = line.split("\0")
+
+        if len(fields) != 9 or fields[1]:
+            continue
+
+        (
+            refname,
+            _symref,
+            sha,
+            head,
+            upstream,
+            upstream_remote,
+            track,
+            timestamp,
+            date,
+        ) = fields
+
+        remote = refname.startswith("refs/remotes/")
+        prefix = "refs/remotes/" if remote else "refs/heads/"
+
+        if not refname.startswith(prefix):
+            continue
+
+        branches.append(
+            Branch(
+                name=refname[len(prefix) :],
+                remote=remote,
+                current=head == "*",
+                sha=sha,
+                upstream=upstream or None,
+                upstream_remote=upstream_remote,
+                track=track,
+                timestamp=int(timestamp) if timestamp.isdigit() else 0,
+                date=date,
+            )
+        )
+
+    return branches
+
+
+def parse_recent_checkouts(raw: str) -> list[str]:
+    """Branch names from reflog subjects ("checkout: moving from a to b"), most recent first, once each."""
+    names: list[str] = []
+    marker = "checkout: moving from "
+
+    for line in raw.splitlines():
+        if not line.startswith(marker):
+            continue
+
+        # Branch names can't contain spaces, so " to " only appears as the separator.
+        _source, separator, target = line[len(marker) :].rpartition(" to ")
+
+        if separator and target and target not in names:
+            names.append(target)
+
+    return names
+
+
+def list_branches(repo: str) -> BranchList:
+    """Local and remote branches, and the local ones by last checkout."""
+    raw = run_git(
+        repo,
+        ["for-each-ref", f"--format={BRANCH_FORMAT}", "refs/heads", "refs/remotes"],
+        optional_locks=False,
+    )
+
+    # A repo without a HEAD reflog (logs disabled, fresh clone) just has no recent order.
+    try:
+        reflog = run_git(
+            repo,
+            ["reflog", "show", "--format=%gs", "-n", str(REFLOG_LIMIT), "HEAD", "--"],
+            optional_locks=False,
+        )
+    except GitError:
+        reflog = ""
+
+    return BranchList(parse_branches(raw), parse_recent_checkouts(reflog))
+
+
+def switch_branch(repo: str, branch: Branch) -> None:
+    """Check out a branch. A remote one gets a local branch that tracks it.
+
+    Uncommitted changes come along; git refuses (and changes nothing) when they'd be overwritten.
+    """
+
+    if branch.remote:
+        run_git(repo, ["switch", "--track", branch.name])
+    else:
+        run_git(repo, ["switch", branch.name])
+
+
+def create_branch(repo: str, name: str) -> None:
+    """Create a branch at HEAD and switch to it, keeping uncommitted changes."""
+    run_git(repo, ["switch", "-c", name])
+
+
+def rename_branch(repo: str, old: str, new: str) -> None:
+    """Rename a local branch.
+
+    A remote upstream is dropped: it still points at the old name on the remote,
+    where a plain push would fail. The next push publishes the branch under its new
+    name. An upstream that is another local branch (remote ".") is kept.
+    """
+
+    run_git(repo, ["branch", "-m", "--", old, new])
+    remote = run_git(repo, ["config", f"branch.{new}.remote"], ok_codes=(0, 1)).strip()
+
+    if remote and remote != ".":
+        run_git(repo, ["branch", "--unset-upstream", "--", new])
+
+
+def branch_sha(repo: str, name: str) -> str | None:
+    """Commit of a local branch, or None if there's no such branch."""
+    output = run_git(
+        repo,
+        ["rev-parse", "--verify", "--quiet", f"refs/heads/{name}^{{commit}}"],
+        ok_codes=(0, 1),
+    )
+
+    return output.strip() or None
+
+
+def unique_commit_args(name: str) -> list[str]:
+    """rev-list arguments for the commits only a local branch has.
+
+    Commits on any other local branch, remote branch or tag survive the branch's deletion.
+    --exclude applies to the --branches after it, and its pattern is relative to refs/heads.
+    """
+
+    return [
+        f"refs/heads/{name}",
+        "--not",
+        f"--exclude={name}",
+        "--branches",
+        "--remotes",
+        "--tags",
+    ]
+
+
+def branch_delete_info(repo: str, name: str, limit: int = 5) -> BranchDeleteInfo:
+    """Look at a local branch before deleting it (see BranchDeleteInfo)."""
+    sha = branch_sha(repo, name)
+
+    if sha is None:
+        raise ValueError(f"There's no branch named {name}")
+
+    count = run_git(repo, ["rev-list", "--count", *unique_commit_args(name)])
+
+    log = run_git(
+        repo,
+        ["log", "--format=%h  %s", "-n", str(limit), *unique_commit_args(name)],
+    )
+
+    # for-each-ref on the full ref: "name@{upstream}" could resolve a tag of the same name.
+    raw = run_git(
+        repo,
+        ["for-each-ref", f"--format={BRANCH_FORMAT}", f"refs/heads/{name}"],
+    )
+
+    branch = next((item for item in parse_branches(raw) if item.name == name), None)
+
+    return BranchDeleteInfo(
+        sha=sha,
+        upstream=branch.upstream if branch is not None else None,
+        published_as=branch.published_as() if branch is not None else None,
+        unique_count=int(count.strip()),
+        unique_commits=log.splitlines(),
+    )
+
+
+def delete_branch(repo: str, name: str, sha: str) -> None:
+    """Delete a local branch, only if it still points at sha (what the user confirmed).
+
+    -D is used because the caller already showed which commits would be lost, and
+    -d's own check (merged into HEAD or the upstream) would refuse branches whose
+    commits are safe on another branch.
+    """
+
+    current = branch_sha(repo, name)
+
+    if current != sha:
+        raise ValueError(
+            f"{name} changed since it was checked, so it wasn't deleted. Try again."
+        )
+
+    run_git(repo, ["branch", "-D", "--", name])
+
+
+def restore_branch(repo: str, name: str, sha: str, upstream: str | None) -> None:
+    """Recreate a deleted branch at sha, tracking its old upstream again when that still exists."""
+    run_git(repo, ["branch", "--", name, sha])
+
+    if upstream is not None:
+        run_git(
+            repo,
+            ["branch", f"--set-upstream-to={upstream}", "--", name],
+            ok_codes=(0, 128),
+        )
+
+
 def commit_count(repo: str) -> int:
     """Total number of commits reachable from HEAD."""
     return int(run_git(repo, ["rev-list", "--count", "HEAD"]).strip())

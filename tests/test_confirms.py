@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from gitesh import confirms
+from gitesh.git import BranchDeleteInfo
 
 
 def test_push_with_upstream() -> None:
@@ -45,3 +46,43 @@ def test_discard_all_counts_files() -> None:
     assert "changes in 3 files" in spec.detail
     assert "1 untracked file will be deleted" in spec.detail
     assert "untracked" not in confirms.discard_all("r", 1, 0).detail
+
+
+def test_delete_branch_without_lost_commits_is_a_plain_confirm() -> None:
+    info = BranchDeleteInfo(
+        sha="abc", upstream="origin/old", published_as="origin/old", unique_count=0
+    )
+
+    spec = confirms.delete_branch("r", "old", info)
+    assert spec.danger
+    assert spec.input_placeholder is None
+    assert "origin/old is not deleted" in spec.detail
+
+    # Tracking a local branch (or a deleted remote one) says nothing about the remote.
+    local = BranchDeleteInfo(
+        sha="abc", upstream="main", published_as=None, unique_count=0
+    )
+    assert "is not deleted" not in confirms.delete_branch("r", "old", local).detail
+
+
+def test_delete_branch_with_lost_commits_must_be_typed() -> None:
+    commits = [f"abc{n}  Commit {n}" for n in range(5)]
+    info = BranchDeleteInfo(
+        sha="abc",
+        upstream=None,
+        published_as=None,
+        unique_count=7,
+        unique_commits=commits,
+    )
+    spec = confirms.delete_branch("r", "work", info)
+    assert spec.message == "Delete branch work and lose 7 commits?"
+    assert spec.input_placeholder == "work"
+    assert "abc4  Commit 4" in spec.detail
+    assert "…and 2 more" in spec.detail
+
+
+def test_rename_branch_prefills_the_name() -> None:
+    spec = confirms.rename_branch("r", "dev", "origin/dev")
+    assert spec.input_value == "dev"
+    assert "origin/dev" in spec.detail
+    assert "origin" not in confirms.rename_branch("r", "dev", None).detail

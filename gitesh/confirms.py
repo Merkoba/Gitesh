@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from gitesh.git import BranchDeleteInfo
 from gitesh.text import plural
 from gitesh.widgets.dialogs import ConfirmSpec
 
@@ -130,4 +131,70 @@ def edit_release(repo_name: str, tag: str) -> ConfirmSpec:
         message=f"{tag} already has a release in {repo_name}. Edit it?",
         detail="Its name, description and the Draft / Pre-release options are replaced by the ones in this window.\nThe tag is not changed.",
         confirm_text="Edit release",
+    )
+
+
+def rename_branch(repo_name: str, name: str, published_as: str | None) -> ConfirmSpec:
+    """Renaming a local branch, with an input for the new name.
+
+    published_as is the remote branch it's published as (see Branch.published_as()).
+    """
+
+    detail = "Type the new name."
+
+    if published_as is not None:
+        detail += (
+            f"\n\n{name} is published as {published_as}, which keeps its old name on the remote."
+            "\nThe renamed branch stops tracking it: the next push publishes it under the new name."
+        )
+
+    return ConfirmSpec(
+        title="Rename branch",
+        message=f"Rename {name} in {repo_name}?",
+        detail=detail,
+        confirm_text="Rename",
+        input_placeholder="New branch name",
+        input_value=name,
+    )
+
+
+def delete_branch(repo_name: str, name: str, info: BranchDeleteInfo) -> ConfirmSpec:
+    """Deleting a local branch. With commits found nowhere else, the name must be typed to confirm."""
+    restore = "Right after, the notification can restore it."
+
+    remote = (
+        f"\nThe remote branch {info.published_as} is not deleted."
+        if info.published_as
+        else ""
+    )
+
+    if not info.unique_count:
+        return ConfirmSpec(
+            title="Delete branch",
+            message=f"Delete branch {name} in {repo_name}?",
+            detail=f"Each of its commits is also on another branch, a remote branch or a tag, so none is lost.{remote}\n\n{restore}",
+            confirm_text="Delete branch",
+            danger=True,
+        )
+
+    count = info.unique_count
+    commits = "\n".join(info.unique_commits)
+    more = (
+        f"\n…and {count - len(info.unique_commits)} more"
+        if count > len(info.unique_commits)
+        else ""
+    )
+
+    verb = "is" if count == 1 else "are"
+
+    return ConfirmSpec(
+        title="Delete branch",
+        message=f"Delete branch {name} and lose {plural(count, 'commit')}?",
+        detail=(
+            f"{plural(count, 'commit')} of {name} {verb} on no other branch, remote branch or tag:\n\n"
+            f"{commits}{more}\n\n{restore}{remote}\n\nType {name} to confirm."
+        ),
+        confirm_text="Delete branch",
+        danger=True,
+        input_placeholder=name,
     )

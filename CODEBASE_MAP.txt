@@ -106,6 +106,9 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       make_release (release.prepare in the background -> ReleaseDialog -> publish_release:
                       push the tag if it isn't on GitHub (new tag: unpushed commits first), then gh create / edit),
+                      branches (list_branches -> BranchDialog -> run_branch_choice: switch / create / rename_branch
+                      (typed new name) / delete_branch (branch_delete_info -> confirm, typed name when commits
+                      would be lost -> delete -> toast with Restore -> restore_branch)),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
@@ -135,6 +138,14 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       ActivityCommit / ActivityFile / RecentTag / RepoActivity / recent_activity()
                       (log -z --numstat of all local branches since a time, pushed flags, tags, user.email;
                       parse_activity_log(), parse_recent_tags()).
+                      Branches: Branch / BranchList / list_branches() (for-each-ref + reflog checkouts,
+                      parse_branches(), parse_recent_checkouts()), switch_branch() (remote -> --track),
+                      create_branch(), rename_branch() (drops the old upstream), BranchDeleteInfo /
+                      branch_delete_info() (commits on no other branch / remote / tag), delete_branch()
+                      (-D only if the branch still points at the checked sha), restore_branch().
+branches.py           The branch picker's Tk-free logic: picker_rows() (current, recent checkouts, newest; remote-only
+                      branches; a "create" row for a new name), default_selection(), row_detail(), primary_action(),
+                      can_rename() / can_delete(), branch_name_problem() (git's ref name rules), BranchChoice.
 suggest.py            ✨ commit messages from the message_command setting, Tk-free: collect_changes() (recent subjects,
                       status --short, diff + untracked files, cut at MAX_DIFF_CHARS) -> build_input() (+ message_instructions
                       setting at the end) -> run_command()
@@ -212,7 +223,8 @@ theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, SYN
                       setup_styles() (dark Tk palette, thin ttk scrollbars).
 confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
                       push (confirm_push setting), create_tag, undo_commit, remove_repo, restore_defaults, discard_edits,
-                      edit_release (the tag already has a release).
+                      edit_release (the tag already has a release), rename_branch (prefilled input),
+                      delete_branch (typed name when commits would be lost).
 
 
 gitesh/widgets/
@@ -230,7 +242,7 @@ wheel.py              Global mouse wheel router: set_wheel_handler(widget, handl
 scroll_frame.py       ScrollFrame: canvas + inner frame, thin auto-hiding scrollbar, wheel support.
 dialogs.py            Modal base (centered, grabs input, restores a parent's grab), ConfirmSpec,
                       ConfirmDialog + ask_confirm() (generic confirm system; with spec.input_placeholder
-                      it shows an input, read with ask_confirm_input()), ErrorDialog +
+                      it shows an input, read with ask_confirm_input(); input_value prefills it), ErrorDialog +
                       show_error() (with copyable command output).
 find_bar.py           FindBar: find bar for a tk.Text (query, counter, ↑ ↓ ✕), hidden until open(); highlights
                       matches with FIND_TAGS, refresh() after the text changes. Used by the settings editor
@@ -245,13 +257,17 @@ unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (ne
                       clicking a file line (LinkText) opens it at that commit (on_open).
                       list_lines() (ListLayout: text parts + line -> file) and summary_text()
                       build its text (tested).
+branch_dialog.py      BranchDialog / ask_branch() (⋯ → Branches…, or a click on the card's branch name): filter box
+                      over a LinkText list from branches.picker_rows(); Up/Down/PgUp/PgDn select, Enter or a
+                      double-click switches / creates, Rename… / Delete… buttons. Returns a BranchChoice only;
+                      RepoActions confirms and runs git.
 release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in the background as it's typed,
                       CHECK_DELAY_MS, check_serial drops stale answers), name, Markdown description, Fill from
                       commits, Generate notes / Draft / Pre-release toggles. Create re-checks the tag, asks
                       confirms.edit_release when it has a release, and closes with result (+ edit).
                       An existing release fills the empty fields (adopt_release).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
-repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
+repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓ (click: branch picker), changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
                       message entry + ✨ button (Ctrl+Space in the box; set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
@@ -316,14 +332,17 @@ test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, ad
                       restore_defaults_text(), guess_projects_folder().
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
-                      (repo fixture), parse_activity_log(), parse_recent_tags(), the release tag helpers.
+                      (repo fixture), parse_activity_log(), parse_recent_tags(), the release tag helpers,
+                      branch listing / switch / create / rename / delete info / delete + restore.
+test_branches.py      picker_rows() order and filter, create row, branch_name_problem(), selection, row actions and details.
 test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
-test_actions.py       RepoActions.show_unpushed() reopening, create_tag() and publish_release(), with a fake App and runner.
+test_actions.py       RepoActions.show_unpushed() reopening, create_tag(), publish_release() and delete_branch() (typed
+                      confirm when commits would be lost, on a real repo), with a fake App and runner.
 test_github.py        github_slug(), gh create / edit arguments, release JSON, notes joining, missing gh.
 test_release.py       detect_version() for every version file, tag_for_version(), commit message filtering,
                       notes_from_subjects(), describe_check().
-test_confirms.py      Confirmation texts that depend on the repo state (push, discard all).
-test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
+test_confirms.py      Confirmation texts that depend on the repo state (push, discard all, rename / delete branch).
+test_repo_card.py     primary_button(): Commit / Push (N) / Publish / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,

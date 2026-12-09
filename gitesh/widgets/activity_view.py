@@ -53,9 +53,18 @@ ACTIVITY_TAGS: dict[str, dict[str, Any]] = {
 class ActivityView(tk.Frame):
     """Shows the overview. The pane places it over the diff view and calls set_feeds()."""
 
-    def __init__(self, master: tk.Misc, on_action: Callable[[Action], None]) -> None:
+    def __init__(
+        self,
+        master: tk.Misc,
+        on_action: Callable[[Action], None],
+        on_opened_change: Callable[[], None],
+    ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.on_action = on_action
+
+        # Called when commits get opened or closed (the pane enables ⌂ to close them all).
+        self.on_opened_change = on_opened_change
+
         self.feeds: list[RepoFeed] = []
         self.days = 7
         self.loading = True
@@ -182,6 +191,11 @@ class ActivityView(tk.Frame):
         self.expanded.clear()
         self.show_all.clear()
         self.render()
+        self.on_opened_change()
+
+    def has_opened(self) -> bool:
+        """Whether any commit is opened (what collapse_all() would close)."""
+        return bool(self.expanded or self.show_all)
 
     def render(self) -> None:
         """Rebuild the text, unless it would come out the same.
@@ -257,6 +271,7 @@ class ActivityView(tk.Frame):
         if action.kind == "toggle":
             self.expanded ^= {key}
             self.render()
+            self.on_opened_change()
         elif action.kind == "more":
             self.show_all.add(key)
             self.render()

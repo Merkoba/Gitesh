@@ -280,6 +280,7 @@ class DiffToolbar(tk.Frame):
         history: list[HistoryEntry] | None,
         position: int,
         mode: str,
+        home_enabled: bool,
     ) -> None:
         """Refresh titles, the info line and which buttons are enabled."""
         has_target = target is not None
@@ -289,7 +290,7 @@ class DiffToolbar(tk.Frame):
         )
 
         self.newer_button.set_enabled(has_target and position > 0)
-        self.home_button.set_enabled(has_target)
+        self.home_button.set_enabled(home_enabled)
         self.open_button.set_enabled(has_target)
         self.full_button.set_enabled(has_target)
         self.changes_button.set_enabled(has_target)

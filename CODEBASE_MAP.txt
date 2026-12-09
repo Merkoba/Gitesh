@@ -275,7 +275,8 @@ link_text.py          LinkText: read-only tk.Text with clickable lines (set_clic
 activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only LinkText, scrollbar only
                       when needed). Inserts activity_lines(), opens / closes commits itself, sends other
                       clicks (Action) to the app. set_feeds() re-renders keeping the scroll position.
-                      collapse_all() closes every opened commit.
+                      collapse_all() closes every opened commit; has_opened() and on_opened_change
+                      let the pane keep ⌂ enabled while commits are open.
                       One Tooltip (place= under the hovered line) shows the layout's per-line hints.
 diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.

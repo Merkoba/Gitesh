@@ -140,9 +140,13 @@ class DiffPane(tk.Frame):
         )
 
         # Shown over the view while no file is selected (it starts out loading).
-        self.activity = ActivityView(self, on_action=on_activity)
-        self.activity.place(in_=self.view, x=0, y=0, relwidth=1, relheight=1)
+        self.activity = ActivityView(
+            self,
+            on_action=on_activity,
+            on_opened_change=self.update_controls,
+        )
 
+        self.activity.place(in_=self.view, x=0, y=0, relwidth=1, relheight=1)
         self.update_controls()
 
     def apply_settings(self, settings: Settings) -> None:
@@ -386,7 +390,16 @@ class DiffPane(tk.Frame):
     # ----- Controls -----
 
     def update_controls(self) -> None:
-        self.toolbar.update_state(self.target, self.history, self.position, self.mode)
+        # ⌂ goes back to the overview from a file, or closes the overview's opened commits.
+        home_enabled = self.target is not None or self.activity.has_opened()
+
+        self.toolbar.update_state(
+            self.target,
+            self.history,
+            self.position,
+            self.mode,
+            home_enabled,
+        )
 
     def set_mode(self, mode: str) -> None:
         """Switch between "full" and "changes", trying to keep the same line in view."""

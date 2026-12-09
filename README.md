@@ -167,6 +167,9 @@ tested.
   words ("Mods", "Fixes", "Fix typo", "Theme mod"); repeats like "Preset mods"
   and "Preset mods 2" give one line. If the tag already has a release, Gitesh
   offers to edit it (name, description and options are replaced) or cancel.
+
+  ![Make release wizard](https://raw.githubusercontent.com/merkoba/gitesh/main/img/release.png)
+
 - **Live updates**: repositories are checked every couple of seconds while
   the window is focused, and right away when you come back to it. Each card
   also has its own **↻** refresh button.

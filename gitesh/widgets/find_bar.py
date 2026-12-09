@@ -1,7 +1,8 @@
 """Find bar for a Text widget: query, match count, Previous / Next / Close.
 
 Used by the settings editor and the diff view. The owner decides where the bar
-goes (pack_options) and calls open() (Ctrl+F) and refresh() (after the text changes).
+goes (pack_options) and calls open() (Ctrl+F), find_again() (F3 / Shift+F3)
+and refresh() (after the text changes).
 """
 
 from __future__ import annotations
@@ -60,11 +61,14 @@ class FindBar(tk.Frame):
         self.count.pack(side="left", padx=(8, 0))
 
         FlatButton(
-            self, "↑", lambda: self.step(True), tooltip="Previous match (Shift+Enter)"
+            self,
+            "↑",
+            lambda: self.step(True),
+            tooltip="Previous match (Shift+Enter, Shift+F3)",
         ).pack(side="left", padx=(4, 0))
 
         FlatButton(
-            self, "↓", lambda: self.step(False), tooltip="Next match (Enter)"
+            self, "↓", lambda: self.step(False), tooltip="Next match (Enter, F3)"
         ).pack(side="left", padx=(4, 0))
 
         FlatButton(self, "✕", self.close, kind="ghost", tooltip="Close (Esc)").pack(
@@ -104,6 +108,33 @@ class FindBar(tk.Frame):
         self.entry.select_range(0, "end")
         self.query = self.entry.value()
         self.search(self.search_start)
+
+    def find_again(self, backwards: bool) -> None:
+        """F3 / Shift+F3: move to the next (or previous) match. When the bar is
+        hidden it reopens with the last search, or like open() without one."""
+        if self.is_open():
+            self.step(backwards)
+        elif self.entry.value():
+            self.reopen(backwards)
+        else:
+            self.open()
+
+    def reopen(self, backwards: bool) -> None:
+        """Show the bar again with the query it had, and go to the match after
+        (or before) start_index, skipping one that starts right there (the
+        cursor sits on the match it last went to)."""
+        self.pack(**self.pack_options)
+        self.entry.focus_set()
+        self.entry.select_range(0, "end")
+        self.query = self.entry.value()
+        offset = self.offset_of(self.start_index)
+        self.search(offset + 1, move=not backwards)
+
+        if backwards:
+            self.set_current(match_index(self.matches, offset, backwards=True))
+
+        if self.current is not None:
+            self.search_start = self.matches[self.current][0]
 
     def close(self, focus: bool = True) -> None:
         """Hide the bar and remove its highlights.

@@ -249,6 +249,13 @@ class DiffPane(tk.Frame):
 
         self.find_bar.open()
 
+    def find_again(self, backwards: bool) -> None:
+        """F3 / Shift+F3: next or previous match in the file shown."""
+        if self.doc is None or self.doc.images or self.doc.notice:
+            return
+
+        self.find_bar.find_again(backwards)
+
     # ----- Loading and rendering -----
 
     def load(

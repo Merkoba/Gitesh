@@ -198,6 +198,8 @@ class SettingsWindow(Modal):
 
         self.text.bind("<Control-f>", self.on_find_key)
         self.bind("<Control-f>", self.on_find_key)
+        self.bind("<F3>", lambda _event: self.find_bar.find_again(False))
+        self.bind("<Shift-F3>", lambda _event: self.find_bar.find_again(True))
         self.text.insert("1.0", self.original)
         self.text.edit_reset()
         highlight_toml(self.text)

@@ -131,6 +131,8 @@ class App:
             self.root.bind(key, self.make_nav_handler(step))
 
         self.root.bind("<Control-f>", lambda _event: self.diff_pane.open_find())
+        self.root.bind("<F3>", lambda _event: self.diff_pane.find_again(False))
+        self.root.bind("<Shift-F3>", lambda _event: self.diff_pane.find_again(True))
         self.root.bind("<F11>", self.toggle_fullscreen)
 
         if settings_error:

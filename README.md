@@ -117,9 +117,10 @@ tested.
 - **Copy**: select text in the diff with the mouse and copy it with
   **Ctrl+C** or the right-click menu (which also has **Select all**).
 - **Find** (**Ctrl+F**): search the file shown, ignoring case. Every match is
-  highlighted; **Enter** / **Shift+Enter** jump to the next or previous one
-  and **Escape** closes the bar. The search stays open while you move to
-  other files or versions.
+  highlighted; **Enter** / **Shift+Enter** (or **F3** / **Shift+F3**) jump to
+  the next or previous one and **Escape** closes the bar. The search stays
+  open while you move to other files or versions, and F3 reopens a closed
+  bar with the last search.
 - **Discard** a single file or **Discard all**, both behind a confirmation.
   Discards can be undone from the notification or later from the
   repository's **⋯** menu (until Gitesh is closed).
@@ -273,8 +274,9 @@ or settings an update renamed or removed).
 read only (Find works there too); **Back to editing** returns to your file.
 New settings added by updates don't appear in an existing file (they use their
 defaults until you set them), so check the Reference to find them.
-**Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter jump to the next
-or previous match, Escape closes it.
+**Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter (or F3 / Shift+F3)
+jump to the next or previous match, Escape closes it. F3 reopens a closed bar
+with the last search.
 
 ![Settings editor](img/settings.png)
 

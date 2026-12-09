@@ -802,11 +802,13 @@ def valid_tag_name(repo: str, name: str) -> bool:
     return normalized == ref
 
 
-def tag_exists(repo: str, name: str, remote: str) -> bool:
-    """Check whether a tag exists locally or on the remote."""
+def local_tag_exists(repo: str, name: str) -> bool:
+    """Check whether a tag exists in the local repository."""
+    return bool(run_git(repo, ["tag", "--list", name]).strip())
 
-    if run_git(repo, ["tag", "--list", name]).strip():
-        return True
+
+def remote_tag_exists(repo: str, name: str, remote: str) -> bool:
+    """Check whether a tag exists on the remote (asks the remote over the network)."""
 
     remote_tags = run_git(
         repo,
@@ -815,6 +817,52 @@ def tag_exists(repo: str, name: str, remote: str) -> bool:
     )
 
     return bool(remote_tags.strip())
+
+
+def tag_exists(repo: str, name: str, remote: str) -> bool:
+    """Check whether a tag exists locally or on the remote."""
+    return local_tag_exists(repo, name) or remote_tag_exists(repo, name, remote)
+
+
+def tag_commit(repo: str, name: str) -> str:
+    """Sha of the commit a local tag points to (annotated tags are peeled)."""
+    return run_git(
+        repo, ["rev-parse", "--verify", f"refs/tags/{name}^{{commit}}"]
+    ).strip()
+
+
+def push_tag(repo: str, name: str, remote: str) -> None:
+    """Push an existing local tag."""
+    run_git(repo, ["push", remote, f"refs/tags/{name}"], timeout=NETWORK_TIMEOUT)
+
+
+def previous_tag(
+    repo: str, base: str, exclude: str | None = None, match: str | None = None
+) -> str | None:
+    """The closest tag reachable from base, other than exclude and matching the
+    match glob (e.g. "v*") when given. None when there's none, or no base (like
+    "HEAD^" on the first commit)."""
+    skip = [f"--exclude={exclude}"] if exclude else []
+    only = [f"--match={match}"] if match else []
+
+    output = run_git(
+        repo,
+        ["describe", "--tags", "--abbrev=0", *skip, *only, base],
+        ok_codes=(0, 128),
+    )
+
+    return output.strip() or None
+
+
+def commit_subjects(repo: str, rev_range: str, limit: int) -> list[str]:
+    """Subjects of the non-merge commits in a range (e.g. "v1.0..HEAD"), newest first."""
+
+    output = run_git(
+        repo,
+        ["log", "--no-merges", "--format=%s", f"--max-count={limit}", rev_range, "--"],
+    )
+
+    return [line for line in output.splitlines() if line.strip()]
 
 
 def create_and_push_tag(repo: str, name: str, remote: str) -> None:

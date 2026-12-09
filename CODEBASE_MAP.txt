@@ -6,7 +6,7 @@ A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, L
 Third-party dependencies: platformdirs (per-OS data folders), pygments (syntax highlighting),
 pillow (image previews).
 Development only: pytest (tests/).
-Plus the git binary.
+Plus the git binary (and optionally gh, the GitHub CLI, for Make release).
 
 Data flow in one paragraph:
   App (app.py) loads Settings (config.py) and creates a RepoCard per [[repo]].
@@ -103,6 +103,8 @@ app.py                App: main window and controller.
 actions.py            RepoActions: commit, push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (confirm with optional name if confirm_tag, no busy state -> create_tag() in the background: commit count only if no name, validate + exists check -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
+                      make_release (release.prepare in the background -> ReleaseDialog -> publish_release:
+                      push the tag if it isn't on GitHub (new tag: unpushed commits first), then gh create / edit),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
@@ -121,6 +123,8 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       ahead count without upstream via unpublished_count(), cached in ahead_cache
                       until HEAD or a remote branch moves, mtimes), commit_all, push, fetch, pull,
                       unpushed_count (asked right before push/tag), unpushed_range(),
+                      local_tag_exists / remote_tag_exists / tag_commit / push_tag / previous_tag /
+                      commit_subjects (Make release),
                       UnpushedCommit / CommittedFile / unpushed_commits() / parse_commit_files() /
                       unique_files() (the "Unpushed commits" list), commit_count, tag_exists, create_and_push_tag, discard_changes,
                       LastCommit / last_commit() / undo_last_commit() (reset --mixed HEAD~1, checks HEAD),
@@ -130,6 +134,16 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       ActivityCommit / ActivityFile / RecentTag / RepoActivity / recent_activity()
                       (log -z --numstat of all local branches since a time, pushed flags, tags, user.email;
                       parse_activity_log(), parse_recent_tags()).
+github.py             GitHub releases through the gh CLI (blocking, Tk-free): run_gh() (never prompts) / GhError,
+                      ReleaseRequest / ReleaseInfo, github_slug() (web page -> HOST/OWNER/REPO for --repo),
+                      view_release() (None = no release), create_args() / edit_args(), create_release()
+                      (--verify-tag: Gitesh pushes the tag first), edit_release() (+ generated_notes() via gh api).
+release.py            Make release, Tk-free: detect_version() (VERSION_READERS: package.json, pyproject.toml,
+                      Cargo.toml, ... then python_module_version()), tag_for_version() (release_tag_prefix),
+                      notes from commits (is_meaningful() / telling_words() / FILLER_WORDS, note_line(),
+                      notes_from_subjects()), describe_check() (TagCheck -> status line). Blocking:
+                      prepare() (gh present, GitHub remote, version -> ReleaseSetup), check_tag(), commit_notes()
+                      (from previous_release_tag(): before the release commit, tags like tag_pattern() first).
 activity.py           "Recent activity" overview, Tk-free (tested): RepoFeed (a repo's input), merge_events()
                       (newest first, MAX_COMMITS), day_label(), summary_text(), activity_lines() (ActivityLayout:
                       (text, tag) parts + line -> Action: toggle / file / more / unpushed), activity_key()
@@ -163,6 +177,7 @@ syntax.py             Syntax highlighting with Pygments. highlight_lines() fills
 clock.py              clock_text(): 12-hour times ("3:05 pm"), hand-made so they don't depend on the locale.
                       CLOCK_WIDTH for aligned columns. Used by activity.py, discards.py and the diff toolbar.
 text.py               plural() ("1 file", "3 files"), for every counted word in messages and labels.
+                      error_summary() (first line of an error, for notifications and status lines).
 discards.py           DiscardStore: backs up files to <cache dir>/discards/<instance> before a discard and
                       restores them on undo. Session-only, thread-safe. Each running instance has its own
                       folder, locked by <instance>.lock (try_lock) while it runs; remove_stale_folders()
@@ -188,14 +203,16 @@ theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, SYN
                       (FONT_UI, FONT_MONO, ...), Fonts (creates and reconfigures them),
                       setup_styles() (dark Tk palette, thin ttk scrollbars).
 confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
-                      push (confirm_push setting), create_tag, undo_commit, remove_repo, restore_defaults, discard_edits.
+                      push (confirm_push setting), create_tag, undo_commit, remove_repo, restore_defaults, discard_edits,
+                      edit_release (the tag already has a release).
 
 
 gitesh/widgets/
 ---------------
 __init__.py           Package docstring only.
 common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
-                      ghost, ghost_danger, segment, segment_on), PlaceholderEntry (hint text,
+                      ghost, ghost_danger, segment, segment_on), CheckToggle (☐ / ☒ checkbox on a ghost FlatButton),
+                      PlaceholderEntry (hint text,
                       flash_error), Tooltip (set_text();
                       empty text shows nothing; Tooltip.delay_ms = tooltip_delay setting, set by App), pointer_inside(),
                       copy_to_clipboard() (re-claims ownership so clipboard managers see every copy).
@@ -219,6 +236,11 @@ unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (ne
                       clicking a file line (LinkText) opens it at that commit (on_open).
                       list_lines() (ListLayout: text parts + line -> file) and summary_text()
                       build its text (tested).
+release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in the background as it's typed,
+                      CHECK_DELAY_MS, check_serial drops stale answers), name, Markdown description, Fill from
+                      commits, Generate notes / Draft / Pre-release toggles. Create re-checks the tag, asks
+                      confirms.edit_release when it has a release, and closes with result (+ edit).
+                      An existing release fills the empty fields (adopt_release).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
@@ -281,9 +303,12 @@ test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, ad
                       restore_defaults_text(), guess_projects_folder().
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
-                      (repo fixture), parse_activity_log(), parse_recent_tags().
+                      (repo fixture), parse_activity_log(), parse_recent_tags(), the release tag helpers.
 test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
-test_actions.py       RepoActions.show_unpushed() reopening and create_tag(), with a fake App and runner.
+test_actions.py       RepoActions.show_unpushed() reopening, create_tag() and publish_release(), with a fake App and runner.
+test_github.py        github_slug(), gh create / edit arguments, release JSON, notes joining, missing gh.
+test_release.py       detect_version() for every version file, tag_for_version(), commit message filtering,
+                      notes_from_subjects(), describe_check().
 test_confirms.py      Confirmation texts that depend on the repo state (push, discard all).
 test_repo_card.py     primary_button(): Commit / Push (N) / disabled.
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().

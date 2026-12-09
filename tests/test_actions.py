@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 from gitesh import actions as actions_module
-from gitesh import git
+from gitesh import git, github
 from gitesh.actions import RepoActions
 from gitesh.git import CommittedFile, RepoStatus, UnpushedCommit
+from gitesh.github import ReleaseRequest
+from gitesh.release import ReleaseSetup
 
 if TYPE_CHECKING:
     from gitesh.app import App
@@ -41,6 +43,7 @@ class FakeEntry:
 class FakeState:
     status: RepoStatus
     entry: FakeEntry = field(default_factory=FakeEntry)
+    busy: bool = False
 
 
 @dataclass
@@ -88,7 +91,7 @@ def test_unpushed_list_reopens_while_commits_remain(
 class FakeToasts:
     shown: list[tuple[str, str]] = field(default_factory=list)
 
-    def show(self, text: str, kind: str) -> None:
+    def show(self, text: str, kind: str, **_options: Any) -> None:
         self.shown.append((text, kind))
 
 
@@ -271,3 +274,82 @@ def test_commit_without_message_never_pushes(monkeypatch: pytest.MonkeyPatch) ->
     actions.commit("/r", "  ", push=True)
     assert calls == []
     assert cast("CommitState", app.repos["/r"]).card.flashed == 1
+
+
+SETUP = ReleaseSetup("github.com/o/r", "origin", None, "")
+
+
+@pytest.mark.parametrize(
+    ("local", "remote", "expected"),
+    [
+        # A new tag: unpushed commits first, then the tag on HEAD.
+        (
+            False,
+            False,
+            ["unpushed_count True", "push True", "create_and_push_tag v1 origin"],
+        ),
+        # A tag that only exists here is pushed as it is (wherever it points).
+        (True, False, ["push_tag v1 origin"]),
+        # Already on GitHub: nothing to push.
+        (False, True, []),
+    ],
+)
+def test_publish_release_tag_steps(
+    tag_git: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    local: bool,
+    remote: bool,
+    expected: list[str],
+) -> None:
+    releases: list[str] = []
+
+    def push_tag(_repo: str, name: str, remote_name: str) -> None:
+        tag_git.append(f"push_tag {name} {remote_name}")
+
+    def create_release(*_args: Any) -> str:
+        releases.append("create")
+        return "https://u"
+
+    def edit_release(*_args: Any) -> str:
+        releases.append("edit")
+        return "https://u"
+
+    monkeypatch.setattr(git, "local_tag_exists", lambda *_args: local)
+    monkeypatch.setattr(git, "remote_tag_exists", lambda *_args: remote)
+    monkeypatch.setattr(git, "push_tag", push_tag)
+    monkeypatch.setattr(github, "create_release", create_release)
+    monkeypatch.setattr(github, "edit_release", edit_release)
+    app = make_tag_app()
+    make_actions(app).publish_release("/r", SETUP, ReleaseRequest("v1"), edit=False)
+    assert tag_git == expected
+    assert releases == ["create"]
+    assert app.busy_texts == ["Releasing v1…"]
+    assert app.toasts.shown == [("Released v1 of r", "success")]
+
+
+def test_publish_release_refused_while_busy(tag_git: list[str]) -> None:
+    app = make_tag_app()
+    app.repos["/r"].busy = True
+    make_actions(app).publish_release("/r", SETUP, ReleaseRequest("v1"), edit=False)
+    assert tag_git == []
+    assert app.busy_texts == []
+    assert app.toasts.shown == [("r is busy. Release v1 not made.", "warning")]
+
+
+def test_publish_release_edits_existing(
+    tag_git: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edited: list[ReleaseRequest] = []
+
+    def edit_release(_repo: str, _slug: str, request: ReleaseRequest) -> str:
+        edited.append(request)
+        return ""
+
+    monkeypatch.setattr(git, "remote_tag_exists", lambda *_args: True)
+    monkeypatch.setattr(github, "edit_release", edit_release)
+    app = make_tag_app()
+    request = ReleaseRequest("v1", draft=True)
+    make_actions(app).publish_release("/r", SETUP, request, edit=True)
+    assert edited == [request]
+    assert tag_git == []
+    assert app.toasts.shown == [("Updated the release v1 of r (draft)", "success")]

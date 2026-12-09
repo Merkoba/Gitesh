@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from gitesh import confirms, editor, git
+from gitesh import confirms, editor, git, github, release
 from gitesh.config import (
     SettingsError,
     add_repo_text,
@@ -20,12 +20,14 @@ from gitesh.config import (
     save_settings_text,
 )
 from gitesh.discards import DiscardBatch
+from gitesh.github import ReleaseRequest
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
-from gitesh.text import plural
+from gitesh.text import error_summary, plural
 from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.dialogs import ask_confirm, ask_confirm_input
 from gitesh.widgets.menus import MenuItem
+from gitesh.widgets.release_dialog import ReleaseDialog
 from gitesh.widgets.repo_wizard import RepoWizard
 from gitesh.widgets.unpushed_dialog import show_unpushed
 
@@ -35,13 +37,6 @@ if TYPE_CHECKING:
 
 # Most commits shown by "Unpushed commits" (a branch with no remote lists its whole history).
 UNPUSHED_LIMIT = 300
-
-
-def error_summary(exc: Exception, limit: int = 200) -> str:
-    """First non-empty line of an error, shortened, for a notification body."""
-    lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
-    text = lines[0] if lines else type(exc).__name__
-    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def undo_refusal(name: str, commit: git.LastCommit) -> str | None:
@@ -356,6 +351,102 @@ class RepoActions:
         busy = f"Tagging {name}…" if name else "Tagging…"
         self.app.run_repo_task(path, busy, work, done, "Tag failed", failed)
 
+    # ----- Release -----
+
+    def make_release(self, path: str) -> None:
+        """Open the Make release window, after finding the GitHub repo and the version.
+
+        Refused (with the reason) when gh is missing or the remote isn't on GitHub.
+        """
+        state = self.state(path)
+
+        if state is None or state.busy:
+            return
+
+        name = state.entry.name
+        prefix = self.app.settings.release_tag_prefix
+        fillers = [self.app.settings.default_commit_message]
+
+        def opened(setup: release.ReleaseSetup) -> None:
+            dialog = ReleaseDialog(
+                self.app.root,
+                name,
+                setup,
+                self.app.runner,
+                lambda tag: release.check_tag(path, setup, tag),
+                lambda tag: release.commit_notes(path, tag, fillers),
+            )
+
+            dialog.show()
+
+            if dialog.result is not None:
+                self.publish_release(path, setup, dialog.result, dialog.edit)
+
+        self.app.runner.run(
+            lambda: release.prepare(path, prefix),
+            opened,
+            lambda exc: self.app.show_error("Can't make a release", exc),
+        )
+
+    def publish_release(
+        self,
+        path: str,
+        setup: release.ReleaseSetup,
+        request: ReleaseRequest,
+        edit: bool,
+    ) -> None:
+        """In the background: make sure the tag is on GitHub, then create or edit the release.
+
+        A missing tag is created on the current commit after pushing unpushed
+        commits (like Tag). A tag that only exists here is pushed as it is.
+        """
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        repo_name = state.entry.name
+        tag = request.tag
+
+        # run_repo_task skips busy repos without a word: say it, or the release is silently lost.
+        if state.busy:
+            message = f"{repo_name} is busy. Release {tag} not made."
+            self.app.toasts.show(message, "warning")
+            return
+
+        status = state.status
+        has_upstream = status is not None and status.upstream is not None
+
+        def work() -> str:
+            if not git.remote_tag_exists(path, tag, setup.remote):
+                if git.local_tag_exists(path, tag):
+                    git.push_tag(path, tag, setup.remote)
+                else:
+                    if git.unpushed_count(path, has_upstream):
+                        git.push(path, has_upstream)
+
+                    git.create_and_push_tag(path, tag, setup.remote)
+
+            if edit:
+                return github.edit_release(path, setup.slug, request)
+
+            return github.create_release(path, setup.slug, request)
+
+        def done(url: str) -> None:
+            verb = "Updated the release" if edit else "Released"
+            kind = " (draft)" if request.draft else ""
+            message = f"{verb} {tag} of {repo_name}{kind}"
+            on_click = (lambda: self.open_url(url, path)) if url else None
+            self.app.toasts.show(message, "success", on_click=on_click, timeout_ms=8000)
+            self.notify_push(message, path)
+
+        def failed(exc: Exception) -> None:
+            self.notify_push(f"{repo_name}: Release {tag} failed", error_summary(exc))
+
+        self.app.run_repo_task(
+            path, f"Releasing {tag}…", work, done, "Release failed", failed
+        )
+
     # ----- Discard / undo -----
 
     def discard_file(self, path: str, change: FileChange) -> None:
@@ -475,6 +566,12 @@ class RepoActions:
                 "Undo discard",
                 children=undo_items,
                 enabled=bool(undo_items) and not busy,
+            ),
+            MenuItem(separator=True),
+            MenuItem(
+                "Make release…",
+                command=lambda: self.make_release(path),
+                enabled=has_head and not busy,
             ),
             MenuItem(separator=True),
             MenuItem(

@@ -121,7 +121,7 @@ tested.
   the name is invalid or the tag already exists, nothing happens.
 - **⋯ menu**: Fetch, Pull, Push, Open folder, Open repo (the remote's web
   page, e.g. on GitHub), Copy path, Unpushed commits, Undo last commit,
-  Undo discard, Remove from list.
+  Undo discard, Make release, Remove from list.
 - **Unpushed commits** (⋯ menu): lists the commits a push would upload,
   newest first (the order Undo last commit takes them back), with the files
   each one changed. Click a file to see that commit's version of it in the
@@ -135,6 +135,27 @@ tested.
   confirmation and puts its changes back in the working tree, uncommitted.
   Its message goes back into the message box. Commits that are already
   pushed, merge commits and the first commit of a repository are refused.
+- **Make release** (⋯ menu): publishes a GitHub release with the
+  [GitHub CLI](https://cli.github.com) (`gh`, signed in with `gh auth login`).
+  The tag starts as the project's version with the `release_tag_prefix`
+  (`v` by default): `23.0.0` in `package.json` becomes `v23.0.0`. The version
+  is read from `package.json`, `pyproject.toml`, `Cargo.toml`, `composer.json`,
+  `deno.json`, `jsr.json`, `pubspec.yaml`, `setup.cfg`, `setup.py`, `mix.exs`,
+  `build.gradle(.kts)`, `pom.xml`, `manifest.json`, `VERSION`, `version.txt`,
+  or a Python package's `__version__` / `VERSION`, the first one found. The tag
+  can be changed to anything; a line under it says whether it's new (created on
+  the current commit and pushed, after any unpushed commits), already exists
+  (here, on GitHub, or on an older commit) or already has a release. Then a
+  **name** (the tag when empty), a **description** in Markdown and
+  **Generate notes** (GitHub's own notes, added after the description),
+  **Draft** and **Pre-release**. **Fill from commits** adds the commit
+  messages since the previous release's tag (tags shaped like the new one,
+  like `v*`, are preferred, so commit count tags from **Tag** don't cut the
+  list short), skipping ones that say nothing: merges,
+  reverts, `default_commit_message`, and messages with fewer than two telling
+  words ("Mods", "Fixes", "Fix typo", "Theme mod"); repeats like "Preset mods"
+  and "Preset mods 2" give one line. If the tag already has a release, Gitesh
+  offers to edit it (name, description and options are replaced) or cancel.
 - **Live updates**: repositories are checked every couple of seconds while
   the window is focused, and right away when you come back to it. Each card
   also has its own **↻** refresh button.
@@ -215,6 +236,9 @@ uses it for a native folder picker.
 is shown when a push or tag finishes while the window is unfocused. macOS uses
 its notification center; Windows shows no notification.
 
+`gh` (GitHub CLI) is optional. **Make release** needs it, signed in with
+`gh auth login`; Gitesh never sees your GitHub credentials.
+
 ### Where files are kept
 
 | | Linux | macOS | Windows |
@@ -251,6 +275,7 @@ or previous match, Escape closes it.
 | `push_on_commit` | `false` | Push automatically after each commit |
 | `confirm_push` | `false` | Ask for confirmation before pushing (automatic pushes from `push_on_commit` never ask) |
 | `confirm_tag` | `true` | Ask for confirmation (with an optional tag name) before creating and pushing a tag. Off: the commit count is used |
+| `release_tag_prefix` | `"v"` | Added to the detected version to name a release's tag (versions starting with `v` are kept as they are) |
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |

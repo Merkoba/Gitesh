@@ -118,3 +118,13 @@ def undo_commit(repo_name: str, short: str, subject: str) -> ConfirmSpec:
         detail=f"{short}  {subject}\n\nThe commit is removed and its changes go back to the working tree, uncommitted.\nNothing is lost.",
         confirm_text="Undo commit",
     )
+
+
+def edit_release(repo_name: str, tag: str) -> ConfirmSpec:
+    """Making a release for a tag that already has one: edit it instead."""
+    return ConfirmSpec(
+        title="Release exists",
+        message=f"{tag} already has a release in {repo_name}. Edit it?",
+        detail="Its name, description and the Draft / Pre-release options are replaced by the ones in this window.\nThe tag is not changed.",
+        confirm_text="Edit release",
+    )

@@ -312,3 +312,32 @@ def test_valid_tag_name(repo: Path) -> None:
         "a:b",
     ]:
         assert not git.valid_tag_name(str(repo), name), name
+
+
+def commit_file(repo: Path, name: str, message: str) -> None:
+    (repo / name).write_text(message)
+    run(repo, "add", name)
+    run(repo, "commit", "-q", "-m", message)
+
+
+def test_release_tag_helpers(repo: Path) -> None:
+    path = str(repo)
+    assert git.previous_tag(path, "HEAD") is None
+    run(repo, "tag", "v1.0.0")
+    first = git.tag_commit(path, "v1.0.0")
+    commit_file(repo, "b.txt", "Add the b file")
+    commit_file(repo, "c.txt", "Mods")
+    run(repo, "tag", "-a", "v1.1.0", "-m", "Annotated")
+    assert git.local_tag_exists(path, "v1.0.0")
+    assert not git.local_tag_exists(path, "v9")
+
+    # Annotated tags resolve to their commit, not to the tag object.
+    head = git.run_git(path, ["rev-parse", "HEAD"]).strip()
+    assert git.tag_commit(path, "v1.1.0") == head
+    assert first != head
+
+    # The previous tag skips the one being released.
+    assert git.previous_tag(path, "HEAD") == "v1.1.0"
+    assert git.previous_tag(path, "v1.1.0", "v1.1.0") == "v1.0.0"
+    assert git.commit_subjects(path, "v1.0.0..v1.1.0", 10) == ["Mods", "Add the b file"]
+    assert git.commit_subjects(path, "v1.0.0..v1.1.0", 1) == ["Mods"]

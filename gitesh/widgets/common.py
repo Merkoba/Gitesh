@@ -202,6 +202,33 @@ class FlatButton(tk.Label):
             self.command()
 
 
+class CheckToggle(FlatButton):
+    """A checkbox drawn as a flat ghost button: "☐ Label" / "☒ Label". Read .checked."""
+
+    def __init__(
+        self,
+        master: tk.Misc,
+        text: str,
+        checked: bool = False,
+        tooltip: str | None = None,
+    ) -> None:
+        self.label = text
+        self.checked = checked
+        super().__init__(master, "", self.toggle, kind="ghost", tooltip=tooltip)
+        self.refresh_label()
+
+    def refresh_label(self) -> None:
+        mark = "☒" if self.checked else "☐"
+        self.set_text(f"{mark} {self.label}")
+
+    def set_checked(self, checked: bool) -> None:
+        self.checked = checked
+        self.refresh_label()
+
+    def toggle(self) -> None:
+        self.set_checked(not self.checked)
+
+
 # Space between an entry's border and its text (tk.Entry has no padx option).
 ENTRY_PADDING = 6
 

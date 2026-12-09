@@ -23,6 +23,7 @@ from gitesh.activity import MAX_COMMITS, Action, ActivityCache, RepoFeed, activi
 from gitesh.config import CONFIG_DIR, RepoEntry, Settings, load_settings
 from gitesh.discards import DiscardStore
 from gitesh.git import FileChange, GitError, RepoStatus
+from gitesh.github import GhError
 from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, HOMEPAGE, ICON_PATH
 from gitesh.tasks import TaskRunner
@@ -732,7 +733,7 @@ class App:
 
     def show_error(self, title: str, error: Exception | str) -> None:
         """Error dialog. Git errors show the command and git's output."""
-        if isinstance(error, GitError):
+        if isinstance(error, (GitError, GhError)):
             show_error(self.root, title, f"{error.command()} failed.", error.output)
         else:
             show_error(self.root, title, str(error))

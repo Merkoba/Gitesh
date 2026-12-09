@@ -837,13 +837,16 @@ def push_tag(repo: str, name: str, remote: str) -> None:
 
 
 def previous_tag(
-    repo: str, base: str, exclude: str | None = None, match: str | None = None
+    repo: str,
+    base: str,
+    exclude: str | None = None,
+    matches: list[str] | None = None,
 ) -> str | None:
-    """The closest tag reachable from base, other than exclude and matching the
-    match glob (e.g. "v*") when given. None when there's none, or no base (like
-    "HEAD^" on the first commit)."""
+    """The closest tag reachable from base, other than exclude and matching one
+    of the matches globs (e.g. "v*") when given. None when there's none, or no
+    base (like "HEAD^" on the first commit)."""
     skip = [f"--exclude={exclude}"] if exclude else []
-    only = [f"--match={match}"] if match else []
+    only = [f"--match={match}" for match in matches or []]
 
     output = run_git(
         repo,

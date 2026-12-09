@@ -163,6 +163,38 @@ def view_release(repo: str, slug: str, tag: str) -> ReleaseInfo | None:
     return parse_release_json(raw)
 
 
+def parse_release_list(raw: str) -> list[tuple[str, str]]:
+    """Parse `gh release list --json tagName,name`: (tag, name) pairs, newest first."""
+    data = json.loads(raw or "[]")
+
+    return [
+        (str(item.get("tagName") or ""), str(item.get("name") or ""))
+        for item in data
+        if isinstance(item, dict) and item.get("tagName")
+    ]
+
+
+def release_list(repo: str, slug: str, limit: int = 100) -> list[tuple[str, str]]:
+    """The published releases of a repo as (tag, name) pairs, newest first. Drafts are left out."""
+
+    raw = run_gh(
+        repo,
+        [
+            "release",
+            "list",
+            "--repo",
+            slug,
+            "--limit",
+            str(limit),
+            "--exclude-drafts",
+            "--json",
+            "tagName,name",
+        ],
+    )
+
+    return parse_release_list(raw)
+
+
 def create_args(slug: str, request: ReleaseRequest) -> list[str]:
     """Arguments of `gh release create`. The notes go through stdin (--notes-file -).
 

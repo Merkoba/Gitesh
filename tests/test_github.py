@@ -75,6 +75,19 @@ def test_parse_release_json() -> None:
     assert (info.draft, info.prerelease) == (True, False)
 
 
+def test_parse_release_list() -> None:
+    raw = json.dumps(
+        [
+            {"tagName": "1122", "name": "v21.2"},
+            {"tagName": "v7.8", "name": ""},
+            {"tagName": "", "name": "broken"},
+        ]
+    )
+
+    assert github.parse_release_list(raw) == [("1122", "v21.2"), ("v7.8", "")]
+    assert github.parse_release_list("") == []
+
+
 def test_join_notes_and_last_url() -> None:
     assert github.join_notes(" Mine \n", "\nGenerated") == "Mine\n\nGenerated"
     assert github.join_notes("", "Generated") == "Generated"

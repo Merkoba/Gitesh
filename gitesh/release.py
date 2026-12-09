@@ -97,12 +97,24 @@ class TagCheck:
 
 @dataclass(frozen=True)
 class CommitNotes:
-    """Release notes made from commit messages. since is the previous tag (None: all history)."""
+    """Release notes made from commit messages. since is the previous release's
+    tag (None: all history) and since_name that release's name, if it has one."""
 
     text: str
     since: str | None
     used: int
     total: int
+    since_name: str = ""
+
+    def since_label(self) -> str:
+        """The previous release for the status line: "v21.2 (tag 1122)" when its name isn't the tag."""
+        if self.since is None:
+            return ""
+
+        if self.since_name and self.since_name != self.since:
+            return f"{self.since_name} (tag {self.since})"
+
+        return self.since
 
 
 class ReleaseError(Exception):
@@ -437,26 +449,64 @@ def tag_pattern(tag: str) -> str | None:
     return f"{match.group(0)}*" if match else None
 
 
-def previous_release_tag(repo: str, base: str, tag: str) -> str | None:
+def glob_escape(tag: str) -> str:
+    """A tag name as a literal git glob (for describe --match)."""
+    return re.sub(r"([*?\[\\])", r"\\\1", tag)
+
+
+def previous_release_tag(
+    repo: str, base: str, tag: str, release_tags: list[str]
+) -> str | None:
     """The tag the previous release was made from: the closest one before base.
 
     Starting from base's parent skips other tags on the same commit (a commit
-    count tag made by the Tag button right before releasing). Tags shaped like
-    the release's are preferred, so count tags in between don't cut the range
-    short; any tag will do when none is.
+    count tag made by the Tag button right before releasing). The tags of the
+    GitHub releases (release_tags) come first: release names and tag names can
+    differ (a release "v21.2" on the tag "1122"). Without them (gh offline, a
+    repo with no releases yet), tags shaped like the release's are preferred,
+    so count tags in between don't cut the range short; any tag will do when
+    none is.
     """
     parent = f"{base}^"
+    exclude = tag or None
+    released = [glob_escape(name) for name in release_tags if name != tag]
+
+    if released:
+        since = git.previous_tag(repo, parent, exclude, released)
+
+        if since:
+            return since
+
     pattern = tag_pattern(tag)
-    since = git.previous_tag(repo, parent, tag or None, pattern) if pattern else None
-    return since or git.previous_tag(repo, parent, tag or None)
+
+    if pattern:
+        since = git.previous_tag(repo, parent, exclude, [pattern])
+
+        if since:
+            return since
+
+    return git.previous_tag(repo, parent, exclude)
 
 
-def commit_notes(repo: str, tag: str, extra_fillers: list[str]) -> CommitNotes:
+def commit_notes(
+    repo: str, slug: str, tag: str, extra_fillers: list[str]
+) -> CommitNotes:
     """Notes from the commits since the previous release's tag, up to the
-    release's tag (or HEAD while the tag doesn't exist here yet)."""
+    release's tag (or HEAD while the tag doesn't exist here yet).
+
+    The releases are asked to GitHub; if that fails the notes are still made,
+    from the local tags alone.
+    """
+    try:
+        releases = github.release_list(repo, slug)
+    except github.GhError:
+        releases = []
+
+    names = dict(releases)
     base = tag if tag and git.local_tag_exists(repo, tag) else "HEAD"
-    since = previous_release_tag(repo, base, tag)
+    since = previous_release_tag(repo, base, tag, [name for name, _ in releases])
     rev_range = f"{since}..{base}" if since else base
     subjects = git.commit_subjects(repo, rev_range, NOTES_COMMIT_LIMIT)
     text, used = notes_from_subjects(subjects, extra_fillers)
-    return CommitNotes(text, since, used, len(subjects))
+    since_name = names.get(since, "") if since else ""
+    return CommitNotes(text, since, used, len(subjects), since_name)

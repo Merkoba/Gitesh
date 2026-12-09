@@ -374,7 +374,7 @@ class RepoActions:
                 setup,
                 self.app.runner,
                 lambda tag: release.check_tag(path, setup, tag),
-                lambda tag: release.commit_notes(path, tag, fillers),
+                lambda tag: release.commit_notes(path, setup.slug, tag, fillers),
             )
 
             dialog.show()

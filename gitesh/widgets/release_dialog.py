@@ -63,7 +63,7 @@ def source_text(setup: ReleaseSetup) -> str:
 
 def notes_status(notes: CommitNotes) -> tuple[str, str]:
     """Status line after "Fill from commits": (text, kind)."""
-    since = f"since {notes.since}" if notes.since else "in the history"
+    since = f"since {notes.since_label()}" if notes.since else "in the history"
 
     if not notes.total:
         return f"No commits {since}", "warning"

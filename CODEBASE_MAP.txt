@@ -136,14 +136,15 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       parse_activity_log(), parse_recent_tags()).
 github.py             GitHub releases through the gh CLI (blocking, Tk-free): run_gh() (never prompts) / GhError,
                       ReleaseRequest / ReleaseInfo, github_slug() (web page -> HOST/OWNER/REPO for --repo),
-                      view_release() (None = no release), create_args() / edit_args(), create_release()
+                      view_release() (None = no release), release_list() (tag, name pairs), create_args() / edit_args(), create_release()
                       (--verify-tag: Gitesh pushes the tag first), edit_release() (+ generated_notes() via gh api).
 release.py            Make release, Tk-free: detect_version() (VERSION_READERS: package.json, pyproject.toml,
                       Cargo.toml, ... then python_module_version()), tag_for_version() (release_tag_prefix),
                       notes from commits (is_meaningful() / telling_words() / FILLER_WORDS, note_line(),
                       notes_from_subjects()), describe_check() (TagCheck -> status line). Blocking:
                       prepare() (gh present, GitHub remote, version -> ReleaseSetup), check_tag(), commit_notes()
-                      (from previous_release_tag(): before the release commit, tags like tag_pattern() first).
+                      (previous_release_tag(): before the release commit, the GitHub releases' tags first
+                      (github.release_list), then tags like tag_pattern(), then any). CommitNotes.since_label().
 activity.py           "Recent activity" overview, Tk-free (tested): RepoFeed (a repo's input), merge_events()
                       (newest first, MAX_COMMITS), day_label(), summary_text(), activity_lines() (ActivityLayout:
                       (text, tag) parts + line -> Action: toggle / file / more / unpushed), activity_key()

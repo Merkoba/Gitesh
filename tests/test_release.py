@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from gitesh import release
+from gitesh import github, release
 from gitesh.github import ReleaseInfo
-from gitesh.release import TagCheck, VersionSource
+from gitesh.release import CommitNotes, TagCheck, VersionSource
+
+SLUG = "github.com/o/r"
 
 
 @pytest.mark.parametrize(
@@ -238,8 +240,18 @@ def commit(repo: Path, message: str) -> None:
     git_run(repo, "commit", "-q", "--allow-empty", "-m", message)
 
 
-def test_commit_notes_since_previous_release(tmp_path: Path) -> None:
+def fake_releases(
+    monkeypatch: pytest.MonkeyPatch, releases: list[tuple[str, str]]
+) -> None:
+    """Answer gh release list with these (tag, name) pairs."""
+    monkeypatch.setattr(github, "release_list", lambda *_args: releases)
+
+
+def test_commit_notes_without_github_releases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # Releases are v-tags; the Tag button adds commit-count tags in between and on HEAD.
+    fake_releases(monkeypatch, [])
     git_run(tmp_path, "init", "-q", "-b", "main")
     commit(tmp_path, "First commit of the project")
     git_run(tmp_path, "tag", "v1.0.0")
@@ -248,14 +260,58 @@ def test_commit_notes_since_previous_release(tmp_path: Path) -> None:
     commit(tmp_path, "Mods")
     commit(tmp_path, "Read versions from Cargo files")
     git_run(tmp_path, "tag", "4")
-    notes = release.commit_notes(str(tmp_path), "v1.1.0", [])
+    notes = release.commit_notes(str(tmp_path), SLUG, "v1.1.0", [])
     assert notes.since == "v1.0.0"
     assert notes.text == "- Read versions from Cargo files\n- Add the release dialog"
     assert (notes.used, notes.total) == (2, 3)
 
     # Once the release tag exists (on HEAD, next to "4"), the range ends there.
     git_run(tmp_path, "tag", "v1.1.0")
-    assert release.commit_notes(str(tmp_path), "v1.1.0", []).since == "v1.0.0"
+    assert release.commit_notes(str(tmp_path), SLUG, "v1.1.0", []).since == "v1.0.0"
 
     # Without tags like the release's, any earlier tag is the start.
-    assert release.commit_notes(str(tmp_path), "9", []).since == "2"
+    assert release.commit_notes(str(tmp_path), SLUG, "9", []).since == "2"
+
+
+def test_commit_notes_since_last_github_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Old releases used v-tags, newer ones are named "v21.x" but made on count tags.
+    git_run(tmp_path, "init", "-q", "-b", "main")
+    commit(tmp_path, "First commit of the project")
+    git_run(tmp_path, "tag", "v7.8")
+    commit(tmp_path, "Add the old player")
+    git_run(tmp_path, "tag", "1121")
+    commit(tmp_path, "Add the track list")
+    git_run(tmp_path, "tag", "1122")
+    commit(tmp_path, "Add shuffle mode")
+    git_run(tmp_path, "tag", "1123")
+    commit(tmp_path, "Fix crash on empty playlists")
+    fake_releases(monkeypatch, [("1122", "v21.2"), ("1121", "v21.1"), ("v7.8", "v7.8")])
+    notes = release.commit_notes(str(tmp_path), SLUG, "v22.0.0", [])
+
+    # "1123" is a plain tag, not a release: the list starts at v21.2.
+    assert notes.since == "1122"
+    assert notes.since_label() == "v21.2 (tag 1122)"
+    assert notes.text == "- Fix crash on empty playlists\n- Add shuffle mode"
+
+    # gh failing (offline, signed out) falls back to the local tags.
+    def offline(*_args: object) -> list[tuple[str, str]]:
+        raise github.GhError(["release", "list"], "offline", 1)
+
+    monkeypatch.setattr(github, "release_list", offline)
+    assert release.commit_notes(str(tmp_path), SLUG, "v22.0.0", []).since == "v7.8"
+
+
+@pytest.mark.parametrize(
+    ("tag", "glob"),
+    [("v1.0", "v1.0"), ("a*b", "a\\*b"), ("x?[1]", "x\\?\\[1]")],
+)
+def test_glob_escape(tag: str, glob: str) -> None:
+    assert release.glob_escape(tag) == glob
+
+
+def test_since_label() -> None:
+    assert CommitNotes("", None, 0, 0).since_label() == ""
+    assert CommitNotes("", "v1", 0, 0, "v1").since_label() == "v1"
+    assert CommitNotes("", "1122", 0, 0, "v21.2").since_label() == "v21.2 (tag 1122)"

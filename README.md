@@ -149,9 +149,9 @@ tested.
   **name** (the tag when empty), a **description** in Markdown and
   **Generate notes** (GitHub's own notes, added after the description),
   **Draft** and **Pre-release**. **Fill from commits** adds the commit
-  messages since the previous release's tag (tags shaped like the new one,
-  like `v*`, are preferred, so commit count tags from **Tag** don't cut the
-  list short), skipping ones that say nothing: merges,
+  messages since the previous GitHub release (its tag, whatever its name: a
+  release "v21.2" made on the tag `1122` counts; offline, tags shaped like the
+  new one, like `v*`, are preferred), skipping ones that say nothing: merges,
   reverts, `default_commit_message`, and messages with fewer than two telling
   words ("Mods", "Fixes", "Fix typo", "Theme mod"); repeats like "Preset mods"
   and "Preset mods 2" give one line. If the tag already has a release, Gitesh

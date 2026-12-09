@@ -360,7 +360,7 @@ class RepoCard(tk.Frame):
             kind="ghost",
             padx=6,
             pady=0,
-            tooltip="Write a message with the message_command setting",
+            tooltip="Write a message with the message_command setting (Ctrl+Space)",
         )
 
         self.suggest_visible = False
@@ -377,6 +377,7 @@ class RepoCard(tk.Frame):
         self.message.bind("<Up>", lambda _event: self.recall_message(1))
         self.message.bind("<Down>", lambda _event: self.recall_message(-1))
         self.message.bind("<Escape>", lambda _event: self.release_message())
+        self.message.bind("<Control-space>", self.on_suggest_key)
 
         self.info_label = tk.Label(
             self.body,
@@ -734,6 +735,13 @@ class RepoCard(tk.Frame):
         # Enter always commits; the button commits too while there are changes.
         if self.busy_text is None:
             self.handler.on_commit(self.entry.path, self.message.value())
+
+        return "break"
+
+    def on_suggest_key(self, _event: tk.Event[tk.Misc]) -> str:
+        """Ctrl+Space: same as the ✨ button, while it's shown and the repo is idle."""
+        if self.suggest_visible and self.busy_text is None:
+            self.handler.on_suggest_message(self.entry.path)
 
         return "break"
 

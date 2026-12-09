@@ -69,7 +69,8 @@ notify_on_push = true
 # An empty string means nothing is offered and an empty commit box is refused.
 default_commit_message = "Mods"
 
-# Command that writes a commit message (the ✨ button next to the commit box).
+# Command that writes a commit message (the ✨ button next to the commit box,
+# or Ctrl+Space in the box).
 # It runs inside the repository and gets the changes on stdin: recent commit
 # messages, the changed files and the diff. What it prints fills the box,
 # joined into one line. Nothing is committed until you press Commit.

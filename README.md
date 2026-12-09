@@ -59,7 +59,8 @@ tested.
   anywhere else, leaves the box.
 - **Suggested messages**: set `message_command` to a program that writes
   commit messages, like [Claude Code](https://claude.com/claude-code)'s
-  `claude -p`, and a **✨** button appears next to the commit box. It runs the
+  `claude -p`, and a **✨** button appears next to the commit box (Ctrl+Space
+  in the box does the same). It runs the
   command in the repository with the changes on stdin (recent commit messages,
   the changed files and the diff, untracked files included) and puts what it
   prints in the box. Nothing is committed until you press Enter or **Commit**.

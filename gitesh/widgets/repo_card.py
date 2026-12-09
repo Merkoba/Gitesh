@@ -33,6 +33,10 @@ from gitesh.widgets.common import (
 # Rendering thousands of rows would make the pane sluggish.
 MAX_FILES_SHOWN = 300
 
+# How long an operation runs before its busy text covers the message box. Quick
+# ones (a local commit) finish first, so the text doesn't flash for a split second.
+BUSY_OVERLAY_DELAY_MS = 500
+
 
 class CardHandler(Protocol):
     """What a card asks the application to do. Implemented by App."""
@@ -231,6 +235,7 @@ class RepoCard(tk.Frame):
         self.primary = PrimaryButton("Commit", None)
         self.collapsed = False
         self.busy_text: str | None = None
+        self.busy_overlay_job: str | None = None
         self.selected_path: str | None = None
         self.files_signature: tuple[object, ...] | None = None
         self.rows: list[FileRow] = []
@@ -650,13 +655,27 @@ class RepoCard(tk.Frame):
         self.update_busy_overlay()
 
     def update_busy_overlay(self) -> None:
-        """Cover the message box with the busy text, or uncover it when idle."""
+        """Cover the message box with the busy text after a short delay, or uncover it when idle."""
+        if self.busy_overlay_job is not None:
+            self.after_cancel(self.busy_overlay_job)
+            self.busy_overlay_job = None
+
         if self.busy_text is None:
             self.busy_overlay.place_forget()
             return
 
-        # Typing would go into the hidden box, so the focus leaves it while busy.
+        # Typing would go into the box while it's busy, so the focus leaves it right away.
         self.release_message()
+        delay = BUSY_OVERLAY_DELAY_MS
+        self.busy_overlay_job = self.after(delay, self.show_busy_overlay)
+
+    def show_busy_overlay(self) -> None:
+        """Put the busy text over the message box (once the delay has passed)."""
+        self.busy_overlay_job = None
+
+        if self.busy_text is None or not self.winfo_exists():
+            return
+
         self.busy_overlay.configure(text=self.busy_text)
 
         # place() measures from inside the box's border and padding, so this covers

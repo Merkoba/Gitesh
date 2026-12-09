@@ -2,7 +2,8 @@
 
 The command (for example `claude -p "..."`) runs inside the repository and gets
 the pending changes on stdin: recent commit subjects (to copy their style),
-the short status, and the diff, untracked files included. Whatever it prints
+the short status, the diff (untracked files included), and the
+message_instructions setting, if any. Whatever it prints
 becomes the message, flattened to the single line the commit box holds.
 
 Blocking: run it in a background thread (see tasks.TaskRunner). Nothing here touches Tk.
@@ -66,8 +67,10 @@ def truncate(text: str, limit: int) -> str:
     return text[:cut] + f"\n[... diff cut here, {left} more lines ...]\n"
 
 
-def build_input(subjects: list[str], status_text: str, diff_text: str) -> str:
-    """The text sent to the command's stdin."""
+def build_input(
+    subjects: list[str], status_text: str, diff_text: str, instructions: str = ""
+) -> str:
+    """The text sent to the command's stdin. Instructions go last, after the diff."""
     parts: list[str] = []
 
     if subjects:
@@ -76,6 +79,10 @@ def build_input(subjects: list[str], status_text: str, diff_text: str) -> str:
 
     parts.append(f"Changed files (git status --short):\n{status_text.rstrip()}")
     parts.append(f"Diff:\n{truncate(diff_text, MAX_DIFF_CHARS).rstrip()}")
+
+    if instructions.strip():
+        parts.append(f"Instructions for the commit message:\n{instructions.strip()}")
+
     return "\n\n".join(parts) + "\n"
 
 
@@ -100,7 +107,7 @@ def clean_message(output: str) -> str:
     return message
 
 
-def collect_changes(repo: str, status: RepoStatus) -> str:
+def collect_changes(repo: str, status: RepoStatus, instructions: str = "") -> str:
     """Gather what the command is told about the pending changes (blocking git calls)."""
     try:
         subjects = git.commit_subjects(repo, "HEAD", RECENT_SUBJECTS)
@@ -119,7 +126,7 @@ def collect_changes(repo: str, status: RepoStatus) -> str:
 
         diff += git.working_diff(repo, change, change.path, status.has_head, 3)
 
-    return build_input(subjects, status_text, diff)
+    return build_input(subjects, status_text, diff, instructions)
 
 
 def run_command(template: str, repo: str, stdin_text: str) -> str:
@@ -159,9 +166,15 @@ def run_command(template: str, repo: str, stdin_text: str) -> str:
     return stdout
 
 
-def suggest_message(template: str, repo: str, status: RepoStatus) -> str:
-    """Run the message command on the repo's changes and return the cleaned message."""
-    output = run_command(template, repo, collect_changes(repo, status))
+def suggest_message(
+    template: str, repo: str, status: RepoStatus, instructions: str = ""
+) -> str:
+    """Run the message command on the repo's changes and return the cleaned message.
+
+    instructions (the message_instructions setting) are added to the end of stdin.
+    """
+    stdin_text = collect_changes(repo, status, instructions)
+    output = run_command(template, repo, stdin_text)
     message = clean_message(output)
 
     if not message:

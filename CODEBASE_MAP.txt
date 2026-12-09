@@ -135,7 +135,8 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       (log -z --numstat of all local branches since a time, pushed flags, tags, user.email;
                       parse_activity_log(), parse_recent_tags()).
 suggest.py            ✨ commit messages from the message_command setting, Tk-free: collect_changes() (recent subjects,
-                      status --short, diff + untracked files, cut at MAX_DIFF_CHARS) -> build_input() -> run_command()
+                      status --short, diff + untracked files, cut at MAX_DIFF_CHARS) -> build_input() (+ message_instructions
+                      setting at the end) -> run_command()
                       (stdin, inside the repo, COMMAND_TIMEOUT, MessageCommandError) -> clean_message() (one line).
                       suggest_message() does it all; RepoActions.suggest_message() runs it as a repo task.
 github.py             GitHub releases through the gh CLI (blocking, Tk-free): run_gh() (never prompts) / GhError,

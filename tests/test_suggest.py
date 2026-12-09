@@ -92,6 +92,13 @@ def test_build_input() -> None:
     assert "Changed files (git status --short):\n M a.txt\n\n" in text
     assert text.endswith("Diff:\ndiff --git a/a.txt b/a.txt\n")
     assert "Recent commit" not in build_input([], "?? a.txt", "")
+    assert "Instructions" not in text
+
+
+def test_build_input_adds_instructions_last() -> None:
+    text = build_input([], " M a.txt", "diff\n", "  No trailers.\n")
+    assert text.endswith("diff\n\nInstructions for the commit message:\nNo trailers.\n")
+    assert "Instructions" not in build_input([], " M a.txt", "diff\n", "  \n")
 
 
 def test_collect_changes_includes_untracked_files(repo: Path) -> None:
@@ -125,6 +132,17 @@ def test_suggest_message_reads_stdin_and_cleans_output(repo: Path) -> None:
     )
 
     assert suggest.suggest_message(command, str(repo), status) == "Update a.txt"
+
+
+def test_suggest_message_sends_instructions(repo: Path) -> None:
+    (repo / "a.txt").write_text("one\nTWO\n")
+    status = git.get_status(str(repo))
+
+    # Echoes the last stdin line, which should be the instructions.
+    command = python_command("import sys; print(sys.stdin.read().splitlines()[-1])")
+
+    message = suggest.suggest_message(command, str(repo), status, "No trailers.")
+    assert message == "No trailers."
 
 
 def test_suggest_message_errors(repo: Path) -> None:

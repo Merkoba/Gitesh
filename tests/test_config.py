@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import tomllib
 from pathlib import Path
 
@@ -67,6 +68,26 @@ def test_int_poll_interval_becomes_float() -> None:
     settings = parse_settings("poll_interval = 3")
     assert settings.poll_interval == pytest.approx(3.0)
     assert isinstance(settings.poll_interval, float)
+
+
+def test_message_command_examples_parse_with_apostrophes() -> None:
+    """The commented message_command examples work when uncommented, apostrophes included."""
+    prefix = "#   message_command = "
+
+    examples = [
+        line.removeprefix("#   ")
+        for line in DEFAULT_SETTINGS_TEXT.splitlines()
+        if line.startswith(prefix)
+    ]
+
+    assert examples
+    assert any("'t " in line for line in examples)
+
+    for line in examples:
+        command = parse_settings(line).message_command
+        args = shlex.split(command)
+        assert args[0] == "claude"
+        assert args[-1].endswith("Output only the message.")
 
 
 def test_repos_get_default_names_and_reject_duplicates() -> None:

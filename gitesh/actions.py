@@ -108,6 +108,7 @@ class RepoActions:
         """
         state = self.state(path)
         template = self.app.settings.message_command
+        instructions = self.app.settings.message_instructions
 
         if state is None or not template.strip():
             return
@@ -121,7 +122,7 @@ class RepoActions:
         self.app.run_repo_task(
             path,
             "Writing",
-            lambda: suggest.suggest_message(template, path, status),
+            lambda: suggest.suggest_message(template, path, status, instructions),
             state.card.set_message,
             "Message command failed",
         )

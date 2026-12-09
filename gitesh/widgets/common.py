@@ -392,9 +392,19 @@ class Tooltip:
     # The tooltip of each widget, by Tk path name, for the shared bindings.
     instances: ClassVar[dict[str, Tooltip]] = {}
 
-    def __init__(self, widget: tk.Widget, text: str) -> None:
+    def __init__(
+        self,
+        widget: tk.Widget,
+        text: str,
+        place: Callable[[], tuple[int, int] | None] | None = None,
+    ) -> None:
         self.widget = widget
         self.text = text
+
+        # Screen position of the hint, for widgets whose parts have their own
+        # hints (lines of a Text). None, or a None result, puts it under the widget.
+        self.place = place
+
         self.job: str | None = None
         self.window: tk.Toplevel | None = None
         self.label: tk.Label | None = None
@@ -456,8 +466,14 @@ class Tooltip:
         if not self.text or not self.widget.winfo_exists():
             return
 
-        x = self.widget.winfo_rootx() + 4
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        spot = self.place() if self.place is not None else None
+
+        if spot is None:
+            x = self.widget.winfo_rootx() + 4
+            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        else:
+            x, y = spot
+
         self.window = tk.Toplevel(self.widget, bg=Colors.border)
         self.window.wm_overrideredirect(True)
         self.window.wm_geometry(f"+{x}+{y}")

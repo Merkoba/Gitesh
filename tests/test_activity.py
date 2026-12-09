@@ -6,11 +6,13 @@ from datetime import date, datetime
 
 from gitesh.activity import (
     FILES_SHOWN,
+    MAX_SUBJECT_WIDTH,
     Action,
     ActivityCache,
     RepoFeed,
     activity_key,
     activity_lines,
+    clip_text,
     day_label,
     merge_events,
     summary_text,
@@ -261,3 +263,22 @@ def test_activity_key_changes() -> None:
     assert key != activity_key(RepoStatus(head="def", ahead=1), 0, 7, today)
     assert key != activity_key(status, 1, 7, today)
     assert key != activity_key(status, 0, 7, date(2026, 12, 8))
+
+
+def test_clip_text() -> None:
+    assert clip_text("short", 10) == "short"
+    assert clip_text("exactly10!", 10) == "exactly10!"
+    assert clip_text("a long subject here", 10) == "a long su…"
+    assert clip_text("a long  subject", 9) == "a long…"
+
+
+def test_activity_lines_clips_long_subjects_with_hint() -> None:
+    long = commit("a1", stamp(7, 14))
+    long.subject = "x" * (MAX_SUBJECT_WIDTH + 20)
+    short = commit("a2", stamp(7, 10))
+    layout = activity_lines([feed("a", [long, short])], 7, NOW, set(), set())
+    lines = text_of(layout.parts)
+    clipped = "x" * (MAX_SUBJECT_WIDTH - 1) + "…"
+    number = next(index for index, line in enumerate(lines, 1) if clipped in line)
+    assert long.subject not in "\n".join(lines)
+    assert layout.hints == {number: long.subject}

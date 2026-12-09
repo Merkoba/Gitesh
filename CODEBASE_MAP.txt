@@ -151,7 +151,8 @@ release.py            Make release, Tk-free: detect_version() (VERSION_READERS: 
                       (github.release_list), then tags like tag_pattern(), then any). CommitNotes.since_label().
 activity.py           "Recent activity" overview, Tk-free (tested): RepoFeed (a repo's input), merge_events()
                       (newest first, MAX_COMMITS), day_label(), summary_text(), activity_lines() (ActivityLayout:
-                      (text, tag) parts + line -> Action: toggle / file / more / unpushed), activity_key()
+                      (text, tag) parts + line -> Action: toggle / file / more / unpushed, + line -> hint:
+                      subjects over MAX_SUBJECT_WIDTH are clipped (clip_text()), full text as hint), activity_key()
                       and ActivityCache (refetch a repo when its HEAD / ahead / generation / day changes).
 diff_layout.py        Tk-free math for the diff view (tested in tests/test_diff_layout.py): PendingInsert /
                       build_render_args() (the (text, tags) pairs for the text and gutter inserts, syntax spans
@@ -218,7 +219,7 @@ __init__.py           Package docstring only.
 common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
                       ghost, ghost_danger, segment, segment_on), CheckToggle (☐ / ☒ checkbox on a ghost FlatButton),
                       PlaceholderEntry (hint text,
-                      flash_error), Tooltip (set_text();
+                      flash_error), Tooltip (set_text(); optional place() callback for its screen position;
                       empty text shows nothing; Tooltip.delay_ms = tooltip_delay setting, set by App), pointer_inside(),
                       copy_to_clipboard() (re-claims ownership so clipboard managers see every copy).
 wheel.py              Global mouse wheel router: set_wheel_handler(widget, handler) and
@@ -271,6 +272,7 @@ link_text.py          LinkText: read-only tk.Text with clickable lines (set_clic
 activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only LinkText, scrollbar only
                       when needed). Inserts activity_lines(), opens / closes commits itself, sends other
                       clicks (Action) to the app. set_feeds() re-renders keeping the scroll position.
+                      One Tooltip (place= under the hovered line) shows the layout's per-line hints.
 diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.
 diff_view.py          DiffView: gutter + text + Minimap + horizontal scrollbar + centered notice. render()
@@ -298,7 +300,7 @@ tests/  (pytest, run with utils/test.sh; no Tk windows)
 __init__.py           Package docstring only.
 test_cli.py           Flag parsing, --version, exclusive desktop flags, unknown flags.
 test_clock.py         clock_text() hours, am/pm, seconds, CLOCK_WIDTH.
-test_activity.py      merge_events(), day_label(), summary_text(), activity_lines(), ActivityCache, activity_key().
+test_activity.py      merge_events(), day_label(), summary_text(), activity_lines(), clip_text(), ActivityCache, activity_key().
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
 test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in tmp_path
                       (system.data_dir / applications_dir patched).

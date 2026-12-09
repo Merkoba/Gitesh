@@ -27,6 +27,10 @@ FILES_SHOWN = 20
 # Repo names longer than this are shortened, to keep the subject column aligned.
 MAX_NAME_WIDTH = 18
 
+# Commit subjects longer than this are shortened with …, so a long one doesn't
+# push the author and stats off the right edge. The full subject is a tooltip.
+MAX_SUBJECT_WIDTH = 60
+
 
 @dataclass
 class RepoFeed:
@@ -72,10 +76,14 @@ class Action:
 
 @dataclass
 class ActivityLayout:
-    """The text as (text, tag) pairs, and the action of each clickable line (1-based)."""
+    """The text as (text, tag) pairs, and the action of each clickable line (1-based).
+
+    hints holds the tooltip of the lines that have one (a shortened subject's full text).
+    """
 
     parts: list[tuple[str, str]] = field(default_factory=list)
     actions: dict[int, Action] = field(default_factory=dict)
+    hints: dict[int, str] = field(default_factory=dict)
 
 
 def merge_events(feeds: list[RepoFeed], limit: int) -> tuple[list[FeedEvent], bool]:
@@ -161,6 +169,14 @@ def short_name(name: str, width: int) -> str:
         return name[: width - 1] + "…"
 
     return name.ljust(width)
+
+
+def clip_text(text: str, width: int) -> str:
+    """The text shortened with … to at most width characters."""
+    if len(text) > width:
+        return text[: width - 1].rstrip() + "…"
+
+    return text
 
 
 def stats_text(commit: ActivityCommit) -> str:
@@ -311,7 +327,8 @@ def activity_lines(
         if not commit.pushed:
             pieces.append(("↑ ", "unpushed"))
 
-        pieces.append((commit.subject, "subject"))
+        subject = clip_text(commit.subject, MAX_SUBJECT_WIDTH)
+        pieces.append((subject, "subject"))
 
         if not event.mine:
             pieces.append((f"  ·  {commit.author}", "author"))
@@ -320,6 +337,9 @@ def activity_lines(
             pieces.append((f"   {stats_text(commit)}", "dim"))
 
         number = add(*pieces)
+
+        if subject != commit.subject:
+            layout.hints[number] = commit.subject
 
         if commit.files:
             layout.actions[number] = Action("toggle", event.repo_path, commit.sha)

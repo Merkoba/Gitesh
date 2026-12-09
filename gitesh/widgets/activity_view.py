@@ -4,7 +4,8 @@ A read-only, vertically scrolling Text. The content comes from
 gitesh/activity.py (activity_lines()); this widget inserts it, keeps the
 opened commits and reports clicks on its lines (LinkText): a file at a
 commit or a repo's unpushed commits go to on_action, opening a commit's file
-list is handled here.
+list is handled here. Lines with a hint (a shortened subject) show it as a
+tooltip under the line.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from typing import Any
 
 from gitesh.activity import Action, ActivityLayout, RepoFeed, activity_lines
 from gitesh.theme import FONT_MONO, FONT_MONO_BOLD, Colors
+from gitesh.widgets.common import Tooltip
 from gitesh.widgets.link_text import LinkText
 from gitesh.widgets.wheel import set_wheel_handler
 
@@ -101,11 +103,65 @@ class ActivityView(tk.Frame):
             text, lambda steps: text.yview_scroll(steps * WHEEL_LINES, "units")
         )
 
+        # One tooltip for the whole text, its hint following the line under the pointer.
+        self.hint_line: int | None = None
+        self.view_top = ""
+        self.tooltip = Tooltip(text, "", place=self.hint_spot)
+        text.bind("<Motion>", self.on_hint_motion, add="+")
+        text.bind("<Leave>", lambda _event: self.clear_hint(), add="+")
+
         text.pack(side="left", fill="both", expand=True)
+
+    def on_hint_motion(self, event: tk.Event[tk.Misc]) -> None:
+        """Show the hint of the line under the pointer, after the usual delay."""
+        line = self.text.line_at(event.x, event.y)
+
+        if line == self.hint_line:
+            return
+
+        hint = self.layout.hints.get(line, "")
+        self.hint_line = line
+        tooltip = self.tooltip
+        tooltip.hide()
+        tooltip.set_text(hint)
+
+        # Another line is a new hover, even after a click on the previous one.
+        tooltip.clicked = False
+
+        if hint:
+            tooltip.schedule()
+
+    def clear_hint(self) -> None:
+        """Hide the hint and forget its line, so the next motion picks one again."""
+        self.hint_line = None
+        self.tooltip.hide()
+        self.tooltip.set_text("")
+
+    def hint_spot(self) -> tuple[int, int] | None:
+        """Screen position for the hint: under its line, at the pointer."""
+        if self.hint_line is None:
+            return None
+
+        text = self.text
+        info = text.dlineinfo(f"{self.hint_line}.0")
+
+        if info is None:
+            return None
+
+        x = text.winfo_pointerx() + 4
+        y = text.winfo_rooty() + info[1] + info[3] + 4
+        return x, y
 
     def on_yscroll(self, first: float | str, last: float | str) -> None:
         """Show the scrollbar only when the content is taller than the view."""
         self.scrollbar.set(first, last)
+
+        # Scrolled under the pointer: its hint is for a line that moved away.
+        # Tk also calls this when only tags change (the hover highlight on
+        # every motion), so only a real change of position counts.
+        if str(first) != self.view_top:
+            self.view_top = str(first)
+            self.clear_hint()
 
         if float(first) <= 0 and float(last) >= 1:
             self.scrollbar.pack_forget()
@@ -144,6 +200,9 @@ class ActivityView(tk.Frame):
             return
 
         text = self.text
+
+        # The lines moved: the hint may belong to another line now.
+        self.clear_hint()
 
         # Remember the top visible line and how far up it's scrolled, in
         # pixels: a fraction of the total height (yview) would land elsewhere

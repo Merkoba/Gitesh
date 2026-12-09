@@ -85,6 +85,8 @@ def can_push(status: RepoStatus | None) -> bool:
 def primary_button(status: RepoStatus | None, busy: bool) -> PrimaryButton:
     """Commit while there are changes, then Push (N) once they're all committed.
 
+    A new branch without an upstream and without commits of its own reads Publish.
+
     Like VS Code: the button never pushes while there's something to commit, so
     clicking it after typing a message can't push by accident. While the repo is
     busy it keeps its label and is only disabled: the busy text goes over the
@@ -102,8 +104,16 @@ def idle_button(status: RepoStatus | None) -> PrimaryButton:
     if status.files:
         return PrimaryButton("Commit", "commit")
 
-    if status.ahead > 0 and can_push(status):
+    if not can_push(status):
+        return PrimaryButton("Push", None)
+
+    if status.ahead > 0:
         return PrimaryButton(f"Push ({status.ahead})", "push")
+
+    # A new branch with no commits of its own yet (made from one already on the
+    # remote) can still be published, so it exists there and tracks it.
+    if status.upstream is None and status.has_head:
+        return PrimaryButton("Publish", "push")
 
     return PrimaryButton("Push", None)
 
@@ -537,7 +547,8 @@ class RepoCard(tk.Frame):
         elif status.branch == "(detached)":
             text = "Detached HEAD: check out a branch to push."
         elif status.upstream is None:
-            text = "Branch not published yet. Push will set the upstream."
+            action = "Publish" if status.ahead == 0 else "Push"
+            text = f"Branch not published yet. {action} will set the upstream."
 
         self.info_label.configure(text=text, fg=color)
 

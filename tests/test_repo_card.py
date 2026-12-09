@@ -34,6 +34,15 @@ def test_nothing_to_do_is_disabled() -> None:
     assert primary_button(status(ahead=1, branch="(detached)"), False).action is None
 
 
+def test_new_branch_without_commits_can_be_published() -> None:
+    # Made from a commit the remote already has: nothing ahead, but it isn't on the remote yet.
+    new_branch = status(upstream=None)
+    assert primary_button(new_branch, False) == PrimaryButton("Publish", "push")
+    assert primary_button(new_branch, True) == PrimaryButton("Publish", None)
+    assert primary_button(status(upstream=None, has_remote=False), False).action is None
+    assert primary_button(status(upstream=None, has_head=False), False).action is None
+
+
 def test_busy_and_errors_disable_it() -> None:
     # Busy keeps the label (no jumping text), only the action goes.
     assert primary_button(status(ahead=2), True) == PrimaryButton("Push (2)", None)

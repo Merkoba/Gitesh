@@ -17,7 +17,15 @@ def test_push_single_commit() -> None:
 
 
 def test_push_without_upstream() -> None:
-    assert "no upstream yet" in confirms.push("r", "dev", 0, None).detail
+    spec = confirms.push("r", "dev", 2, None)
+    assert "no upstream yet" in spec.detail
+    assert spec.confirm_text == "Push"
+
+
+def test_new_branch_without_commits_is_published() -> None:
+    spec = confirms.push("r", "dev", 0, None)
+    assert spec.message == "Publish r?"
+    assert spec.confirm_text == "Publish"
 
 
 def test_create_tag_has_name_input() -> None:

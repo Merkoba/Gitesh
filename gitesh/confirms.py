@@ -47,16 +47,19 @@ def push(repo_name: str, branch: str, ahead: int, upstream: str | None) -> Confi
     """Pushing the current branch (only when the confirm_push setting is on)."""
     commits = "1 commit" if ahead == 1 else f"{ahead} commits"
 
+    # A new branch with nothing of its own to push is only published.
+    verb = "Publish" if upstream is None and ahead == 0 else "Push"
+
     if upstream is None:
         detail = f"{branch} has no upstream yet: it is pushed to the remote and set to track it."
     else:
         detail = f"{commits} on {branch} will be pushed to {upstream}."
 
     return ConfirmSpec(
-        title="Push",
-        message=f"Push {repo_name}?",
+        title=verb,
+        message=f"{verb} {repo_name}?",
         detail=detail,
-        confirm_text="Push",
+        confirm_text=verb,
     )
 
 

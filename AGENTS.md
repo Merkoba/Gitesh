@@ -137,5 +137,5 @@ Third-party dependencies are allowed. Gitesh is not a stdlib-only project.
 If something changed and the readme must be updated then do that.
 
 ## Commit/Push button
-Don't set the dynamic text to strings that are too long.
-Instead of "Writing message..." do "Writing" instead.
+The button never shows busy text: while the repo is busy it keeps its label and is only disabled.
+Busy messages ("Pushing…", "Writing a message…") are shown over the message box (busy_overlay in repo_card.py), so the card never changes height.

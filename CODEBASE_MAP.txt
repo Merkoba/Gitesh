@@ -254,7 +254,7 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch �
                       collapsed (update_badge), Tag, ↻, ⋯),
                       message entry + ✨ button (Ctrl+Space in the box; set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
-                      Push (N) (primary_button() decides), info line, CHANGES header with
+                      Push (N) (primary_button() decides; busy = same label, disabled), busy text over the message box, info line (hints), CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
                       CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.

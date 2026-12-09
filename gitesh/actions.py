@@ -121,7 +121,7 @@ class RepoActions:
 
         self.app.run_repo_task(
             path,
-            "Writing",
+            "Writing a message…",
             lambda: suggest.suggest_message(template, path, status, instructions),
             state.card.set_message,
             "Message command failed",

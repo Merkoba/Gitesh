@@ -78,16 +78,20 @@ def can_push(status: RepoStatus | None) -> bool:
     )
 
 
-def primary_button(status: RepoStatus | None, busy_text: str | None) -> PrimaryButton:
+def primary_button(status: RepoStatus | None, busy: bool) -> PrimaryButton:
     """Commit while there are changes, then Push (N) once they're all committed.
 
     Like VS Code: the button never pushes while there's something to commit, so
-    clicking it after typing a message can't push by accident.
+    clicking it after typing a message can't push by accident. While the repo is
+    busy it keeps its label and is only disabled: the busy text goes over the
+    message box, so the button doesn't jump between labels.
     """
+    idle = idle_button(status)
+    return PrimaryButton(idle.text, None) if busy else idle
 
-    if busy_text is not None:
-        return PrimaryButton(busy_text, None)
 
+def idle_button(status: RepoStatus | None) -> PrimaryButton:
+    """The primary button of a repo that isn't busy (see primary_button())."""
     if status is None or status.error:
         return PrimaryButton("Commit", None)
 
@@ -379,6 +383,21 @@ class RepoCard(tk.Frame):
         self.message.bind("<Escape>", lambda _event: self.release_message())
         self.message.bind("<Control-space>", self.on_suggest_key)
 
+        # Busy text ("Pushing…") shown over the message box while the repo is busy,
+        # instead of a line that appears and disappears and makes the card jump.
+        # It covers the box without touching its text, so a typed message is kept.
+        self.busy_overlay = tk.Label(
+            self.message,
+            text="",
+            bg=Colors.input,
+            fg=Colors.accent,
+            font=FONT_UI,
+            anchor="w",
+            padx=0,
+            pady=0,
+            bd=0,
+        )
+
         self.info_label = tk.Label(
             self.body,
             text="",
@@ -470,7 +489,7 @@ class RepoCard(tk.Frame):
         self.suggest_button.set_enabled(idle)
         self.refresh_button.set_enabled(idle)
         self.discard_all_button.set_enabled(idle)
-        self.primary = primary_button(self.status, self.busy_text)
+        self.primary = primary_button(self.status, not idle)
         self.primary_button.set_text(self.primary.text)
         self.primary_button.set_enabled(self.primary.action is not None)
         push = self.primary.action == "push"
@@ -489,14 +508,15 @@ class RepoCard(tk.Frame):
             self.handler.on_push(self.entry.path)
 
     def update_info(self) -> None:
-        """Small status line: busy text, errors and hints. Hidden when empty."""
+        """Small status line: errors and hints. Hidden when empty.
+
+        Busy text goes over the message box instead (see update_busy_overlay()).
+        """
         status = self.status
         text = ""
         color = Colors.text_dim
 
-        if self.busy_text:
-            text, color = self.busy_text, Colors.accent
-        elif status is None:
+        if status is None:
             text = "Loading…"
         elif status.error:
             text, color = status.error, Colors.danger
@@ -627,7 +647,21 @@ class RepoCard(tk.Frame):
         """Show an operation in progress (disables the action buttons)."""
         self.busy_text = text
         self.update_primary()
-        self.update_info()
+        self.update_busy_overlay()
+
+    def update_busy_overlay(self) -> None:
+        """Cover the message box with the busy text, or uncover it when idle."""
+        if self.busy_text is None:
+            self.busy_overlay.place_forget()
+            return
+
+        # Typing would go into the hidden box, so the focus leaves it while busy.
+        self.release_message()
+        self.busy_overlay.configure(text=self.busy_text)
+
+        # place() measures from inside the box's border and padding, so this covers
+        # just its text area and the busy text starts where typed text does.
+        self.busy_overlay.place(x=0, y=0, relwidth=1, relheight=1)
 
     def clear_message(self) -> None:
         """Empty the box after a commit, and stop its cursor blinking."""

@@ -1,4 +1,4 @@
-<p align="center"><img src="gitesh/assets/icon.png" alt="Gitesh icon" width="256"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/merkoba/gitesh/main/gitesh/assets/icon.png" alt="Gitesh icon" width="256"></p>
 
 # Gitesh
 

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from gitesh import confirms, editor, git, github, release
+from gitesh import confirms, editor, git, github, release, suggest
 from gitesh.config import (
     SettingsError,
     add_repo_text,
@@ -99,6 +99,31 @@ class RepoActions:
             lambda: git.commit_all(path, message),
             done,
             "Commit failed",
+        )
+
+    def suggest_message(self, path: str) -> None:
+        """Fill the commit box with a message from the message_command setting (the ✨ button).
+
+        The repo is busy meanwhile, so it can't be committed with a half-written box.
+        """
+        state = self.state(path)
+        template = self.app.settings.message_command
+
+        if state is None or not template.strip():
+            return
+
+        status = state.status
+
+        if status is None or status.error or not status.files:
+            self.app.toasts.show(f"Nothing to commit in {state.entry.name}", "warning")
+            return
+
+        self.app.run_repo_task(
+            path,
+            "Writing",
+            lambda: suggest.suggest_message(template, path, status),
+            state.card.set_message,
+            "Message command failed",
         )
 
     def push(self, path: str, confirm: bool = True) -> None:

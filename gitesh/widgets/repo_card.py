@@ -41,6 +41,8 @@ class CardHandler(Protocol):
 
     def message_history(self, repo_path: str) -> list[str]: ...
 
+    def on_suggest_message(self, repo_path: str) -> None: ...
+
     def on_push(self, repo_path: str) -> None: ...
 
     def on_tag(self, repo_path: str) -> None: ...
@@ -350,6 +352,19 @@ class RepoCard(tk.Frame):
         # Only set while the button pushes (see update_primary), empty shows nothing.
         self.primary_tooltip = Tooltip(self.primary_button, "")
 
+        # Packed by set_suggest_visible() when the message_command setting is set.
+        self.suggest_button = FlatButton(
+            message_row,
+            "✨",
+            lambda: self.handler.on_suggest_message(self.entry.path),
+            kind="ghost",
+            padx=6,
+            pady=0,
+            tooltip="Write a message with the message_command setting",
+        )
+
+        self.suggest_visible = False
+
         self.message = PlaceholderEntry(
             message_row, placeholder="Message (Enter to commit)", focus_ring=False
         )
@@ -451,6 +466,7 @@ class RepoCard(tk.Frame):
         """The main button: Commit while there are changes, else Push (N) (see primary_button())."""
         idle = self.busy_text is None
         self.tag_button.set_enabled(idle)
+        self.suggest_button.set_enabled(idle)
         self.refresh_button.set_enabled(idle)
         self.discard_all_button.set_enabled(idle)
         self.primary = primary_button(self.status, self.busy_text)
@@ -630,6 +646,28 @@ class RepoCard(tk.Frame):
         """
         if self.message_focused():
             self.winfo_toplevel().focus_set()
+
+    def set_suggest_visible(self, visible: bool) -> None:
+        """Show the ✨ button between the message box and the main button, or hide it."""
+        if visible == self.suggest_visible:
+            return
+
+        self.suggest_visible = visible
+
+        if visible:
+            # Packed before the message box so it sits left of the main button, not after the box.
+            self.suggest_button.pack(
+                side="right", fill="y", padx=(4, 0), before=self.message
+            )
+        else:
+            self.suggest_button.pack_forget()
+
+    def set_message(self, text: str) -> None:
+        """Replace the box's text with a suggested message, ready to commit with Enter."""
+        self.message.set_value(text)
+        self.history_index = -1
+        self.message.focus_set()
+        self.message.icursor("end")
 
     def restore_message(self, text: str) -> None:
         """Put a message back in the box (after undoing a commit), unless something is typed."""

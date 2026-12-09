@@ -57,6 +57,12 @@ tested.
   `commit_history.json` in the state folder). With no history yet, Up
   fills in `Mods` (see `default_commit_message`). Escape, or clicking
   anywhere else, leaves the box.
+- **Suggested messages**: set `message_command` to a program that writes
+  commit messages, like [Claude Code](https://claude.com/claude-code)'s
+  `claude -p`, and a **✨** button appears next to the commit box. It runs the
+  command in the repository with the changes on stdin (recent commit messages,
+  the changed files and the diff, untracked files included) and puts what it
+  prints in the box. Nothing is committed until you press Enter or **Commit**.
 - **Diff view** with two modes:
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.
@@ -278,6 +284,7 @@ or previous match, Escape closes it.
 | `release_tag_prefix` | `"v"` | Added to the detected version to name a release's tag (versions starting with `v` are kept as they are) |
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
+| `message_command` | `""` | Command behind the ✨ button: gets the changes on stdin, prints a commit message (empty = no button). Example: `"claude -p 'Write a one-line git commit message for these changes. Output only the message.'"` |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
 | `default_view` | `"full"` | `"full"` or `"changes"` |

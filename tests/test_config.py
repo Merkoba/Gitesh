@@ -53,6 +53,7 @@ def test_stale_key_in_repo_block_is_rejected() -> None:
         ("context_lines = true", "whole number"),
         ('default_view = "split"', "default_view"),
         ('editor = "  "', "editor"),
+        ('message_command = "claude -p \'unclosed"', "message_command"),
         ("[[repo]]\nname = 'x'", "path"),
         ("editor = ", "TOML syntax error"),
     ],

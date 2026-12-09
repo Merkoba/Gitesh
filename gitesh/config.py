@@ -10,6 +10,7 @@ from __future__ import annotations
 import difflib
 import json
 import os
+import shlex
 import tomllib
 from collections import Counter
 from dataclasses import dataclass, field
@@ -67,6 +68,16 @@ notify_on_push = true
 # Message offered by Up in the commit box when a repo has no history yet.
 # An empty string means nothing is offered and an empty commit box is refused.
 default_commit_message = "Mods"
+
+# Command that writes a commit message (the ✨ button next to the commit box).
+# It runs inside the repository and gets the changes on stdin: recent commit
+# messages, the changed files and the diff. What it prints fills the box,
+# joined into one line. Nothing is committed until you press Commit.
+# An empty string hides the button.
+# Examples:
+#   message_command = "claude -p 'Write a one-line git commit message for these changes, in the style of the recent messages. Output only the message.'"
+#   message_command = "claude -p --model haiku 'Write a one-line git commit message for these changes. Output only the message.'"
+message_command = ""
 
 # Seconds between automatic checks for changes in the registered repos
 poll_interval = 2.0
@@ -145,6 +156,7 @@ class Settings:
     release_tag_prefix: str = "v"
     notify_on_push: bool = True
     default_commit_message: str = "Mods"
+    message_command: str = ""
     poll_interval: float = 2.0
     poll_when_unfocused: bool = False
     default_view: str = "full"
@@ -171,6 +183,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "release_tag_prefix": (str,),
     "notify_on_push": (bool,),
     "default_commit_message": (str,),
+    "message_command": (str,),
     "poll_interval": (int, float),
     "poll_when_unfocused": (bool,),
     "default_view": (str,),
@@ -312,6 +325,14 @@ def parse_settings(text: str) -> Settings:
 
     if not settings.editor.strip():
         raise SettingsError('"editor" can\'t be empty')
+
+    # Caught here rather than at the first click: an unclosed quote can't be split into arguments.
+    try:
+        shlex.split(settings.message_command)
+    except ValueError as exc:
+        raise SettingsError(
+            f'"message_command" can\'t be split into arguments: {exc}'
+        ) from exc
 
     settings.repos = parse_repos(data.get("repo", []))
     return settings

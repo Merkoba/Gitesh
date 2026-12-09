@@ -100,7 +100,7 @@ app.py                App: main window and controller.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
                           picks the next/previous changed file across expanded cards (wrap_sound when it wraps).
-actions.py            RepoActions: commit, push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
+actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest_message as a repo task -> RepoCard.set_message), push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (confirm with optional name if confirm_tag, no busy state -> create_tag() in the background: commit count only if no name, validate + exists check -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
                       make_release (release.prepare in the background -> ReleaseDialog -> publish_release:
@@ -134,6 +134,10 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       ActivityCommit / ActivityFile / RecentTag / RepoActivity / recent_activity()
                       (log -z --numstat of all local branches since a time, pushed flags, tags, user.email;
                       parse_activity_log(), parse_recent_tags()).
+suggest.py            ✨ commit messages from the message_command setting, Tk-free: collect_changes() (recent subjects,
+                      status --short, diff + untracked files, cut at MAX_DIFF_CHARS) -> build_input() -> run_command()
+                      (stdin, inside the repo, COMMAND_TIMEOUT, MessageCommandError) -> clean_message() (one line).
+                      suggest_message() does it all; RepoActions.suggest_message() runs it as a repo task.
 github.py             GitHub releases through the gh CLI (blocking, Tk-free): run_gh() (never prompts) / GhError,
                       ReleaseRequest / ReleaseInfo, github_slug() (web page -> HOST/OWNER/REPO for --repo),
                       view_release() (None = no release), release_list() (tag, name pairs), create_args() / edit_args(), create_release()
@@ -245,7 +249,7 @@ release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in t
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓, changed-file badge while
                       collapsed (update_badge), Tag, ↻, ⋯),
-                      message entry (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
+                      message entry + ✨ button (set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
                       Push (N) (primary_button() decides), info line, CHANGES header with
                       Discard all, FileRow list (status letter, name, folder, Discard).
@@ -318,6 +322,8 @@ test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, an
                       checkerboard(), image_doc() and image documents from a real temporary repo.
 test_find.py          find_matches(), match_index() (wrapping) and count_text() of the find bars.
 test_window_state.py  update_collapsed(), window.json round trip and bad values, parse_geometry().
+test_suggest.py       clean_message(), truncate(), build_input(), collect_changes() and suggest_message() with a Python
+                      stand-in command on a real temporary repo (untracked files, no commits, errors).
 test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position(), plural().
 
 

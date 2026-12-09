@@ -135,3 +135,7 @@ Third-party dependencies are allowed. Gitesh is not a stdlib-only project.
 ## Readme
 
 If something changed and the readme must be updated then do that.
+
+## Commit/Push button
+Don't set the dynamic text to strings that are too long.
+Instead of "Writing message..." do "Writing" instead.

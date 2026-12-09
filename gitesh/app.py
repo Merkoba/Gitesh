@@ -26,6 +26,7 @@ from gitesh.git import FileChange, GitError, RepoStatus
 from gitesh.github import GhError
 from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, HOMEPAGE, ICON_PATH
+from gitesh.suggest import MessageCommandError
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
 from gitesh.widgets.about_dialog import AboutDialog
@@ -475,9 +476,13 @@ class App:
                 state.entry = entry
                 state.card.set_entry(entry)
 
-        self.sidebar.show_cards(
-            [self.repos[entry.path].card for entry in self.settings.repos]
-        )
+        cards = [self.repos[entry.path].card for entry in self.settings.repos]
+        suggest = bool(self.settings.message_command.strip())
+
+        for card in cards:
+            card.set_suggest_visible(suggest)
+
+        self.sidebar.show_cards(cards)
 
         # Drop removed repos from the overview (added ones show after their first check).
         self.refresh_activity()
@@ -733,7 +738,7 @@ class App:
 
     def show_error(self, title: str, error: Exception | str) -> None:
         """Error dialog. Git errors show the command and git's output."""
-        if isinstance(error, (GitError, GhError)):
+        if isinstance(error, (GitError, GhError, MessageCommandError)):
             show_error(self.root, title, f"{error.command()} failed.", error.output)
         else:
             show_error(self.root, title, str(error))
@@ -745,6 +750,9 @@ class App:
 
     def message_history(self, repo_path: str) -> list[str]:
         return self.commit_history.get(repo_path, self.settings.default_commit_message)
+
+    def on_suggest_message(self, repo_path: str) -> None:
+        self.actions.suggest_message(repo_path)
 
     def on_push(self, repo_path: str) -> None:
         self.actions.push(repo_path)

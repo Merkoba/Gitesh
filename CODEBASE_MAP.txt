@@ -50,6 +50,7 @@ utils/fix.sh          ruff format + ruff check --fix + type checks.
 utils/test.sh         Runs the tests with pytest (extra arguments are passed to pytest).
 utils/tag.sh          Tag the Gitesh repo itself with its commit count and push the tag.
 utils/tagzip.sh       Zip the latest tag of the current repo to a backup folder.
+utils/pypi.sh         Build the package and upload it to PyPI (--test: TestPyPI).
 
 
 gitesh/  (core, no widgets except app.py)

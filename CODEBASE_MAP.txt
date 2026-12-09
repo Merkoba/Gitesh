@@ -85,7 +85,8 @@ app.py                App: main window and controller.
                           When the working-copy file shown stops being a change, show_activity() instead.
                           Drops statuses whose check started before the repo's last operation
                           (RepoState.generation, bumped by run_repo_task).
-                        - Recent activity: show_activity() (toolbar ⌂, or the file shown went away),
+                        - Recent activity: show_activity() (toolbar ⌂, or the file shown went away;
+                          already on the overview it collapses the opened commits),
                           refresh_activity() (fetches the repos whose activity_key changed),
                           render_activity(), on_activity() (clicks: file at a commit, unpushed list).
                         - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
@@ -274,6 +275,7 @@ link_text.py          LinkText: read-only tk.Text with clickable lines (set_clic
 activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only LinkText, scrollbar only
                       when needed). Inserts activity_lines(), opens / closes commits itself, sends other
                       clicks (Action) to the app. set_feeds() re-renders keeping the scroll position.
+                      collapse_all() closes every opened commit.
                       One Tooltip (place= under the hovered line) shows the layout's per-line hints.
 diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.

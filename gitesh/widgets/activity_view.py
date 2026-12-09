@@ -174,6 +174,15 @@ class ActivityView(tk.Frame):
         self.loading = loading
         self.render()
 
+    def collapse_all(self) -> None:
+        """Close every opened commit (and drop their "show all files")."""
+        if not self.expanded and not self.show_all:
+            return
+
+        self.expanded.clear()
+        self.show_all.clear()
+        self.render()
+
     def render(self) -> None:
         """Rebuild the text, unless it would come out the same.
 

@@ -815,7 +815,15 @@ class App:
     # ----- Recent activity overview -----
 
     def show_activity(self) -> None:
-        """Close the file shown and go back to the recent activity overview."""
+        """Close the file shown and go back to the recent activity overview.
+
+        When the overview is already shown, close its opened commits instead.
+        """
+
+        if self.diff_pane.showing_activity():
+            self.diff_pane.activity.collapse_all()
+            return
+
         for state in self.repos.values():
             state.card.set_selected(None)
 

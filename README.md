@@ -29,7 +29,7 @@ Made on and for Linux. It also runs on Windows and macOS (data folders,
 opening files and links, sounds and notifications adapt), but those are less
 tested.
 
-![](img/screenshot.png)
+![](https://raw.githubusercontent.com/merkoba/gitesh/main/img/screenshot.png)
 
 ## Features
 
@@ -85,7 +85,7 @@ tested.
   image shows Before and After side by side, scaled down to fit the pane,
   and animated GIFs play.
 
-  ![Image diff showing Before and After](img/images.png)
+  ![Image diff showing Before and After](https://raw.githubusercontent.com/merkoba/gitesh/main/img/images.png)
 
 - **Recent activity**: with no file selected (on start with nothing
   changed, or with the **⌂** button), the diff pane shows the last 7 days
@@ -93,10 +93,11 @@ tested.
   grouped by day: time, repo, message, lines added/removed and file count.
   Commits by other people show their author, unpushed ones a **↑**, and new
   tags appear in the timeline. Click a commit to list its files, and a file
-  to see that commit's version of it. Repos with unpushed commits get a
+  to see that commit's version of it. Pressing **⌂** while the overview is
+  shown closes every opened commit. Repos with unpushed commits get a
   line on top that opens their **Unpushed commits** list.
 
-  ![Recent activity overview](img/overview.png)
+  ![Recent activity overview](https://raw.githubusercontent.com/merkoba/gitesh/main/img/overview.png)
 
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
@@ -139,7 +140,7 @@ tested.
   changed path once. **Undo last commit…** takes back the top commit (same
   confirm as the ⋯ menu) and reopens the list, to undo commits one by one.
 
-  ![Unpushed commits window](img/unpushed.png)
+  ![Unpushed commits window](https://raw.githubusercontent.com/merkoba/gitesh/main/img/unpushed.png)
 
 - **Undo last commit** (⋯ menu): removes the last commit after a
   confirmation and puts its changes back in the working tree, uncommitted.
@@ -213,7 +214,7 @@ sudo dnf install python3-tkinter git pipx     # Fedora
 Then install Gitesh and add it to your app launchers:
 
 ```sh
-pipx install git+https://github.com/merkoba/gitesh
+pipx install gitesh
 gitesh --install-desktop
 ```
 
@@ -222,7 +223,9 @@ gitesh --install-desktop
 `gitesh --uninstall-desktop` removes them. Update with `pipx upgrade gitesh`
 and remove with `pipx uninstall gitesh`. If the `gitesh` command isn't found,
 run `pipx ensurepath` and open a new terminal.
-`uv tool install git+https://github.com/merkoba/gitesh` works too.
+`uv tool install gitesh` works too, and
+`pipx install git+https://github.com/merkoba/gitesh` installs the latest
+unreleased code.
 
 ### From the source tree
 
@@ -278,7 +281,7 @@ defaults until you set them), so check the Reference to find them.
 jump to the next or previous match, Escape closes it. F3 reopens a closed bar
 with the last search.
 
-![Settings editor](img/settings.png)
+![Settings editor](https://raw.githubusercontent.com/merkoba/gitesh/main/img/settings.png)
 
 | Setting | Default | Description |
 | --- | --- | --- |

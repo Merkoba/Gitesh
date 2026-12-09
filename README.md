@@ -67,7 +67,8 @@ tested.
   the view goes back to the recent activity.
 
   Code is syntax highlighted with [Pygments](https://pygments.org/), so
-  every language it knows is colored, picked from the file name. Long lines don't wrap: a
+  every language it knows is colored, picked from the file name. Very large files and
+  very long lines (minified code, one-line SVGs) stay plain so they open quickly. Long lines don't wrap: a
   horizontal scrollbar appears, and Shift + wheel scrolls sideways.
 
   Images (PNG, JPG, GIF, WebP, BMP, ICO) are shown instead of a "binary

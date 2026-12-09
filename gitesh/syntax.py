@@ -31,6 +31,12 @@ TOKEN_KINDS = ("keyword", "constant", "type", "function", "string", "number", "c
 # together) the file is shown without colors, so big files still open quickly.
 MAX_HIGHLIGHT_CHARS = 600_000
 
+# Tk slows down quadratically with the number of tag ranges on a single line: a
+# minified file (or an SVG with all its paths on one line) can freeze the app for
+# minutes. Lines longer than this are still lexed (later lines need the lexer's
+# state) but stay uncolored.
+MAX_HIGHLIGHT_LINE_CHARS = 1000
+
 # Pygments token type -> kind. The most specific match wins (see token_kind).
 KINDS_BY_TOKEN: dict[object, str] = {
     Keyword: "keyword",
@@ -168,5 +174,7 @@ def highlight_lines(lines: list[DiffLine], path: str) -> None:
                 continue
 
             for index, spans in zip(piece, piece_spans, strict=True):
-                if lines[index].kind in kinds:
-                    lines[index].spans = spans
+                line = lines[index]
+
+                if line.kind in kinds and len(line.text) <= MAX_HIGHLIGHT_LINE_CHARS:
+                    line.spans = spans

@@ -158,7 +158,8 @@ system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_
 syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
                       thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,
                       split at hunks. token_kind() maps Pygments tokens to TOKEN_KINDS. Skipped above
-                      MAX_HIGHLIGHT_CHARS.
+                      MAX_HIGHLIGHT_CHARS; lines over MAX_HIGHLIGHT_LINE_CHARS stay plain (Tk slows down
+                      quadratically with tag ranges per line).
 clock.py              clock_text(): 12-hour times ("3:05 pm"), hand-made so they don't depend on the locale.
                       CLOCK_WIDTH for aligned columns. Used by activity.py, discards.py and the diff toolbar.
 text.py               plural() ("1 file", "3 files"), for every counted word in messages and labels.
@@ -274,6 +275,7 @@ test_activity.py      merge_events(), day_label(), summary_text(), activity_line
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
 test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in tmp_path
                       (system.data_dir / applications_dir patched).
+test_syntax.py        highlight_lines(): known / unknown languages, long lines left plain.
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text(), guess_projects_folder().

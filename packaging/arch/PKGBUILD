@@ -4,7 +4,7 @@
 # to the AUR repository and regenerate .SRCINFO there (makepkg --printsrcinfo > .SRCINFO).
 
 pkgname=gitesh-git
-pkgver=1.4.1.r0.g0000000
+pkgver=1.5.0.r0.g0000000
 pkgrel=1
 pkgdesc="A mouse-driven git overview for multiple repositories"
 arch=(any)

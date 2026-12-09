@@ -219,7 +219,8 @@ __init__.py           Package docstring only.
 common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
                       ghost, ghost_danger, segment, segment_on), CheckToggle (☐ / ☒ checkbox on a ghost FlatButton),
                       PlaceholderEntry (hint text,
-                      flash_error), Tooltip (set_text(); optional place() callback for its screen position;
+                      flash_error), Tooltip (set_text(); wraps at TOOLTIP_WRAP; tooltip_position() keeps it on screen,
+                      below its anchor or above when no room; optional place() callback for the anchor;
                       empty text shows nothing; Tooltip.delay_ms = tooltip_delay setting, set by App), pointer_inside(),
                       copy_to_clipboard() (re-claims ownership so clipboard managers see every copy).
 wheel.py              Global mouse wheel router: set_wheel_handler(widget, handler) and
@@ -300,6 +301,7 @@ tests/  (pytest, run with utils/test.sh; no Tk windows)
 __init__.py           Package docstring only.
 test_cli.py           Flag parsing, --version, exclusive desktop flags, unknown flags.
 test_clock.py         clock_text() hours, am/pm, seconds, CLOCK_WIDTH.
+test_common.py        tooltip_position() (below / above / clamped to the screen).
 test_activity.py      merge_events(), day_label(), summary_text(), activity_lines(), clip_text(), ActivityCache, activity_key().
 test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_doc() notices and fallbacks.
 test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in tmp_path

@@ -378,6 +378,34 @@ def add_tooltip_bindings(widget: tk.Widget) -> None:
         widget.bindtags((TOOLTIP_TAG, *tags))
 
 
+# Widest a tooltip gets, in pixels: longer text wraps onto more lines.
+TOOLTIP_WRAP = 480
+
+# Pixels between a tooltip and what it's about, and kept from the screen edges.
+TOOLTIP_GAP = 6
+TOOLTIP_MARGIN = 4
+
+
+def tooltip_position(
+    x: int, top: int, bottom: int, size: tuple[int, int], screen: tuple[int, int]
+) -> tuple[int, int]:
+    """Where a tooltip of size (width, height) goes, in screen pixels.
+
+    Under the anchor (what it's about, from top to bottom, starting at x), or
+    above it when there's no room below, shifted left to stay on screen.
+    """
+    width, height = size
+    screen_width, screen_height = screen
+    y = bottom + TOOLTIP_GAP
+
+    if y + height > screen_height - TOOLTIP_MARGIN:
+        y = top - TOOLTIP_GAP - height
+
+    x = max(TOOLTIP_MARGIN, min(x, screen_width - TOOLTIP_MARGIN - width))
+    y = max(TOOLTIP_MARGIN, y)
+    return x, y
+
+
 class Tooltip:
     """A small hint shown when hovering a widget for a moment.
 
@@ -396,13 +424,14 @@ class Tooltip:
         self,
         widget: tk.Widget,
         text: str,
-        place: Callable[[], tuple[int, int] | None] | None = None,
+        place: Callable[[], tuple[int, int, int] | None] | None = None,
     ) -> None:
         self.widget = widget
         self.text = text
 
-        # Screen position of the hint, for widgets whose parts have their own
-        # hints (lines of a Text). None, or a None result, puts it under the widget.
+        # What the hint is about as (x, top, bottom) on screen, for widgets
+        # whose parts have their own hints (lines of a Text). None, or a None
+        # result, means the whole widget.
         self.place = place
 
         self.job: str | None = None
@@ -466,17 +495,17 @@ class Tooltip:
         if not self.text or not self.widget.winfo_exists():
             return
 
-        spot = self.place() if self.place is not None else None
+        widget = self.widget
+        anchor = self.place() if self.place is not None else None
 
-        if spot is None:
-            x = self.widget.winfo_rootx() + 4
-            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
-        else:
-            x, y = spot
+        if anchor is None:
+            top = widget.winfo_rooty()
+            anchor = (widget.winfo_rootx() + 4, top, top + widget.winfo_height())
 
-        self.window = tk.Toplevel(self.widget, bg=Colors.border)
+        # Built hidden: its size is only known once laid out, and the position depends on it.
+        self.window = tk.Toplevel(widget, bg=Colors.border)
+        self.window.withdraw()
         self.window.wm_overrideredirect(True)
-        self.window.wm_geometry(f"+{x}+{y}")
 
         self.label = tk.Label(
             self.window,
@@ -487,9 +516,16 @@ class Tooltip:
             padx=8,
             pady=4,
             justify="left",
+            wraplength=TOOLTIP_WRAP,
         )
 
         self.label.pack(padx=1, pady=1)
+        self.window.update_idletasks()
+        size = (self.window.winfo_reqwidth(), self.window.winfo_reqheight())
+        screen = (widget.winfo_screenwidth(), widget.winfo_screenheight())
+        x, y = tooltip_position(*anchor, size, screen)
+        self.window.wm_geometry(f"+{x}+{y}")
+        self.window.deiconify()
 
     def hide(self, _event: tk.Event[tk.Misc] | None = None) -> None:
         self.cancel()

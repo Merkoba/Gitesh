@@ -5,7 +5,7 @@ gitesh/activity.py (activity_lines()); this widget inserts it, keeps the
 opened commits and reports clicks on its lines (LinkText): a file at a
 commit or a repo's unpushed commits go to on_action, opening a commit's file
 list is handled here. Lines with a hint (a shortened subject) show it as a
-tooltip under the line.
+tooltip by the line.
 """
 
 from __future__ import annotations
@@ -137,8 +137,8 @@ class ActivityView(tk.Frame):
         self.tooltip.hide()
         self.tooltip.set_text("")
 
-    def hint_spot(self) -> tuple[int, int] | None:
-        """Screen position for the hint: under its line, at the pointer."""
+    def hint_spot(self) -> tuple[int, int, int] | None:
+        """What the hint is about, for its position: its line, from the pointer on."""
         if self.hint_line is None:
             return None
 
@@ -148,9 +148,8 @@ class ActivityView(tk.Frame):
         if info is None:
             return None
 
-        x = text.winfo_pointerx() + 4
-        y = text.winfo_rooty() + info[1] + info[3] + 4
-        return x, y
+        top = text.winfo_rooty() + info[1]
+        return text.winfo_pointerx() + 4, top, top + info[3]
 
     def on_yscroll(self, first: float | str, last: float | str) -> None:
         """Show the scrollbar only when the content is taller than the view."""

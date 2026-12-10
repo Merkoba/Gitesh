@@ -273,7 +273,9 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch â†
                       message entry + âœ¨ button (Ctrl+Space in the box; set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
                       Push (N) (primary_button() decides; busy = same label, disabled), busy text over the message box, info line (hints), CHANGES header with
-                      Discard all, FileRow list (status letter, name, folder, Discard).
+                      Discard all, FileRow list (status letter, name, folder, Discard). update_files() keeps rows by path
+                      (FileRow.set_change() updates them in place, pack_moves() repacks only reordered ones), so live edits
+                      don't rebuild the list and the sidebar keeps its scroll position. update_status() skips unchanged statuses.
                       CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.
                       DiffTarget = file shown. Position 0 = working copy, 1..N = commits from the file
@@ -343,7 +345,7 @@ test_github.py        github_slug(), gh create / edit arguments, release JSON, n
 test_release.py       detect_version() for every version file, tag_for_version(), commit message filtering,
                       notes_from_subjects(), describe_check().
 test_confirms.py      Confirmation texts that depend on the repo state (push, discard all, rename / delete branch).
-test_repo_card.py     primary_button(): Commit / Push (N) / Publish / disabled.
+test_repo_card.py     primary_button(): Commit / Push (N) / Publish / disabled. pack_moves() (file row reordering).
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,

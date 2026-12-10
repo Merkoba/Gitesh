@@ -127,6 +127,32 @@ def split_path(path: str) -> tuple[str, str]:
     return pure.name, "" if parent == "." else parent
 
 
+def pack_moves[T](current: list[T], wanted: list[T]) -> list[tuple[T, T | None]]:
+    """The fewest repacks that turn the current order of rows into the wanted one.
+
+    Each move is (item, item to pack it before), None meaning the end. Items of
+    current that aren't wanted are ignored (the caller destroys them), and items
+    of wanted that aren't in current are new rows to pack. Rows already in place
+    aren't touched, so one changed file doesn't repack the whole list.
+    """
+    keep = set(wanted)
+    order = [item for item in current if item in keep]
+    moves: list[tuple[T, T | None]] = []
+
+    for index, item in enumerate(wanted):
+        if index < len(order) and order[index] == item:
+            continue
+
+        if item in order:
+            order.remove(item)
+
+        order.insert(index, item)
+        before = order[index + 1] if index + 1 < len(order) else None
+        moves.append((item, before))
+
+    return moves
+
+
 class FileRow(tk.Frame):
     """One changed file: status letter, name, folder and a Discard button."""
 
@@ -141,8 +167,6 @@ class FileRow(tk.Frame):
         self.change = change
         self.selected = False
         self.hovered = False
-        name, folder = split_path(change.path)
-        color = STATUS_COLORS.get(change.status, Colors.text)
 
         self.discard_button = FlatButton(
             self,
@@ -156,28 +180,13 @@ class FileRow(tk.Frame):
         )
 
         self.discard_button.pack(side="right", padx=(4, 2))
-
-        self.letter = tk.Label(
-            self,
-            text=change.status,
-            fg=color,
-            bg=Colors.card,
-            font=FONT_MONO_BOLD,
-            width=2,
-        )
-
+        self.letter = tk.Label(self, bg=Colors.card, font=FONT_MONO_BOLD, width=2)
         self.letter.pack(side="left", padx=(2, 2))
-        name_font = FONT_UI_STRIKE if change.status == "D" else FONT_UI
-
-        self.name_label = tk.Label(
-            self, text=name, fg=Colors.text, bg=Colors.card, font=name_font, anchor="w"
-        )
-
+        self.name_label = tk.Label(self, fg=Colors.text, bg=Colors.card, anchor="w")
         self.name_label.pack(side="left")
 
         self.folder_label = tk.Label(
             self,
-            text=folder,
             fg=Colors.text_faint,
             bg=Colors.card,
             font=FONT_UI_SMALL,
@@ -185,12 +194,9 @@ class FileRow(tk.Frame):
         )
 
         self.folder_label.pack(side="left", padx=(6, 0))
-        hint = f"{STATUS_LABELS.get(change.status, change.status)}: {change.path}"
-
-        if change.orig_path:
-            hint += f"\n(renamed from {change.orig_path})"
-
-        Tooltip(self.name_label, hint)
+        self.tooltip = Tooltip(self.name_label, "")
+        self.shown_key: tuple[object, ...] | None = None
+        self.set_change(change)
 
         for widget in (self, self.letter, self.name_label, self.folder_label):
             widget.bind("<Button-1>", lambda _event: on_select(), add="+")
@@ -199,6 +205,32 @@ class FileRow(tk.Frame):
 
         self.discard_button.bind("<Enter>", self.on_enter, add="+")
         self.discard_button.bind("<Leave>", self.on_leave, add="+")
+
+    def set_change(self, change: FileChange) -> None:
+        """Show a change, reconfiguring the labels only when what they show differs.
+
+        Rows are kept across status updates (see RepoCard.update_files()), so a
+        file whose letter changes (M -> D) is updated in place, not rebuilt.
+        """
+        self.change = change
+        key = (change.path, change.status, change.orig_path)
+
+        if key == self.shown_key:
+            return
+
+        self.shown_key = key
+        name, folder = split_path(change.path)
+        color = STATUS_COLORS.get(change.status, Colors.text)
+        name_font = FONT_UI_STRIKE if change.status == "D" else FONT_UI
+        self.letter.configure(text=change.status, fg=color)
+        self.name_label.configure(text=name, font=name_font)
+        self.folder_label.configure(text=folder)
+        hint = f"{STATUS_LABELS.get(change.status, change.status)}: {change.path}"
+
+        if change.orig_path:
+            hint += f"\n(renamed from {change.orig_path})"
+
+        self.tooltip.text = hint
 
     def on_enter(self, _event: tk.Event[tk.Misc]) -> None:
         self.hovered = True
@@ -249,7 +281,6 @@ class RepoCard(tk.Frame):
         self.busy_text: str | None = None
         self.busy_overlay_job: str | None = None
         self.selected_path: str | None = None
-        self.files_signature: tuple[object, ...] | None = None
         self.rows: list[FileRow] = []
 
         # Up/Down recall: -1 is the text the user was typing (kept in history_draft).
@@ -474,13 +505,29 @@ class RepoCard(tk.Frame):
         self.files_frame = tk.Frame(self.body, bg=Colors.card)
         self.files_frame.grid(row=3, column=0, sticky="ew")
 
+        # "… and N more files" under the rows, shown past MAX_FILES_SHOWN.
+        self.more_label = tk.Label(
+            self.body,
+            text="",
+            bg=Colors.card,
+            fg=Colors.text_faint,
+            font=FONT_UI_SMALL,
+            anchor="w",
+        )
+
+        self.more_label.grid(row=4, column=0, sticky="ew", padx=6, pady=(4, 0))
+        self.more_label.grid_remove()
+
     def set_entry(self, entry: RepoEntry) -> None:
         """Update the name/path after a settings change."""
         self.entry = entry
         self.name_label.configure(text=entry.name)
 
     def update_status(self, status: RepoStatus) -> None:
-        """Show a new status snapshot."""
+        """Show a new status snapshot (nothing to do when it's the same as the last one)."""
+        if status == self.status:
+            return
+
         self.status = status
         self.update_all()
 
@@ -588,63 +635,61 @@ class RepoCard(tk.Frame):
             self.badge.pack(side="left", padx=(8, 0))
 
     def update_files(self) -> None:
-        """Rebuild the file rows, but only when the list actually changed."""
+        """Make the file rows match the status, reusing the rows of files still listed.
+
+        Rebuilding every row on each change made the sidebar jump: new rows are
+        measured at almost no height at first, so the list shrank for a moment
+        and the scroll position was clamped to it (often back to the top).
+        Rows are kept by path instead, only added files get new rows, and rows
+        are only repacked when their order changes.
+        """
         files = self.status.files if self.status else []
+        shown = files[:MAX_FILES_SHOWN]
+        self.count_label.configure(text=str(len(files)))
+        old_rows = {row.change.path: row for row in self.rows}
+        rows: list[FileRow] = []
 
-        signature = tuple(
-            (change.path, change.status, change.orig_path) for change in files
-        )
+        for change in shown:
+            row = old_rows.pop(change.path, None)
 
-        if signature == self.files_signature:
-            # Same files, but keep the change objects fresh (mtime/size).
-            for row, change in zip(self.rows, files, strict=False):
-                row.change = change
+            if row is None:
+                row = FileRow(
+                    self.files_frame,
+                    change,
+                    self.make_select(change.path),
+                    self.make_discard(change.path),
+                )
 
-            return
+                row.set_selected(change.path == self.selected_path)
+            else:
+                row.set_change(change)
 
-        self.files_signature = signature
+            rows.append(row)
 
-        for row in self.rows:
+        for row in old_rows.values():
             row.destroy()
 
-        self.rows = []
+        for row, before in pack_moves(self.rows, rows):
+            if before is None:
+                row.pack(fill="x", pady=0)
+            else:
+                row.pack(fill="x", pady=0, before=before)
 
-        for child in self.files_frame.winfo_children():
-            child.destroy()
-
-        self.count_label.configure(text=str(len(files)))
-
-        if not files:
-            self.changes_header.grid_remove()
-            self.files_frame.grid_remove()
-            return
-
-        self.changes_header.grid()
-        self.files_frame.grid()
-
-        for change in files[:MAX_FILES_SHOWN]:
-            row = FileRow(
-                self.files_frame,
-                change,
-                self.make_select(change.path),
-                self.make_discard(change.path),
-            )
-
-            row.pack(fill="x", pady=0)
-            row.set_selected(change.path == self.selected_path)
-            self.rows.append(row)
-
-        hidden = len(files) - MAX_FILES_SHOWN
+        self.rows = rows
+        hidden = len(files) - len(shown)
 
         if hidden > 0:
-            tk.Label(
-                self.files_frame,
-                text=f"… and {hidden} more files",
-                bg=Colors.card,
-                fg=Colors.text_faint,
-                font=FONT_UI_SMALL,
-                anchor="w",
-            ).pack(fill="x", padx=6, pady=(4, 0))
+            self.more_label.configure(text=f"… and {hidden} more files")
+            self.more_label.grid()
+        else:
+            self.more_label.grid_remove()
+
+        if files:
+            self.changes_header.grid()
+            self.files_frame.grid()
+        else:
+            self.changes_header.grid_remove()
+            self.files_frame.grid_remove()
 
     def make_select(self, path: str) -> Callable[[], None]:
         def select() -> None:

@@ -1,9 +1,14 @@
-"""The repo card's main button: Commit while there are changes, then Push (gitesh/widgets/repo_card.py)."""
+"""The repo card (gitesh/widgets/repo_card.py): its main button and how file rows are reordered."""
 
 from __future__ import annotations
 
 from gitesh.git import FileChange, RepoStatus
-from gitesh.widgets.repo_card import PrimaryButton, can_push, primary_button
+from gitesh.widgets.repo_card import (
+    PrimaryButton,
+    can_push,
+    pack_moves,
+    primary_button,
+)
 
 CHANGE = FileChange("a.py", "M")
 
@@ -59,3 +64,41 @@ def test_can_push_needs_a_remote_and_a_branch() -> None:
     assert not can_push(status(branch="(detached)"))
     assert not can_push(status(error="Folder not found"))
     assert not can_push(None)
+
+
+def apply_moves(current: list[str], wanted: list[str]) -> list[str]:
+    """Replay pack_moves() like Tk's pack(before=...) would, to check the final order."""
+    keep = set(wanted)
+    order = [item for item in current if item in keep]
+
+    for item, before in pack_moves(current, wanted):
+        if item in order:
+            order.remove(item)
+
+        order.insert(order.index(before) if before is not None else len(order), item)
+
+    return order
+
+
+def test_pack_moves_leaves_rows_in_place_alone() -> None:
+    # The common poll: same files, or one removed, needs no repacking at all.
+    assert pack_moves(["a", "b", "c"], ["a", "b", "c"]) == []
+    assert pack_moves(["a", "b", "c"], ["a", "c"]) == []
+
+
+def test_pack_moves_inserts_new_rows_where_they_belong() -> None:
+    assert pack_moves(["a", "c"], ["a", "b", "c"]) == [("b", "c")]
+    assert pack_moves(["a", "b"], ["a", "b", "c"]) == [("c", None)]
+    assert pack_moves([], ["a", "b"]) == [("a", None), ("b", None)]
+
+
+def test_pack_moves_reaches_any_order() -> None:
+    cases = [
+        (["a", "b", "c", "d"], ["d", "c", "b", "a"]),
+        (["a", "b", "c"], ["c", "x", "a"]),
+        (["a", "b", "c", "d"], ["b", "a", "d", "y", "c"]),
+        (["a"], []),
+    ]
+
+    for current, wanted in cases:
+        assert apply_moves(current, wanted) == wanted

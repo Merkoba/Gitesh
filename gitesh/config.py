@@ -80,6 +80,9 @@ default_commit_message = "Mods"
 # Examples:
 #   message_command = '''claude -p "Write a one-line git commit message for these changes, in the style of the recent messages. Don't add a body. Output only the message."'''
 #   message_command = '''claude -p --model haiku "Write a one-line git commit message for these changes. Output only the message."'''
+# claude -p runs your Claude Code hooks like any session, so a hook that shows
+# notifications flashes one on every click. --settings turns them off for it:
+#   message_command = '''claude -p --model haiku --settings '{"disableAllHooks": true}' "Write a one-line git commit message for these changes. Output only the message."'''
 message_command = ""
 
 # Extra instructions added after the changes sent to message_command, on stdin.

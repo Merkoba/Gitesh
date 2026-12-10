@@ -70,6 +70,19 @@ def test_command_args() -> None:
         "Write a message",
     ]
 
+    # The documented way to skip Claude Code hooks: the JSON stays one argument.
+    hooks_off = command_args(
+        """claude -p --settings '{"disableAllHooks": true}' "Don't add a body\""""
+    )
+
+    assert hooks_off == [
+        "claude",
+        "-p",
+        "--settings",
+        '{"disableAllHooks": true}',
+        "Don't add a body",
+    ]
+
     with pytest.raises(ValueError, match="empty"):
         command_args("  ")
 

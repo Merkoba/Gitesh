@@ -67,6 +67,9 @@ tested.
   prints in the box. Nothing is committed until you press Enter or **Commit**.
   `message_instructions` adds rules at the end of that input, whatever the
   command's prompt says (by default: no Co-Authored-By line).
+  `claude -p` runs your Claude Code hooks like any session (a notification
+  hook flashes on every click): add `--settings '{"disableAllHooks": true}'`
+  to skip them.
 - **Diff view** with two modes:
   - **Full file** (default): the whole file with additions and deletions
     highlighted in place.

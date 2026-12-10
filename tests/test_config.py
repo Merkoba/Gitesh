@@ -8,17 +8,21 @@ from pathlib import Path
 
 import pytest
 
+from gitesh import config
 from gitesh.config import (
     DEFAULT_SETTINGS_TEXT,
     SETTING_TYPES,
+    STARTER_SETTINGS_TEXT,
     SettingsError,
     Settings,
     add_repo_text,
     guess_projects_folder,
+    insert_settings_text,
     normalize_path,
     parse_settings,
     remove_repo_text,
     restore_defaults_text,
+    top_level_keys,
 )
 
 
@@ -120,6 +124,72 @@ def test_restore_defaults_keeps_repos() -> None:
     settings = parse_settings(restored)
     assert settings.editor == Settings().editor
     assert [repo.name for repo in settings.repos] == ["Mine"]
+    assert restored.startswith(STARTER_SETTINGS_TEXT)
+
+
+def test_new_settings_file_starts_almost_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path / "gitesh")
+    monkeypatch.setattr(config, "SETTINGS_PATH", tmp_path / "gitesh" / "settings.toml")
+    text = config.read_settings_text()
+    assert text == STARTER_SETTINGS_TEXT
+    assert top_level_keys(text) == set()
+    assert parse_settings(text) == Settings()
+
+
+def test_setting_below_a_repo_explains_where_it_goes() -> None:
+    # Pasted at the end of the file, a setting becomes part of the last [[repo]].
+    text = (
+        add_repo_text(STARTER_SETTINGS_TEXT, "Mine", "/tmp/mine")
+        + "wrap_sound = false\n"
+    )
+
+    with pytest.raises(SettingsError, match="above the \\[\\[repo\\]\\] blocks"):
+        parse_settings(text)
+
+
+def test_insert_goes_above_the_repo_heading_in_the_starter_text() -> None:
+    text = add_repo_text(STARTER_SETTINGS_TEXT, "Mine", "/tmp/mine")
+    inserted, line = insert_settings_text(text, "\nwrap_sound = false\n")
+    lines = inserted.splitlines()
+    assert lines[line - 1] == "wrap_sound = false"
+    assert lines[line - 3] == "# Your settings go here, above the [[repo]] blocks."
+    assert lines[line + 1].startswith("# Registered repositories")
+    settings = parse_settings(inserted)
+    assert not settings.wrap_sound
+    assert [repo.name for repo in settings.repos] == ["Mine"]
+
+
+def test_insert_goes_after_the_last_setting() -> None:
+    text = add_repo_text("# Mine\nui_font_size = 14\n", "", "/tmp/mine")
+    inserted, line = insert_settings_text(text, "# Sound\nwrap_sound = false")
+
+    assert inserted.splitlines()[line - 2 : line + 1] == [
+        "",
+        "# Sound",
+        "wrap_sound = false",
+    ]
+
+    assert inserted.startswith("# Mine\nui_font_size = 14\n\n# Sound\n")
+    assert parse_settings(inserted).ui_font_size == 14
+
+
+def test_insert_without_repos_or_anything_else() -> None:
+    assert insert_settings_text("", "wrap_sound = false\n") == (
+        "wrap_sound = false\n",
+        1,
+    )
+
+    inserted, line = insert_settings_text("ui_font_size = 14\n", "wrap_sound = false")
+    assert inserted == "ui_font_size = 14\n\nwrap_sound = false\n"
+    assert line == 3
+
+
+def test_top_level_keys_ignore_repos_and_broken_text() -> None:
+    text = add_repo_text("wrap_sound = false\n", "", "/tmp/mine")
+    assert top_level_keys(text) == {"wrap_sound"}
+    assert top_level_keys('message_command = """unclosed') == set()
 
 
 def test_guess_projects_folder_picks_the_most_common_parent(tmp_path: Path) -> None:

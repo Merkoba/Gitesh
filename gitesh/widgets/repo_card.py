@@ -12,9 +12,9 @@ from gitesh.config import RepoEntry
 from gitesh.git import FileChange, RepoStatus
 from gitesh.text import plural
 from gitesh.theme import (
-    FONT_MONO_BOLD,
     FONT_UI,
     FONT_UI_BOLD,
+    FONT_UI_MONO_BOLD,
     FONT_UI_SMALL,
     FONT_UI_SMALL_BOLD,
     FONT_UI_STRIKE,
@@ -180,7 +180,7 @@ class FileRow(tk.Frame):
         )
 
         self.discard_button.pack(side="right", padx=(4, 2))
-        self.letter = tk.Label(self, bg=Colors.card, font=FONT_MONO_BOLD, width=2)
+        self.letter = tk.Label(self, bg=Colors.card, font=FONT_UI_MONO_BOLD, width=2)
         self.letter.pack(side="left", padx=(2, 2))
         self.name_label = tk.Label(self, fg=Colors.text, bg=Colors.card, anchor="w")
         self.name_label.pack(side="left")

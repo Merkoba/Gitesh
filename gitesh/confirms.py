@@ -97,7 +97,7 @@ def restore_defaults() -> ConfirmSpec:
     return ConfirmSpec(
         title="Restore defaults",
         message="Restore the default settings?",
-        detail="Every setting goes back to its default value. Your [[repo]] entries are kept.\nNothing is written until you press Save.",
+        detail="The file goes back to the short starter text, so every setting uses its default value. Your [[repo]] entries are kept.\nNothing is written until you press Save.",
         confirm_text="Restore defaults",
         danger=True,
     )

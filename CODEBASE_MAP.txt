@@ -121,8 +121,12 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
                       (SETTING_TYPES, SETTING_MINIMUMS, REPO_KEYS; unknown keys are rejected with a
                       "Did you mean" hint from check_known_keys()), read/save/load of settings.toml in system.config_dir().
                       guess_projects_folder(): the folder most repos live in (Add repo's Browse start).
-                      The text is never regenerated: add_repo_text(), remove_repo_text() and
-                      restore_defaults_text() are line-based edits that keep comments.
+                      DEFAULT_SETTINGS_TEXT is the Reference tab; a new file starts from STARTER_SETTINGS_TEXT
+                      (comments only: missing settings keep their defaults).
+                      The text is never regenerated: add_repo_text(), remove_repo_text(),
+                      restore_defaults_text() (starter text + repos) and insert_settings_text() (lines copied
+                      from the reference, above the repos) are line-based edits that keep comments.
+                      top_level_keys() (settings set in a text). A setting below a [[repo]] gets a "move it above" error.
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
                       FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
                       ahead count without upstream via unpublished_count(), cached in ahead_cache
@@ -309,11 +313,12 @@ image_view.py         ImageView (placed over the DiffView for image documents): 
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
                       click/drag to scroll. Merges lines into pixel rows for long files.
                       drag_fraction(): dragging to the bottom scrolls to the very end.
-settings_window.py    SettingsWindow: TOML text editor (highlight_toml), Save (validates),
-                      Restore defaults (confirm, keeps repos), + Add repo (wizard), unsaved-edit confirm,
-                      FindBar (Ctrl+F or the Find… button).
-                      reference=True: read-only DEFAULT_SETTINGS_TEXT (every setting + comments) with
-                      only Find… and "Back to editing"; opened over the editor by its Reference button.
+settings_window.py    SettingsWindow with two tabs (set_mode(), Ctrl+Tab; edits are kept when switching):
+                      Settings: TOML text editor (highlight_toml), Save (validates), Restore defaults (confirm,
+                      keeps repos), + Add repo (wizard), unsaved-edit confirm.
+                      Reference: read-only DEFAULT_SETTINGS_TEXT (every setting + comments), Copy to settings
+                      (selected whole lines -> insert_settings_text(); a key already set is shown instead).
+                      Each tab has its own text and FindBar (Ctrl+F or the Find… button).
 about_dialog.py       AboutDialog: icon, name, version, description, credits, license, Homepage button.
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk, starting in guess_projects_folder()) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
@@ -332,7 +337,8 @@ test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store()
 test_syntax.py        highlight_lines(): known / unknown languages, long lines left plain.
 test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
-                      restore_defaults_text(), guess_projects_folder().
+                      restore_defaults_text(), the starter file, insert_settings_text(), top_level_keys(),
+                      guess_projects_folder().
 test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
                       (repo fixture), parse_activity_log(), parse_recent_tags(), the release tag helpers,

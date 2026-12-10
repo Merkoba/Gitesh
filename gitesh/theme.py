@@ -151,6 +151,10 @@ FONT_UI_STRIKE = "GiteshUiStrike"
 FONT_MONO = "GiteshMono"
 FONT_MONO_BOLD = "GiteshMonoBold"
 
+# Monospace at the interface size, for short codes inside the UI (like the
+# status letters of the file lists) that must not follow the diff font size.
+FONT_UI_MONO_BOLD = "GiteshUiMonoBold"
+
 UI_FONT_CANDIDATES = (
     "Inter",
     "Noto Sans",
@@ -204,6 +208,7 @@ class Fonts:
             FONT_UI_STRIKE,
             FONT_MONO,
             FONT_MONO_BOLD,
+            FONT_UI_MONO_BOLD,
         )
 
         self.fonts = {
@@ -229,6 +234,10 @@ class Fonts:
         self.fonts[FONT_UI_STRIKE].configure(family=ui, size=ui_size, overstrike=True)
         self.fonts[FONT_MONO].configure(family=mono, size=mono_size)
         self.fonts[FONT_MONO_BOLD].configure(family=mono, size=mono_size, weight="bold")
+
+        self.fonts[FONT_UI_MONO_BOLD].configure(
+            family=mono, size=ui_size, weight="bold"
+        )
 
 
 def setup_styles(root: tk.Tk) -> None:

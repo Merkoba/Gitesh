@@ -190,8 +190,9 @@ tested.
 - **Live updates**: repositories are checked every couple of seconds while
   the window is focused, and right away when you come back to it. Each card
   also has its own **↻** refresh button.
-- **Text settings**: a commented TOML file edited inside the app, with Save,
-  Restore defaults and a Find bar (Ctrl+F).
+- **Text settings**: a TOML file edited inside the app that holds only what
+  you change, next to a Reference tab with every setting to copy from, plus
+  Save, Restore defaults and a Find bar (Ctrl+F).
 
 ## Running
 
@@ -287,17 +288,22 @@ respected.
 ## Settings
 
 Settings live in `settings.toml` in the settings folder (`~/.config/gitesh` on
-Linux, see [above](#where-files-are-kept)). The file is created on first
-run with comments that explain every option. Open it with **⚙ Settings**,
-edit the text and press **Save**. Invalid settings are reported and not saved,
-and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_commit"?*,
-or settings an update renamed or removed).
-**Restore defaults** resets everything except your repositories.
-**Reference** shows every available setting with its comments and default value,
-read only (Find works there too); **Back to editing** returns to your file.
-New settings added by updates don't appear in an existing file (they use their
-defaults until you set them), so check the Reference to find them.
-**Find…** (or Ctrl+F) opens a find bar: Enter / Shift+Enter (or F3 / Shift+F3)
+Linux, see [above](#where-files-are-kept)). Open them with **⚙ Settings**:
+the window has two tabs (Ctrl+Tab switches, unsaved edits are kept).
+
+- **Settings** is your file. It starts almost empty, since anything missing
+  keeps its default: only the settings you change go in, above the
+  `[[repo]]` blocks (in TOML, a line below `[[repo]]` belongs to that repo).
+  Edit the text and press **Save** (or Ctrl+S). Invalid settings are reported and not saved,
+  and so are unknown ones (usually typos, with a hint like *Did you mean "push_on_commit"?*,
+  or settings an update renamed or removed).
+  **Restore defaults** clears every setting and keeps your repositories.
+- **Reference** shows every available setting with its comments and default
+  value, read only. Select the lines you want and press **Copy to settings**:
+  they're added to your file above the repositories (a setting already there
+  is shown instead of added twice). New settings added by updates show up here.
+
+**Find…** (or Ctrl+F) opens a find bar in either tab: Enter / Shift+Enter (or F3 / Shift+F3)
 jump to the next or previous match, Escape closes it. F3 reopens a closed bar
 with the last search.
 

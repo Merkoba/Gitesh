@@ -24,11 +24,14 @@ SETTINGS_PATH = CONFIG_DIR / "settings.toml"
 REPO_HEADER = "[[repo]]"
 VIEW_MODES = ("full", "changes")
 
+# Every setting with its comments and default value: the Reference tab of the
+# settings window. New settings are documented here (see AGENTS.md).
 DEFAULT_SETTINGS_TEXT = """\
-# Gitesh settings
-# ---------------
-# This file is TOML. Lines starting with # are comments.
-# Edit it here and press Save. Invalid values and unknown keys are reported and not saved.
+# Gitesh settings reference
+# -------------------------
+# Every available setting with its default value. Copy the lines you want to
+# change into Settings (or select them and press "Copy to settings").
+# The file is TOML. Lines starting with # are comments.
 
 # Command used to open files (the "Open" button).
 # Available placeholders:
@@ -140,6 +143,22 @@ discard_history = 20
 # [[repo]]
 # name = "Projekt"
 # path = "/some/path"
+"""
+
+# A new settings file: only what the user changes goes in, the rest keeps its
+# default. Settings must stay above the [[repo]] blocks: in TOML, a key below a
+# [[repo]] line belongs to that repo.
+STARTER_SETTINGS_TEXT = """\
+# Gitesh settings
+# ---------------
+# Only the settings you change go here: anything missing keeps its default.
+# Open the Reference tab for every setting with its comments and default value,
+# and copy what you need here. Lines starting with # are comments (TOML).
+
+# Your settings go here, above the [[repo]] blocks.
+
+
+# Registered repositories, one [[repo]] block each. Keep them at the end.
 """
 
 
@@ -363,6 +382,13 @@ def parse_repos(raw: Any) -> list[RepoEntry]:
         if not isinstance(item, dict):
             raise SettingsError(f"Repo #{index} is not a table")
 
+        for key in item:
+            if key in SETTING_TYPES:
+                raise SettingsError(
+                    f'"{key}" is inside repo #{index}: settings must go above '
+                    "the [[repo]] blocks (in TOML, a line below [[repo]] belongs to that repo)."
+                )
+
         check_known_keys(list(item), list(REPO_KEYS), f" in repo #{index}")
 
         path = item.get("path")
@@ -386,10 +412,10 @@ def parse_repos(raw: Any) -> list[RepoEntry]:
 
 
 def ensure_settings_file() -> None:
-    """Create the settings file with the defaults when it doesn't exist."""
+    """Create the settings file (almost empty: see STARTER_SETTINGS_TEXT) when it doesn't exist."""
     if not SETTINGS_PATH.exists():
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        SETTINGS_PATH.write_text(DEFAULT_SETTINGS_TEXT, encoding="utf-8")
+        SETTINGS_PATH.write_text(STARTER_SETTINGS_TEXT, encoding="utf-8")
 
 
 def read_settings_text() -> str:
@@ -507,7 +533,7 @@ def remove_repo_text(text: str, path: str) -> str:
 
 
 def restore_defaults_text(current: str) -> str:
-    """Default settings text, keeping the [[repo]] blocks of the current text."""
+    """The starter settings text (every setting at its default), keeping the [[repo]] blocks."""
     lines = current.splitlines(keepends=True)
 
     blocks = [
@@ -515,9 +541,60 @@ def restore_defaults_text(current: str) -> str:
         for begin, end in find_repo_blocks(lines)
     ]
 
-    text = DEFAULT_SETTINGS_TEXT
+    text = STARTER_SETTINGS_TEXT
 
     for block in blocks:
         text = text.rstrip("\n") + "\n\n" + block
 
     return text
+
+
+def insert_settings_text(text: str, snippet: str) -> tuple[str, int]:
+    """Add lines copied from the reference to the settings text, above the repos.
+
+    A setting below a [[repo]] line would belong to that repo, so the lines go
+    right after the last setting written before the first [[repo]] block. With
+    no settings yet, they go above the comments heading the repos (or the end
+    of the file), so the starter text's comments stay on top.
+    Returns the new text and the line (1-based) where the lines start.
+    """
+    snippet = snippet.strip("\n") + "\n"
+    lines = text.splitlines(keepends=True)
+    blocks = find_repo_blocks(lines)
+    first_repo = blocks[0][0] if blocks else len(lines)
+
+    # The last line that isn't blank or a comment: the end of the last setting.
+    content = [
+        index
+        for index in range(first_repo)
+        if lines[index].strip() and not lines[index].strip().startswith("#")
+    ]
+
+    if content:
+        index = content[-1] + 1
+    else:
+        index = first_repo
+
+        # Blank lines between the heading comments and the first [[repo]].
+        while index > 0 and not lines[index - 1].strip():
+            index -= 1
+
+        while index > 0 and lines[index - 1].strip().startswith("#"):
+            index -= 1
+
+    before = "".join(lines[:index]).rstrip("\n")
+    after = "".join(lines[index:]).lstrip("\n")
+    head = before + "\n\n" if before else ""
+    tail = "\n" + after if after else ""
+    return head + snippet + tail, head.count("\n") + 1
+
+
+def top_level_keys(text: str) -> set[str]:
+    """Settings set in a TOML text (repos left out). Empty when it doesn't parse,
+    like a half-written edit or a partial selection of the reference."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return set()
+
+    return {key for key in data if key != "repo"}

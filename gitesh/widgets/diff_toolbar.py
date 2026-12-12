@@ -1,8 +1,8 @@
 """Toolbar of the diff pane.
 
 A row with the repo name and file path on the left, then the button groups
-Older / Newer | Prev / Next | Full file / Changes | Open on the right, and an
-info line below describing the version shown.
+Wrap | Older / Newer | Prev / Next | Full file / Changes | Open on the right,
+and an info line below describing the version shown.
 """
 
 from __future__ import annotations
@@ -87,6 +87,7 @@ class DiffToolbar(tk.Frame):
     def __init__(
         self,
         master: tk.Misc,
+        on_wrap: Callable[[], None],
         on_older: Callable[[], None],
         on_newer: Callable[[], None],
         on_navigate: Callable[[int], None],
@@ -202,8 +203,22 @@ class DiffToolbar(tk.Frame):
         )
 
         self.newer_button.pack(side="left", padx=(1, 0))
+        self.add_separator(row)
+        wrap = self.add_group(row)
+
+        self.wrap_button = FlatButton(
+            wrap,
+            "Wrap",
+            on_wrap,
+            kind="segment",
+            padx=10,
+            pady=5,
+            tooltip="Wrap long lines",
+        )
+
+        self.wrap_button.pack(side="left")
         titles = tk.Frame(row, bg=Colors.toolbar)
-        titles.pack(side="left", fill="x", expand=True)
+        titles.pack(side="left", fill="x", expand=True, padx=(0, 12))
 
         self.repo_label = tk.Label(
             titles,
@@ -280,6 +295,7 @@ class DiffToolbar(tk.Frame):
         history: list[HistoryEntry] | None,
         position: int,
         mode: str,
+        wrap: bool,
         home_enabled: bool,
     ) -> None:
         """Refresh titles, the info line and which buttons are enabled."""
@@ -294,8 +310,10 @@ class DiffToolbar(tk.Frame):
         self.open_button.set_enabled(has_target)
         self.full_button.set_enabled(has_target)
         self.changes_button.set_enabled(has_target)
+        self.wrap_button.set_enabled(has_target)
         self.full_button.set_kind("segment_on" if mode == "full" else "segment")
         self.changes_button.set_kind("segment_on" if mode == "changes" else "segment")
+        self.wrap_button.set_kind("segment_on" if wrap else "segment")
 
         if target is None:
             # Fills the repo line so the titles stay balanced with the ⌂ button.

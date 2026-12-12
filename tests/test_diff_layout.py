@@ -9,8 +9,10 @@ from gitesh.diff_layout import (
     change_groups,
     editor_line,
     group_in_view,
+    gutter_label,
     longest_line,
     number_digits,
+    wrapped_line_view,
 )
 
 
@@ -50,13 +52,25 @@ def test_render_args_syntax_spans() -> None:
     line = DiffLine("add", "def f", None, 10, spans=[(0, 3, "keyword")])
     args = build_render_args([line])
     assert args.text == ["def", ("add", "syn_keyword"), " f\n", ("add",)]
-    assert args.gutter == ["    10  +\n", ("add",)]
     assert args.digits == 2
 
 
-def test_render_args_hunk_gutter() -> None:
-    args = build_render_args(doc_lines("h"))
-    assert args.gutter == ["     ⋯\n", ("hunk",)]
+def test_gutter_label() -> None:
+    assert gutter_label(DiffLine("ctx", "x", 3, 4), digits=2) == "  3  4   "
+    assert gutter_label(DiffLine("add", "x", None, 10), digits=2) == "    10  +"
+    assert gutter_label(DiffLine("del", "x", 9, None), digits=2) == "  9     -"
+    assert gutter_label(DiffLine("hunk", "⋯"), digits=1) == "     ⋯"
+
+
+def test_wrapped_line_view() -> None:
+    assert wrapped_line_view(0, 0, 0) == (0.0, 1.0)
+    assert wrapped_line_view(0, 9, 10) == (0.0, 1.0)
+    assert wrapped_line_view(2, 4, 10) == (0.2, 0.5)
+    assert wrapped_line_view(5, 5, 10) == (0.5, 0.6)
+
+    # Trailing empty line from Tk's "@0,height" or negative indices are clamped.
+    assert wrapped_line_view(-1, 12, 10) == (0.0, 1.0)
+    assert wrapped_line_view(9, 10, 10) == (0.9, 1.0)
 
 
 def test_number_digits_and_longest_line() -> None:

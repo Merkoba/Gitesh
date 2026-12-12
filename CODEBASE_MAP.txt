@@ -175,8 +175,9 @@ activity.py           "Recent activity" overview, Tk-free (tested): RepoFeed (a 
                       subjects over MAX_SUBJECT_WIDTH are clipped (clip_text()), full text as hint), activity_key()
                       and ActivityCache (refetch a repo when its HEAD / ahead / generation / day changes).
 diff_layout.py        Tk-free math for the diff view (tested in tests/test_diff_layout.py): PendingInsert /
-                      build_render_args() (the (text, tags) pairs for the text and gutter inserts, syntax spans
-                      as syn_<kind> tags), number_digits() / gutter_width() / longest_line(), change_groups()
+                      build_render_args() (the (text, tags) pairs for the text insert, syntax spans
+                      as syn_<kind> tags), number_digits() / gutter_width() / gutter_label() / longest_line(),
+                      wrapped_line_view() (minimap range when wrapped), change_groups()
                       (Up/Down stops, lumped by a span of lines), group_in_view(), editor_line() ({line} for
                       the editor), anchor_index() (keep a line in view when switching modes).
 diff.py               DiffLine (with syntax spans) / DiffDoc model and parse_unified(). "full" mode = diff with a huge
@@ -305,11 +306,11 @@ activity_view.py      ActivityView: the "Recent activity" overview (scrolling re
                       collapse_all() closes every opened commit; has_opened() and on_opened_change
                       let the pane keep ⌂ enabled while commits are open.
                       One Tooltip (place= under the hovered line) shows the layout's per-line hints.
-diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Older/Newer | Prev/Next change | Full file/Changes | Open
+diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Wrap | Older/Newer | Prev/Next change | Full file/Changes | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.
-diff_view.py          DiffView: gutter + text + Minimap + horizontal scrollbar + centered notice. render()
-                      inserts a DiffDoc in one call per widget, keeps the gutter / minimap / scrollbar in sync
-                      with the text, answers line queries (top_line, bottom_line, view_lines) and scrolls
+diff_view.py          DiffView: canvas gutter (drawn from dlineinfo so wrapped lines stay aligned) + text + Minimap + horizontal scrollbar + centered notice. render()
+                      inserts a DiffDoc in one call, keeps the gutter / minimap / scrollbar in sync
+                      with the text, set_wrap() toggles word wrapping, answers line queries (top_line, bottom_line, view_lines) and scrolls
                       (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (arrow keys -> navigate).
                       Right-click menu on the text (show_context_menu): Copy the selection, Select all.
 image_view.py         ImageView (placed over the DiffView for image documents): ImagePanel per version, side by
@@ -339,7 +340,7 @@ test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_do
 test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in tmp_path
                       (system.data_dir / applications_dir patched).
 test_syntax.py        highlight_lines(): known / unknown languages, long lines left plain.
-test_diff_layout.py   Render arguments, change grouping, group_in_view(), editor_line(), anchor_index().
+test_diff_layout.py   Render arguments, gutter_label(), wrapped_line_view(), change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text(), the starter file, insert_settings_text(), top_level_keys(),
                       guess_projects_folder().

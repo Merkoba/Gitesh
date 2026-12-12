@@ -94,6 +94,7 @@ class DiffPane(tk.Frame):
         self.position = 0
         self.default_mode = "full"
         self.mode = "full"
+        self.wrap = False
         self.context_lines = 3
         self.max_bytes = 2048 * 1024
         self.syntax_highlighting = True
@@ -114,6 +115,7 @@ class DiffPane(tk.Frame):
 
         self.toolbar = DiffToolbar(
             self,
+            on_wrap=self.toggle_wrap,
             on_older=self.go_older,
             on_newer=self.go_newer,
             on_navigate=self.navigate,
@@ -385,7 +387,7 @@ class DiffPane(tk.Frame):
         if index is None and self.mode == "full":
             index = doc.first_change()
 
-        self.view.scroll_to_index(index, len(doc.lines))
+        self.view.scroll_to_index(index)
 
     # ----- Controls -----
 
@@ -398,8 +400,18 @@ class DiffPane(tk.Frame):
             self.history,
             self.position,
             self.mode,
+            self.wrap,
             home_enabled,
         )
+
+    def toggle_wrap(self) -> None:
+        """Toggle soft wrapping of long lines in the diff view."""
+        if self.target is None:
+            return
+
+        self.wrap = not self.wrap
+        self.view.set_wrap(self.wrap)
+        self.update_controls()
 
     def set_mode(self, mode: str) -> None:
         """Switch between "full" and "changes", trying to keep the same line in view."""

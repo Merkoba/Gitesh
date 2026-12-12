@@ -2,8 +2,8 @@
 
 Everything here works on plain DiffLine lists and line indexes, so it can be
 tested without a display: building the (text, tags) insert arguments for the
-gutter and the text, grouping changes for Up/Down navigation, and picking
-the lines used to anchor the view or open the editor.
+text, formatting gutter lines, grouping changes for Up/Down navigation, and
+picking the lines used to anchor the view or open the editor.
 """
 
 from __future__ import annotations
@@ -44,10 +44,9 @@ class PendingInsert:
 
 @dataclass
 class RenderArgs:
-    """Insert arguments for the text and the gutter, and the digits of the widest line number."""
+    """Insert arguments for the text and the digits of the widest line number."""
 
     text: InsertArgs
-    gutter: InsertArgs
     digits: int
 
 
@@ -69,24 +68,46 @@ def gutter_width(digits: int) -> int:
     return digits * 2 + 6
 
 
+def gutter_label(line: DiffLine, digits: int) -> str:
+    """Formatted gutter text for one line: " old new  sign", or "⋯" on a hunk header."""
+    if line.kind == "hunk":
+        return " " * (digits * 2 + 3) + "⋯"
+
+    old = "" if line.old_no is None else str(line.old_no)
+    new = "" if line.new_no is None else str(line.new_no)
+    return f" {old:>{digits}} {new:>{digits}}  {SIGNS[line.kind]}"
+
+
+def wrapped_line_view(
+    top_line: int, bottom_line: int, total: int
+) -> tuple[float, float]:
+    """Visible region as fractions of the line count when line wrapping is on.
+
+    top_line and bottom_line are 0-based indices of the first and last logical
+    lines on screen, clamped into [0, total - 1].
+    """
+    if total <= 0:
+        return 0.0, 1.0
+
+    top = max(0, min(top_line, total - 1))
+    bottom = max(top, min(bottom_line, total - 1))
+    return top / total, (bottom + 1) / total
+
+
 def build_render_args(lines: list[DiffLine]) -> RenderArgs:
     """Build the insert arguments of the whole document.
 
-    Everything is inserted in one call per widget as (text, tags) pairs.
-    Neighboring pieces with the same tags are merged, so a run of lines of
-    the same kind without syntax colors becomes a single pair (much faster).
+    Everything is inserted in one call as (text, tags) pairs. Neighboring
+    pieces with the same tags are merged, so a run of lines of the same kind
+    without syntax colors becomes a single pair (much faster).
     Syntax spans get a syn_<kind> tag on top of the line kind's tag.
     """
     digits = number_digits(lines)
     text_args: InsertArgs = []
-    gutter_args: InsertArgs = []
     text_pending = PendingInsert(text_args)
-    gutter_pending = PendingInsert(gutter_args)
 
     for line in lines:
         kind = (line.kind,)
-        old = "" if line.old_no is None else str(line.old_no)
-        new = "" if line.new_no is None else str(line.new_no)
         pos = 0
 
         for start, end, token in line.spans:
@@ -98,16 +119,8 @@ def build_render_args(lines: list[DiffLine]) -> RenderArgs:
 
         text_pending.add(line.text[pos:] + "\n", kind)
 
-        if line.kind == "hunk":
-            gutter_pending.add(" " * (digits * 2 + 3) + "⋯\n", kind)
-        else:
-            gutter_pending.add(
-                f" {old:>{digits}} {new:>{digits}}  {SIGNS[line.kind]}\n", kind
-            )
-
     text_pending.flush()
-    gutter_pending.flush()
-    return RenderArgs(text_args, gutter_args, digits)
+    return RenderArgs(text_args, digits)
 
 
 def longest_line(lines: list[DiffLine]) -> int:

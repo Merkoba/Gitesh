@@ -184,6 +184,27 @@ def regex_version(pattern: str) -> Callable[[str], str | None]:
     return read
 
 
+def call_version(command: str, version_pattern: str) -> Callable[[str], str | None]:
+    """A reader for build files whose version is an argument of a call at the
+    start of a line: CMake's `project(x VERSION 1.2.3)`, Meson's
+    `project('x', version: '1.2.3')`. The first call is used, and a version that
+    isn't written out (a variable, a command's output) gives None.
+
+    The arguments end at the first ")", so a version after a parenthesis (in a
+    description, say) isn't seen: good enough for real project() calls, which
+    keep it near the start.
+    """
+    call = re.compile(rf"^\s*{command}\s*\(([^)]*)\)", re.MULTILINE | re.IGNORECASE)
+    version = re.compile(version_pattern)
+
+    def read(text: str) -> str | None:
+        match = call.search(text)
+        found = version.search(match.group(1)) if match else None
+        return clean_version(found.group(1)) if found else None
+
+    return read
+
+
 def pom_version(text: str) -> str | None:
     """The project's own <version> in a Maven pom.xml (not the parent's)."""
     root = ET.fromstring(text)
@@ -212,6 +233,15 @@ VERSION_READERS: list[tuple[str, Callable[[str], str | None]]] = [
     ("build.gradle.kts", regex_version(r"^version\s*=\s*\"([^\"]+)\"")),
     ("build.gradle", regex_version(r"^version\s*=?\s*[\"']([^\"']+)[\"']")),
     ("pom.xml", pom_version),
+    # Command names are case-insensitive in CMake, its VERSION keyword isn't.
+    ("CMakeLists.txt", call_version("project", r'\bVERSION\s+"?([^\s"]+)')),
+    # \b skips meson_version: "_" is a word character.
+    ("meson.build", call_version("project", r"\bversion\s*:\s*['\"]([^'\"]+)['\"]")),
+    # AC_INIT([name], [version], ...): the second argument, brackets optional.
+    (
+        "configure.ac",
+        regex_version(r"^\s*AC_INIT\(\s*\[?[^],]*\]?\s*,\s*\[?\s*([^]\s,)]+)"),
+    ),
     ("manifest.json", json_version),
     ("VERSION", plain_version),
     ("version.txt", plain_version),

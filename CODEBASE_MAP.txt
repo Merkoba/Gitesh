@@ -162,7 +162,8 @@ github.py             GitHub releases through the gh CLI (blocking, Tk-free): ru
                       view_release() (None = no release), release_list() (tag, name pairs), create_args() / edit_args(), create_release()
                       (--verify-tag: Gitesh pushes the tag first), edit_release() (+ generated_notes() via gh api).
 release.py            Make release, Tk-free: detect_version() (VERSION_READERS: package.json, pyproject.toml,
-                      Cargo.toml, ... then python_module_version()), tag_for_version() (release_tag_prefix),
+                      Cargo.toml, ..., CMakeLists.txt / meson.build
+                      (call_version()), configure.ac, then python_module_version()), tag_for_version() (release_tag_prefix),
                       notes from commits (is_meaningful() / telling_words() / FILLER_WORDS, note_line(),
                       notes_from_subjects()), describe_check() (TagCheck -> status line). Blocking:
                       prepare() (gh present, GitHub remote, version -> ReleaseSetup), check_tag(), commit_notes()

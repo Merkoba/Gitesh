@@ -40,6 +40,25 @@ SLUG = "github.com/o/r"
             "<version>1.1.0</version></project>",
             "1.1.0",
         ),
+        (
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.28)\n"
+            "# project(old VERSION 0.1.0)\n"
+            "project(matute VERSION 1.3.0 LANGUAGES C CXX)\n",
+            "1.3.0",
+        ),
+        (
+            "CMakeLists.txt",
+            'PROJECT(\n  app\n  VERSION "2.0.1"\n  DESCRIPTION "x"\n)\n',
+            "2.0.1",
+        ),
+        (
+            "meson.build",
+            "project(\n  'app', 'c',\n  meson_version: '>=1.0',\n  version : '0.8.2',\n)\n",
+            "0.8.2",
+        ),
+        ("configure.ac", "dnl x\nAC_INIT([GNU Hello], [2.12], [bug@x.org])\n", "2.12"),
+        ("configure.ac", "AC_INIT(hello, 1.0.4)\n", "1.0.4"),
         ("VERSION", "7.0.0\n", "7.0.0"),
     ],
 )
@@ -58,6 +77,26 @@ def test_detect_version_skips_unusable_files(tmp_path: Path) -> None:
     (tmp_path / "composer.json").write_text(json.dumps({"version": "dev-main"}))
     (tmp_path / "VERSION").write_text("2.0\n")
     assert release.detect_version(str(tmp_path)) == VersionSource("VERSION", "2.0")
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        # A variable, no VERSION at all, a lowercase keyword (not CMake's).
+        ("CMakeLists.txt", "project(app VERSION ${APP_VERSION})\n"),
+        ("CMakeLists.txt", "project(app LANGUAGES C)\nset(VERSION 1.0)\n"),
+        ("CMakeLists.txt", "project(app version 1.0)\n"),
+        # Only meson_version, or a version from a command.
+        ("meson.build", "project('app', meson_version: '>=1.0')\n"),
+        ("meson.build", "project('app', version: run_command('v').stdout())\n"),
+        ("configure.ac", "AC_INIT([app], m4_esyscmd([build-aux/git-version-gen]))\n"),
+    ],
+)
+def test_detect_version_build_files_without_version(
+    tmp_path: Path, name: str, text: str
+) -> None:
+    (tmp_path / name).write_text(text)
+    assert release.detect_version(str(tmp_path)) is None
 
 
 def test_detect_version_with_byte_order_mark(tmp_path: Path) -> None:

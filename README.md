@@ -170,7 +170,8 @@ tested.
   (`v` by default): `23.0.0` in `package.json` becomes `v23.0.0`. The version
   is read from `package.json`, `pyproject.toml`, `Cargo.toml`, `composer.json`,
   `deno.json`, `jsr.json`, `pubspec.yaml`, `setup.cfg`, `setup.py`, `mix.exs`,
-  `build.gradle(.kts)`, `pom.xml`, `manifest.json`, `VERSION`, `version.txt`,
+  `build.gradle(.kts)`, `pom.xml`, `CMakeLists.txt` (`project(... VERSION ...)`),
+  `meson.build`, `configure.ac`, `manifest.json`, `VERSION`, `version.txt`,
   or a Python package's `__version__` / `VERSION`, the first one found. The tag
   can be changed to anything; a line under it says whether it's new (created on
   the current commit and pushed, after any unpushed commits), already exists

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from gitesh.editor import launch
 
-# Soft chime played when Prev/Next wraps around the list of changed files.
+# Soft chime played when Prev/Next wraps around the changed files of a repo.
 WRAP_SOUND = Path(__file__).parent / "assets" / "wrap.wav"
 
 # Players tried in order: PipeWire, PulseAudio, plain ALSA, then macOS. Windows uses winsound.

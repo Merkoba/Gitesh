@@ -106,12 +106,13 @@ tested.
 - **Change navigation**: with a file shown, **Down** (or **Right**, or the
   **Next ↓** button) jumps to the next group of changes (changes that fit
   on screen together count as one). After the last change of a file it
-  moves on to the first change of the next changed file, and from the last
-  file back to the first one. **Up** (or **Left**, or **↑ Prev**) walks the
+  moves on to the first change of the next changed file of the same repo,
+  and from the repo's last file back to its first one (it never moves on
+  to another repo). **Up** (or **Left**, or **↑ Prev**) walks the
   same trail backwards, so Next then Prev always brings you back where you
   were. Files in collapsed cards are skipped. Scrolling by hand continues
   the trail from what's visible. A soft sound plays when it wraps from the
-  last file back to the first (or the reverse), so you know you're going
+  repo's last file back to its first (or the reverse), so you know you're going
   over the same changes again.
 - **Minimap scrollbar**: an overview of the file next to the diff that
   marks additions and deletions. Click to jump, drag to scroll.
@@ -330,7 +331,7 @@ with the last search.
 | `diff_font_family` / `diff_font_size` | `""` / `13` | Font of the diff view (empty = automatic) |
 | `ui_font_family` / `ui_font_size` | `""` / `12` | Font of the interface (empty = automatic) |
 | `tooltip_delay` | `1.0` | Seconds the pointer must rest on a button before its tooltip shows |
-| `wrap_sound` | `true` | Soft sound when Prev/Next wraps around the list of changed files |
+| `wrap_sound` | `true` | Soft sound when Prev/Next wraps around the changed files of a repo |
 | `discard_history` | `20` | How many discards can be undone per session |
 
 ### Editor placeholders

@@ -26,6 +26,7 @@ from gitesh.git import FileChange, GitError, RepoStatus
 from gitesh.github import GhError
 from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, HOMEPAGE, ICON_PATH
+from gitesh.navigation import step_file
 from gitesh.suggest import MessageCommandError
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
@@ -918,9 +919,11 @@ class App:
         return handler
 
     def navigate_file(self, step: int) -> bool:
-        """Select the next (step 1) or previous (step -1) changed file, wrapping around.
+        """Select the next (step 1) or previous (step -1) changed file of the shown file's repo.
 
-        Files of collapsed cards are skipped. Returns False when there is no file.
+        It wraps around within that repo instead of moving on to the next one
+        (see navigation.step_file). Files of collapsed cards are skipped.
+        Returns False when there is no file.
         """
         files: list[tuple[str, FileChange]] = []
 
@@ -934,23 +937,19 @@ class App:
                 (entry.path, change) for change in state.status.files[:MAX_FILES_SHOWN]
             )
 
-        if not files:
-            return False
-
         target = self.diff_pane.target
         keys = [(path, change.path) for path, change in files]
         current = (target.repo_path, target.path) if target else None
+        picked = step_file(keys, current, step)
 
-        if current in keys:
-            position = keys.index(current) + step
+        if picked is None:
+            return False
 
-            # Going past the last file (or before the first) starts over: a soft sound tells the user.
-            if self.settings.wrap_sound and not 0 <= position < len(files):
-                sound.play(sound.WRAP_SOUND)
+        index, wrapped = picked
 
-            index = position % len(files)
-        else:
-            index = 0 if step > 0 else len(files) - 1
+        # Going past the repo's last file (or before its first) starts over: a soft sound tells the user.
+        if wrapped and self.settings.wrap_sound:
+            sound.play(sound.WRAP_SOUND)
 
         path, change = files[index]
         self.on_select_file(path, change)

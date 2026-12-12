@@ -128,7 +128,7 @@ ui_font_size = 12
 # Seconds the pointer must rest on a button before its tooltip shows
 tooltip_delay = 1.0
 
-# Play a soft sound when Prev/Next wraps around the list of changed files
+# Play a soft sound when Prev/Next wraps around the changed files of a repo
 # (from the last file back to the first, or the reverse).
 # Uses pw-play, paplay or aplay on Linux (whichever is installed).
 wrap_sound = true

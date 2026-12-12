@@ -440,10 +440,11 @@ class DiffPane(tk.Frame):
     def navigate(self, step: int) -> None:
         """Down (step 1) / Up (step -1): jump to the next / previous group of changes.
 
-        The groups of all the files form one trail: after the last group of a
+        The groups of a repo's files form one trail: after the last group of a
         file comes the first group of the next file, and before the first group
         comes the last group of the previous file. Going back retraces the same
-        steps, and only the file list wraps around (see App.navigate_file).
+        steps, and only the repo's file list wraps around, never moving on to
+        another repo (see App.navigate_file).
         """
         if self.loading:
             return

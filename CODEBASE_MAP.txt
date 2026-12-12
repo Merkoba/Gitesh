@@ -101,7 +101,8 @@ app.py                App: main window and controller.
                         - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
-                          picks the next/previous changed file across expanded cards (wrap_sound when it wraps).
+                          picks the next/previous changed file of the shown file's repo via navigation.step_file()
+                          (wraps within the repo, wrap_sound when it does; collapsed cards skipped).
 actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest_message as a repo task -> RepoCard.set_message), push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (confirm with optional name if confirm_tag, no busy state -> create_tag() in the background: commit count only if no name, validate + exists check -> push -> tag),
                       undo_commit (last_commit check -> confirm -> reset, refuses pushed/merge/root),
@@ -212,6 +213,8 @@ editor.py             build_editor_command() with placeholders {file} {relfile} 
                       launch() (detached Popen).
 find.py               Tk-free text search for the find bars: find_matches() (case-insensitive spans),
                       match_index() (next / previous match, wrapping), count_text() ("2 of 7").
+navigation.py         Tk-free step_file(): next / previous changed file, wrapping within the current file's repo
+                      (tested in tests/test_navigation.py).
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
                       <state dir>/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
@@ -356,6 +359,7 @@ test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
+test_navigation.py    step_file(): stepping and wrapping within a repo.
 test_find.py          find_matches(), match_index() (wrapping) and count_text() of the find bars.
 test_window_state.py  update_collapsed(), window.json round trip and bad values, parse_geometry().
 test_suggest.py       clean_message(), truncate(), build_input(), collect_changes() and suggest_message() with a Python

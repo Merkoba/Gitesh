@@ -5,7 +5,7 @@ from pathlib import Path
 # Display name used in the UI. APP_ID is the lowercase identifier (WM_CLASS, paths).
 APP_NAME = "Gitesh"
 APP_ID = "gitesh"
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 
 # Shown in the About dialog (app menu).
 DESCRIPTION = "A mouse-driven git overview for the repositories you work on."

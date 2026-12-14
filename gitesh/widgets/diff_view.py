@@ -41,8 +41,9 @@ LINE_SPACING = 2
 # Lines kept above a change when scrolling to it.
 CHANGE_CONTEXT = 6
 
-# Keys that step through the changes (navigate): -1 = previous, 1 = next.
-NAV_KEYS = {"<Up>": -1, "<Left>": -1, "<Down>": 1, "<Right>": 1}
+# Keys that step through changes (-1 = previous, 1 = next) or straight between files.
+NAV_KEYS = {"<Up>": -1, "<Down>": 1}
+FILE_NAV_KEYS = {"<Left>": -1, "<Right>": 1}
 
 TEXT_TAGS = {
     "ctx": {"lmargincolor": Colors.diff_bg, "rmargincolor": Colors.diff_bg},
@@ -75,12 +76,19 @@ GUTTER_COLORS = {
 class DiffView(tk.Frame):
     """Gutter + text + minimap + horizontal scrollbar, and a centered notice.
 
-    on_navigate gets -1 / 1 when an arrow key (NAV_KEYS) is pressed in the text or the gutter.
+    on_navigate gets -1 / 1 for Up/Down (NAV_KEYS) and on_navigate_file gets
+    -1 / 1 for Left/Right (FILE_NAV_KEYS) when pressed in the text or the gutter.
     """
 
-    def __init__(self, master: tk.Misc, on_navigate: Callable[[int], None]) -> None:
+    def __init__(
+        self,
+        master: tk.Misc,
+        on_navigate: Callable[[int], None],
+        on_navigate_file: Callable[[int], None],
+    ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.on_navigate = on_navigate
+        self.on_navigate_file = on_navigate_file
 
         # Pixel width of the longest line of the document (decides the horizontal scrollbar).
         self.longest_chars = 0
@@ -180,7 +188,10 @@ class DiffView(tk.Frame):
         # Replace the Text class bindings, which would move the hidden cursor and scroll.
         for widget in (self.text, self.gutter):
             for key, step in NAV_KEYS.items():
-                widget.bind(key, self.make_arrow_handler(step))
+                widget.bind(key, self.make_arrow_handler(self.on_navigate, step))
+
+            for key, step in FILE_NAV_KEYS.items():
+                widget.bind(key, self.make_arrow_handler(self.on_navigate_file, step))
 
         for event in CONTEXT_MENU_EVENTS:
             self.text.bind(event, self.show_context_menu)
@@ -242,11 +253,13 @@ class DiffView(tk.Frame):
         self.update_hscroll(*self.text.xview())
         self.schedule_sync()
 
-    def make_arrow_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], str]:
-        """Key handler for the text and gutter: navigate and stop the Text class bindings."""
+    def make_arrow_handler(
+        self, callback: Callable[[int], None], step: int
+    ) -> Callable[[tk.Event[tk.Misc]], str]:
+        """Key handler for the text and gutter: run callback and stop the Text class bindings."""
 
         def handler(_event: tk.Event[tk.Misc]) -> str:
-            self.on_navigate(step)
+            callback(step)
             return "break"
 
         return handler

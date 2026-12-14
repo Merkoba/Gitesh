@@ -33,7 +33,7 @@ from gitesh.theme import Colors, Fonts, setup_styles
 from gitesh.widgets.about_dialog import AboutDialog
 from gitesh.widgets.common import Tooltip
 from gitesh.widgets.diff_pane import DiffPane, DiffTarget
-from gitesh.widgets.diff_view import NAV_KEYS
+from gitesh.widgets.diff_view import FILE_NAV_KEYS, NAV_KEYS
 from gitesh.widgets.dialogs import show_error
 from gitesh.widgets.menus import MenuItem, popup_menu
 from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard
@@ -129,7 +129,12 @@ class App:
         # Main window only (dialogs are other toplevels). The diff text handles the
         # keys itself and stops them before they get here.
         for key, step in NAV_KEYS.items():
-            self.root.bind(key, self.make_nav_handler(step))
+            self.root.bind(key, self.make_nav_handler(self.diff_pane.navigate, step))
+
+        for key, step in FILE_NAV_KEYS.items():
+            self.root.bind(
+                key, self.make_nav_handler(self.diff_pane.navigate_file, step)
+            )
 
         self.root.bind("<Control-f>", lambda _event: self.diff_pane.open_find())
         self.root.bind("<F3>", lambda _event: self.diff_pane.find_again(False))
@@ -905,16 +910,18 @@ class App:
         elif action.kind == "unpushed":
             self.actions.show_unpushed(action.repo_path)
 
-    def make_nav_handler(self, step: int) -> Callable[[tk.Event[tk.Misc]], None]:
-        """Up/Down/Left/Right handler outside the diff text: step through the changes."""
+    def make_nav_handler(
+        self, callback: Callable[[int], None], step: int
+    ) -> Callable[[tk.Event[tk.Misc]], None]:
+        """Up/Down/Left/Right handler outside the diff text: step through changes or files."""
 
         def handler(event: tk.Event[tk.Misc]) -> None:
-            # In the message box the arrows keep moving the cursor (Up/Down already
-            # stop there, since they recall messages).
+            # In inputs (message box, find bar) the arrows keep moving the cursor
+            # (Up/Down in a message box already stop there, since they recall messages).
             if isinstance(event.widget, tk.Entry):
                 return
 
-            self.diff_pane.navigate(step)
+            callback(step)
 
         return handler
 

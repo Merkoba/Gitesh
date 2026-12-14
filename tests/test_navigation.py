@@ -1,6 +1,7 @@
 """Tests for gitesh/navigation.py: stepping through the changed files."""
 
 from gitesh.navigation import FileKey, step_file
+from gitesh.widgets.diff_view import FILE_NAV_KEYS, NAV_KEYS
 
 KEYS: list[FileKey] = [
     ("/a", "one.py"),
@@ -41,3 +42,9 @@ def test_no_current_repo_starts_at_ends() -> None:
     assert step_file(KEYS, None, 1) == (0, False)
     assert step_file(KEYS, None, -1) == (4, False)
     assert step_file(KEYS, ("/c", "x.py"), 1) == (0, False)
+
+
+def test_arrow_key_bindings() -> None:
+    assert NAV_KEYS == {"<Up>": -1, "<Down>": 1}
+    assert FILE_NAV_KEYS == {"<Left>": -1, "<Right>": 1}
+    assert NAV_KEYS.keys().isdisjoint(FILE_NAV_KEYS.keys())

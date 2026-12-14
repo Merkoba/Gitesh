@@ -68,7 +68,7 @@ class LoadResult:
 
 
 class DiffPane(tk.Frame):
-    """The content pane. The app calls show_file(), notify_change(), navigate() and clear()."""
+    """The content pane. The app calls show_file(), notify_change(), navigate(), navigate_file() and clear()."""
 
     def __init__(
         self,
@@ -126,7 +126,11 @@ class DiffPane(tk.Frame):
 
         self.toolbar.pack(fill="x", side="top")
         tk.Frame(self, bg=Colors.border, height=1).pack(fill="x", side="top")
-        self.view = DiffView(self, on_navigate=self.navigate)
+
+        self.view = DiffView(
+            self, on_navigate=self.navigate, on_navigate_file=self.navigate_file
+        )
+
         self.view.pack(fill="both", expand=True)
 
         # Under the view, hidden until Ctrl+F. Starts from the top line in view.
@@ -360,6 +364,8 @@ class DiffPane(tk.Frame):
 
         if not doc.notice and not doc.images:
             self.restore_view(doc, view, anchor_line)
+        else:
+            self.pending_land = None
 
         # An open find bar keeps its query and searches the new text.
         self.find_bar.refresh()
@@ -482,9 +488,16 @@ class DiffPane(tk.Frame):
 
         self.jump_to_group(groups[target])
 
-    def leave_file(self, step: int) -> None:
+    def navigate_file(self, step: int) -> None:
+        """Left (step -1) / Right (step 1): jump straight to the previous / next file."""
+        if self.loading:
+            return
+
+        self.leave_file(step, land="first")
+
+    def leave_file(self, step: int, land: str | None = None) -> None:
         """Ask the app for the next / previous file, landing on its first / last group."""
-        self.pending_land = "first" if step > 0 else "last"
+        self.pending_land = land or ("first" if step > 0 else "last")
 
         if not self.on_navigate_file(step):
             self.pending_land = None

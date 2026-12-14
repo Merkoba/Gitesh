@@ -104,17 +104,18 @@ tested.
 
   ![Recent activity overview](https://raw.githubusercontent.com/merkoba/gitesh/main/img/overview.png)
 
-- **Change navigation**: with a file shown, **Down** (or **Right**, or the
-  **Next ↓** button) jumps to the next group of changes (changes that fit
-  on screen together count as one). After the last change of a file it
-  moves on to the first change of the next changed file of the same repo,
-  and from the repo's last file back to its first one (it never moves on
-  to another repo). **Up** (or **Left**, or **↑ Prev**) walks the
-  same trail backwards, so Next then Prev always brings you back where you
-  were. Files in collapsed cards are skipped. Scrolling by hand continues
-  the trail from what's visible. A soft sound plays when it wraps from the
-  repo's last file back to its first (or the reverse), so you know you're going
-  over the same changes again.
+- **Change navigation**: with a file shown, **Down** (or the **Next ↓**
+  button) jumps to the next group of changes (changes that fit on screen
+  together count as one). After the last change of a file it moves on to the
+  first change of the next changed file of the same repo, and from the repo's
+  last file back to its first one (it never moves on to another repo). **Up**
+  (or **↑ Prev**) walks the same trail backwards, so Next then Prev always
+  brings you back where you were. **Right** and **Left** skip the changes
+  within a file and jump straight to the next or previous changed file of the
+  same repo (wrapping the same way). Files in collapsed cards are skipped.
+  Scrolling by hand continues the trail from what's visible. A soft sound
+  plays when navigation wraps from the repo's last file back to its first (or
+  the reverse), so you know you're going over the same files again.
 - **Minimap scrollbar**: an overview of the file next to the diff that
   marks additions and deletions. Click to jump, drag to scroll.
 - **Go back in time**: **‹ Older** / **Newer ›** step through the versions

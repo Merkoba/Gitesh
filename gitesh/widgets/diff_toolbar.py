@@ -161,7 +161,7 @@ class DiffToolbar(tk.Frame):
             kind="normal",
             padx=10,
             pady=5,
-            tooltip="Previous change, or previous file (Up / Left)",
+            tooltip="Previous change, or previous file (Up)",
         )
 
         self.prev_button.pack(side="left")
@@ -173,7 +173,7 @@ class DiffToolbar(tk.Frame):
             kind="normal",
             padx=10,
             pady=5,
-            tooltip="Next change, or next file (Down / Right)",
+            tooltip="Next change, or next file (Down)",
         )
 
         self.next_button.pack(side="left", padx=(1, 0))

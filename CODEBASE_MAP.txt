@@ -100,8 +100,9 @@ app.py                App: main window and controller.
                           remember_collapsed() -> WindowState.collapsed (saved right away); sync_repos() applies it to new cards.
                         - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
-                        - NAV_KEYS (Up/Down/Left/Right) bound on the root window -> DiffPane.navigate(); navigate_file()
-                          picks the next/previous changed file of the shown file's repo via navigation.step_file()
+                        - NAV_KEYS (Up/Down) -> DiffPane.navigate() and FILE_NAV_KEYS (Left/Right) ->
+                          DiffPane.navigate_file() bound on the root window; navigate_file() picks the
+                          next/previous changed file of the shown file's repo via navigation.step_file()
                           (wraps within the repo, wrap_sound when it does; collapsed cards skipped).
 actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest_message as a repo task -> RepoCard.set_message), push (confirm first if confirm_push, not for push_on_commit; notify_push(): desktop notification on success/failure
                       when unfocused and notify_on_push, also for tag), fetch, pull, tag (confirm with optional name if confirm_tag, no busy state -> create_tag() in the background: commit count only if no name, validate + exists check -> push -> tag),
@@ -293,10 +294,11 @@ diff_pane.py          DiffPane: the controller of the right pane, made of a Diff
                       show_commit_file() opens a file at a commit (commit_position() in its history).
                       current_line() gives {line} for the editor. clear() shows the ActivityView over the
                       DiffView (on_activity_shown -> App.refresh_activity), showing_activity(). open_find()
-                      shows the FindBar under the view (text files only); render() refreshes its matches. Up/Down navigation:
-                      navigate() steps through change_groups() (blocks lumped by view height) as one
+                      shows the FindBar under the view (text files only); render() refreshes its matches. Navigation:
+                      navigate() (Up/Down) steps through change_groups() (blocks lumped by view height) as one
                       trail across files: past the first/last group it asks App.navigate_file() for
                       another file (pending_land = land on its first/last group), so Prev retraces Next.
+                      navigate_file() (Left/Right) jumps straight to the previous/next file (landing on its first group).
                       current_group() = last jump, or the group in view after a manual scroll.
 link_text.py          LinkText: read-only tk.Text with clickable lines (set_clickable(), hover highlight + hand
                       cursor, click on release with CLICK_SLOP). Used by ActivityView and UnpushedDialog.
@@ -311,7 +313,8 @@ diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / pat
 diff_view.py          DiffView: canvas gutter (drawn from dlineinfo so wrapped lines stay aligned) + text + Minimap + horizontal scrollbar + centered notice. render()
                       inserts a DiffDoc in one call, keeps the gutter / minimap / scrollbar in sync
                       with the text, set_wrap() toggles word wrapping, answers line queries (top_line, bottom_line, view_lines) and scrolls
-                      (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (arrow keys -> navigate).
+                      (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (Up/Down -> navigate),
+                      FILE_NAV_KEYS (Left/Right -> navigate_file).
                       Right-click menu on the text (show_context_menu): Copy the selection, Select all.
 image_view.py         ImageView (placed over the DiffView for image documents): ImagePanel per version, side by
                       side, refitted on resize (debounced), checkerboard for transparency, animations with after().

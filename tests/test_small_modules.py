@@ -43,6 +43,11 @@ def test_editor_command_empty() -> None:
 def test_terminal_command_explicit_and_placeholder() -> None:
     assert build_terminal_command("kitty", "/r") == ["kitty"]
 
+    assert build_terminal_command("ghostty", "/r") == [
+        "ghostty",
+        "--working-directory=/r",
+    ]
+
     assert build_terminal_command(
         "alacritty --working-directory {repo}", "/r/my app"
     ) == ["alacritty", "--working-directory", "/r/my app"]

@@ -31,10 +31,13 @@ CONTEXT_MENU_EVENTS = (
 )
 
 # Keeps git and other helpers from flashing a console window on Windows.
+# NEW_CONSOLE_FLAGS does the opposite for launching a terminal on Windows.
 if sys.platform == "win32":
     NO_WINDOW_FLAGS = subprocess.CREATE_NO_WINDOW
+    NEW_CONSOLE_FLAGS = subprocess.CREATE_NEW_CONSOLE
 else:
     NO_WINDOW_FLAGS = 0
+    NEW_CONSOLE_FLAGS = 0
 
 
 def config_dir() -> Path:
@@ -154,7 +157,7 @@ def default_terminal_command(path: str) -> list[str] | None:
         if shutil.which("wt"):
             return ["wt", "-d", path]
 
-        return ["cmd", "/c", "start", "cmd"]
+        return ["cmd"]
 
     env_terminal = os.environ.get("TERMINAL", "").strip()
 
@@ -176,7 +179,7 @@ def default_terminal_command(path: str) -> list[str] | None:
 
 def login_shell() -> str | None:
     """The current user's login shell from the system account database, or None."""
-    if IS_WINDOWS:
+    if sys.platform == "win32":
         return None
 
     import pwd

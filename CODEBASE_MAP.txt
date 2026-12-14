@@ -30,7 +30,7 @@ pyproject.toml        Python package metadata (pipx / pip install): the `gitesh`
 packaging/arch/PKGBUILD  AUR package (gitesh-git): wheel via python-build/installer, desktop entry generated
                       with desktop.build_desktop_entry(), icon in /usr/share/pixmaps.
                       packaging/arch/.gitignore ignores makepkg's output there.
-run.sh                Runs from the source tree (system python if it has tkinter, else `nix develop`).
+run.sh                Runs from the source tree (system python if it has all deps, else resolves the flake's python and runs it in the clean outer env).
 flake.nix             Nix package (nix run), app and dev shell (python+tkinter+platformdirs+pygments+pillow, git, xdg-utils, zenity, libnotify, ruff, mypy, pyright).
                       pythonFor = the app's Python, pythonDevFor = the dev shell's (adds pytest).
 requirements.txt      pip dependencies (platformdirs, pygments, pillow). Keep it in sync with flake.nix and pyproject.toml.
@@ -200,10 +200,11 @@ images.py             Image previews, Tk-free (Pillow): ImageVersion, decode_ima
 system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_dir() / cache_dir() / data_dir(),
                       applications_dir() (.desktop entries)
                       (from platformdirs: XDG on Linux, ~/Library on macOS, %APPDATA% / %LOCALAPPDATA% on Windows),
-                      NO_WINDOW_FLAGS (no console windows for git on Windows), try_lock() (non-blocking
+                      NO_WINDOW_FLAGS / NEW_CONSOLE_FLAGS (Windows console flags), try_lock() (non-blocking
                       exclusive file lock: flock / msvcrt), write_text_atomic() (temp file + replace, used
                       for the settings, window and message history files), open_command(),
-                      default_terminal_command() ($TERMINAL / common Linux terminals, macOS Terminal, wt/cmd),
+                      default_terminal_command() / terminal_command_for() ($TERMINAL / common Linux terminals,
+                      macOS Terminal, wt/cmd), login_shell() / terminal_env() (fixes Nix dev shells' SHELL),
                       CONTEXT_MENU_EVENTS (right-click events per OS).
 syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
                       thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,

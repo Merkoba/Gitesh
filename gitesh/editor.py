@@ -13,14 +13,17 @@ from pathlib import Path
 from gitesh.info import APP_NAME
 from gitesh.system import (
     IS_MAC,
+    NEW_CONSOLE_FLAGS,
     NO_WINDOW_FLAGS,
     default_terminal_command,
     open_command,
+    terminal_command_for,
     terminal_env,
 )
 
 # Placeholders supported in the "editor" setting (documented in the settings file and README).
 PLACEHOLDERS = ("file", "relfile", "line", "repo")
+REPO_PLACEHOLDER = "{" + "repo" + "}"
 
 
 def build_editor_command(template: str, values: dict[str, str]) -> list[str]:
@@ -68,13 +71,22 @@ def build_terminal_command(template: str, repo: str) -> list[str]:
 
         return detected
 
-    return [part.replace("{repo}", repo) for part in parts]
+    if any(REPO_PLACEHOLDER in part for part in parts):
+        return [part.replace(REPO_PLACEHOLDER, repo) for part in parts]
+
+    return terminal_command_for(parts, repo)
 
 
-def launch(command: list[str], cwd: str, env: Mapping[str, str] | None = None) -> None:
+def launch(
+    command: list[str],
+    cwd: str,
+    env: Mapping[str, str] | None = None,
+    console: bool = False,
+) -> None:
     """Start a program detached from Gitesh, ignoring its output."""
     # Resolving through PATH also finds Windows launchers like code.cmd, which Popen alone doesn't.
     program = shutil.which(command[0]) or command[0]
+    flags = NEW_CONSOLE_FLAGS if console else NO_WINDOW_FLAGS
 
     subprocess.Popen(
         [program, *command[1:]],
@@ -84,7 +96,7 @@ def launch(command: list[str], cwd: str, env: Mapping[str, str] | None = None) -
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
-        creationflags=NO_WINDOW_FLAGS,
+        creationflags=flags,
     )
 
 
@@ -117,7 +129,9 @@ def open_folder(path: str) -> None:
 
 def open_terminal(template: str, repo: str) -> None:
     """Open a terminal emulator in a repository's folder."""
-    launch(build_terminal_command(template, repo), repo, env=terminal_env())
+    launch(
+        build_terminal_command(template, repo), repo, env=terminal_env(), console=True
+    )
 
 
 def open_url(url: str, cwd: str) -> None:

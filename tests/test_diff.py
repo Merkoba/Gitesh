@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from gitesh.diff import (
+    MAX_INLINE_LINE_CHARS,
     DiffDoc,
     DiffLine,
     build_doc,
+    compute_inline_diffs,
+    inline_line_diff,
     is_binary_diff,
     parse_unified,
     plain_lines,
@@ -78,3 +81,61 @@ def test_build_doc_notices() -> None:
 def test_first_change() -> None:
     assert DiffDoc(parse_unified(RAW, keep_hunks=False)).first_change() == 1
     assert DiffDoc(plain_lines("a\n")).first_change() is None
+
+
+def test_inline_line_diff_marks_changed_tokens() -> None:
+    result = inline_line_diff("timeout = 10", "timeout = 20")
+    assert result is not None
+    _ratio, old_spans, new_spans = result
+    assert old_spans == [(10, 12)]
+    assert new_spans == [(10, 12)]
+
+
+def test_inline_line_diff_skips_unrelated_and_long_lines() -> None:
+    assert inline_line_diff("return x", "completely_different(1, 2, 3)") is None
+
+    # Lines sharing only whitespace or punctuation must not produce checkerboard spans.
+    assert inline_line_diff("    foo bar baz qux", "    one two three four") is None
+    assert inline_line_diff("  and Quit.", "  fullscreen.") is None
+    assert inline_line_diff("  ", "    ") is None
+
+    # A pure indentation change on an otherwise identical line is still highlighted.
+    indent = inline_line_diff("    foo()", "        foo()")
+    assert indent is not None
+    assert indent[1:] == ([(0, 4)], [(0, 8)])
+
+    long_line = "a " * MAX_INLINE_LINE_CHARS
+    assert inline_line_diff(long_line, long_line + "b") is None
+
+
+def test_compute_inline_diffs_pairs_equal_and_unequal_blocks() -> None:
+    # Unequal block: 1 deleted line matched against the closer of 2 added lines.
+    lines = [
+        DiffLine("del", "color = 'red'"),
+        DiffLine("add", "# header comment"),
+        DiffLine("add", "color = 'blue'"),
+    ]
+
+    compute_inline_diffs(lines)
+    assert lines[0].inline == [(9, 12)]
+    assert lines[1].inline == []
+    assert lines[2].inline == [(9, 13)]
+
+    # 2 deleted + 1 added: matches the closer deleted line.
+    lines2 = [
+        DiffLine("del", "# old comment"),
+        DiffLine("del", "count = 1"),
+        DiffLine("add", "count = 2"),
+    ]
+
+    compute_inline_diffs(lines2)
+    assert lines2[0].inline == []
+    assert lines2[1].inline == [(8, 9)]
+    assert lines2[2].inline == [(8, 9)]
+
+
+def test_build_doc_populates_inline_spans() -> None:
+    raw = "@@ -1 +1 @@\n-value = 1\n+value = 2\n"
+    doc = build_doc(raw, "changes", 1000, "empty", lambda: None)
+    assert doc.lines[1].inline == [(8, 9)]
+    assert doc.lines[2].inline == [(8, 9)]

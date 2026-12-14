@@ -33,3 +33,31 @@ def step_file(
     position = positions.index(keys.index(current)) + step
     wrapped = not 0 <= position < len(positions)
     return positions[position % len(positions)], wrapped
+
+
+def next_after_removed(
+    previous: list[str], current: list[str], removed: str
+) -> int | None:
+    """Pick the replacement file index in current when the shown file disappears.
+
+    Prefers the next file that followed removed in previous, then the closest
+    file that preceded it, and finally the first remaining file. Returns None
+    when current is empty.
+    """
+    if not current:
+        return None
+
+    positions = {path: index for index, path in enumerate(current)}
+
+    if removed in previous:
+        old_index = previous.index(removed)
+
+        for path in previous[old_index + 1 :]:
+            if path in positions:
+                return positions[path]
+
+        for path in reversed(previous[:old_index]):
+            if path in positions:
+                return positions[path]
+
+    return 0

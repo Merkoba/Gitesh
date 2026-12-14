@@ -1,6 +1,6 @@
 """Tests for gitesh/navigation.py: stepping through the changed files."""
 
-from gitesh.navigation import FileKey, step_file
+from gitesh.navigation import FileKey, next_after_removed, step_file
 from gitesh.widgets.diff_view import FILE_NAV_KEYS, NAV_KEYS
 
 KEYS: list[FileKey] = [
@@ -48,3 +48,11 @@ def test_arrow_key_bindings() -> None:
     assert NAV_KEYS == {"<Up>": -1, "<Down>": 1}
     assert FILE_NAV_KEYS == {"<Left>": -1, "<Right>": 1}
     assert NAV_KEYS.keys().isdisjoint(FILE_NAV_KEYS.keys())
+
+
+def test_next_after_removed() -> None:
+    assert next_after_removed(["a", "b", "c"], ["a", "c"], "b") == 1
+    assert next_after_removed(["a", "b", "c"], ["a", "b"], "c") == 1
+    assert next_after_removed(["a", "b", "c"], ["b", "c"], "a") == 0
+    assert next_after_removed(["a"], [], "a") is None
+    assert next_after_removed(["a", "b"], ["x", "y"], "missing") == 0

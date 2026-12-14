@@ -8,6 +8,7 @@ Two modes are supported with the same parser:
 
 from __future__ import annotations
 
+import difflib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,16 +26,31 @@ HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 # Syntax token in a line: (start, end, token kind), see syntax.py.
 Span = tuple[int, int, str]
 
+# Changed character range within a modified line: (start, end).
+InlineSpan = tuple[int, int]
+
+# Tokens for intra-line diffs: words, whitespace runs, or single punctuation characters.
+INLINE_TOKEN_RE = re.compile(r"\w+|\s+|[^\w\s]")
+
+# Limits so huge refactors and minified lines stay fast and avoid noisy highlights.
+MAX_INLINE_LINE_CHARS = 500
+MAX_INLINE_BLOCK = 25
+INLINE_MIN_RATIO = 0.45
+
 
 @dataclass
 class DiffLine:
-    """One rendered line. kind is "add", "del", "ctx" or "hunk". spans hold syntax tokens."""
+    """One rendered line. kind is "add", "del", "ctx" or "hunk".
+
+    spans hold syntax tokens; inline holds changed character ranges within paired lines.
+    """
 
     kind: str
     text: str
     old_no: int | None = None
     new_no: int | None = None
     spans: list[Span] = field(default_factory=list)
+    inline: list[InlineSpan] = field(default_factory=list)
 
 
 @dataclass
@@ -114,6 +130,141 @@ def parse_unified(raw: str, keep_hunks: bool) -> list[DiffLine]:
     return lines
 
 
+def inline_line_diff(
+    old: str, new: str
+) -> tuple[float, list[InlineSpan], list[InlineSpan]] | None:
+    """Compare two lines token by token; returns (ratio, old_spans, new_spans) or None.
+
+    Similarity is measured by matched non-whitespace characters so unrelated lines
+    that only share spaces or punctuation (like indentation and a trailing period)
+    don't get noisy highlights. Returns None when too long or too different.
+    """
+    if (
+        not old
+        or not new
+        or len(old) > MAX_INLINE_LINE_CHARS
+        or len(new) > MAX_INLINE_LINE_CHARS
+    ):
+        return None
+
+    old_tokens = list(INLINE_TOKEN_RE.finditer(old))
+    new_tokens = list(INLINE_TOKEN_RE.finditer(new))
+    old_parts = [match.group() for match in old_tokens]
+    new_parts = [match.group() for match in new_tokens]
+
+    total_chars = sum(len(part) for part in old_parts if not part.isspace()) + sum(
+        len(part) for part in new_parts if not part.isspace()
+    )
+
+    if total_chars == 0:
+        return None
+
+    matcher = difflib.SequenceMatcher(None, old_parts, new_parts, autojunk=False)
+    matched_chars = 0
+    old_spans: list[InlineSpan] = []
+    new_spans: list[InlineSpan] = []
+
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            matched_chars += sum(
+                len(part) for part in old_parts[i1:i2] if not part.isspace()
+            )
+            continue
+
+        if i1 < i2:
+            old_spans.append((old_tokens[i1].start(), old_tokens[i2 - 1].end()))
+
+        if j1 < j2:
+            new_spans.append((new_tokens[j1].start(), new_tokens[j2 - 1].end()))
+
+    ratio = (2.0 * matched_chars) / total_chars
+
+    if ratio < INLINE_MIN_RATIO or (not old_spans and not new_spans):
+        return None
+
+    return ratio, old_spans, new_spans
+
+
+def pair_inline_block(dels: list[DiffLine], adds: list[DiffLine]) -> None:
+    """Fill inline diff spans for a contiguous block of deleted then added lines."""
+    if len(dels) > MAX_INLINE_BLOCK or len(adds) > MAX_INLINE_BLOCK:
+        return
+
+    if len(dels) == len(adds):
+        for old_line, new_line in zip(dels, adds, strict=True):
+            result = inline_line_diff(old_line.text, new_line.text)
+
+            if result is not None:
+                _, old_line.inline, new_line.inline = result
+
+        return
+
+    # Unequal counts (e.g. a line edited plus another inserted): walk the shorter
+    # side and greedily pick the closest matching line in order from the longer side.
+    if len(dels) < len(adds):
+        next_add = 0
+
+        for old_line in dels:
+            best_index = -1
+            best_result: tuple[float, list[InlineSpan], list[InlineSpan]] | None = None
+
+            for index in range(next_add, len(adds)):
+                result = inline_line_diff(old_line.text, adds[index].text)
+
+                if result is not None and (
+                    best_result is None or result[0] > best_result[0]
+                ):
+                    best_index = index
+                    best_result = result
+
+            if best_result is not None:
+                _, old_line.inline, adds[best_index].inline = best_result
+                next_add = best_index + 1
+    else:
+        next_del = 0
+
+        for new_line in adds:
+            best_index = -1
+            best_result = None
+
+            for index in range(next_del, len(dels)):
+                result = inline_line_diff(dels[index].text, new_line.text)
+
+                if result is not None and (
+                    best_result is None or result[0] > best_result[0]
+                ):
+                    best_index = index
+                    best_result = result
+
+            if best_result is not None:
+                _, dels[best_index].inline, new_line.inline = best_result
+                next_del = best_index + 1
+
+
+def compute_inline_diffs(lines: list[DiffLine]) -> None:
+    """Annotate paired deleted/added lines with changed character spans in place."""
+    index = 0
+    total = len(lines)
+
+    while index < total:
+        if lines[index].kind != "del":
+            index += 1
+            continue
+
+        del_start = index
+
+        while index < total and lines[index].kind == "del":
+            index += 1
+
+        add_start = index
+
+        while index < total and lines[index].kind == "add":
+            index += 1
+
+        if index > add_start:
+            pair_inline_block(lines[del_start:add_start], lines[add_start:index])
+
+
 def plain_lines(content: str) -> list[DiffLine]:
     """Lines of an unchanged file, all shown as context."""
 
@@ -157,6 +308,7 @@ def build_doc(
     lines = parse_unified(raw, keep_hunks=mode == "changes")
 
     if lines:
+        compute_inline_diffs(lines)
         return DiffDoc(lines=lines)
 
     if mode == "changes":

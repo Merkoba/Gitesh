@@ -79,12 +79,15 @@ class DiffPane(tk.Frame):
         on_activity: Callable[[Action], None],
         on_activity_shown: Callable[[], None],
         on_home: Callable[[], None],
+        on_wrap_change: Callable[[bool], None],
+        wrap: bool = False,
     ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.runner = runner
         self.on_open = on_open
         self.on_navigate_file = on_navigate_file
         self.on_activity_shown = on_activity_shown
+        self.on_wrap_change = on_wrap_change
         self.target: DiffTarget | None = None
         self.history: list[HistoryEntry] | None = None
 
@@ -94,7 +97,7 @@ class DiffPane(tk.Frame):
         self.position = 0
         self.default_mode = "full"
         self.mode = "full"
-        self.wrap = False
+        self.wrap = wrap
         self.context_lines = 3
         self.max_bytes = 2048 * 1024
         self.syntax_highlighting = True
@@ -119,6 +122,7 @@ class DiffPane(tk.Frame):
             on_older=self.go_older,
             on_newer=self.go_newer,
             on_navigate=self.navigate,
+            on_navigate_file=self.navigate_file,
             on_mode=self.set_mode,
             on_open=self.open_file,
             on_home=on_home,
@@ -131,6 +135,7 @@ class DiffPane(tk.Frame):
             self, on_navigate=self.navigate, on_navigate_file=self.navigate_file
         )
 
+        self.view.set_wrap(self.wrap)
         self.view.pack(fill="both", expand=True)
 
         # Under the view, hidden until Ctrl+F. Starts from the top line in view.
@@ -181,6 +186,7 @@ class DiffPane(tk.Frame):
 
     def show_file(self, target: DiffTarget) -> None:
         """Show a file. Re-selecting the current file just refreshes it."""
+        self.pending_land = None
         current = self.target
 
         if current is not None and (current.repo_path, current.path) == (
@@ -203,7 +209,7 @@ class DiffPane(tk.Frame):
 
         Falls back to the working copy if the commit isn't in the file's history.
         """
-
+        self.pending_land = None
         self.activity.place_forget()
         self.target = target
         self.history = None
@@ -418,6 +424,7 @@ class DiffPane(tk.Frame):
         self.wrap = not self.wrap
         self.view.set_wrap(self.wrap)
         self.update_controls()
+        self.on_wrap_change(self.wrap)
 
     def set_mode(self, mode: str) -> None:
         """Switch between "full" and "changes", trying to keep the same line in view."""
@@ -497,10 +504,8 @@ class DiffPane(tk.Frame):
 
     def leave_file(self, step: int, land: str | None = None) -> None:
         """Ask the app for the next / previous file, landing on its first / last group."""
-        self.pending_land = land or ("first" if step > 0 else "last")
-
-        if not self.on_navigate_file(step):
-            self.pending_land = None
+        if self.on_navigate_file(step):
+            self.pending_land = land or ("first" if step > 0 else "last")
 
     def change_groups(self) -> list[int]:
         """First line index of every group of changes, lumped by what fits in the view."""

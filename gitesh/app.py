@@ -26,7 +26,7 @@ from gitesh.git import FileChange, GitError, RepoStatus
 from gitesh.github import GhError
 from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, HOMEPAGE, ICON_PATH
-from gitesh.navigation import step_file
+from gitesh.navigation import next_after_removed, step_file
 from gitesh.suggest import MessageCommandError
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
@@ -35,8 +35,8 @@ from gitesh.widgets.common import Tooltip
 from gitesh.widgets.diff_pane import DiffPane, DiffTarget
 from gitesh.widgets.diff_view import FILE_NAV_KEYS, NAV_KEYS
 from gitesh.widgets.dialogs import show_error
-from gitesh.widgets.menus import MenuItem, popup_menu
-from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard
+from gitesh.widgets.menus import MenuItem, popup_at_pointer, popup_menu
+from gitesh.widgets.repo_card import MAX_FILES_SHOWN, RepoCard, is_repo_clean
 from gitesh.widgets.settings_window import SettingsWindow
 from gitesh.widgets.sidebar import Sidebar
 from gitesh.widgets.toast import ToastManager
@@ -181,6 +181,8 @@ class App:
             on_activity=self.on_activity,
             on_activity_shown=self.refresh_activity,
             on_home=self.show_activity,
+            on_wrap_change=self.on_wrap_change,
+            wrap=self.window_state.wrap,
         )
 
         self.paned.add(
@@ -418,6 +420,14 @@ class App:
                 lambda: self.set_all_collapsed(True),
                 enabled=any(not card.collapsed for card in cards),
             ),
+            MenuItem(
+                "Collapse clean",
+                self.collapse_clean,
+                enabled=any(
+                    not state.card.collapsed and is_repo_clean(state.status)
+                    for state in self.repos.values()
+                ),
+            ),
             MenuItem(separator=True),
             MenuItem("Recent activity", self.show_activity),
             MenuItem("Open settings folder", self.open_settings_folder),
@@ -434,8 +444,28 @@ class App:
 
         self.remember_collapsed(dict.fromkeys(self.repos, collapsed))
 
+    def collapse_clean(self) -> None:
+        """Collapse every repo card that has no changes, no unpushed/incoming commits, and no error."""
+        changes: dict[str, bool] = {}
+
+        for path, state in self.repos.items():
+            if is_repo_clean(state.status):
+                state.card.set_collapsed(True)
+                changes[path] = True
+
+        if changes:
+            self.remember_collapsed(changes)
+
     def on_collapse(self, repo_path: str, collapsed: bool) -> None:
         self.remember_collapsed({repo_path: collapsed})
+
+    def on_wrap_change(self, wrap: bool) -> None:
+        """Store the diff view's line-wrapping state in window.json right away."""
+        state = replace(self.window_state, wrap=wrap)
+
+        if state != self.window_state:
+            self.window_state = state
+            save_window_state(state)
 
     def remember_collapsed(self, changes: dict[str, bool]) -> None:
         """Store which cards are collapsed ({repo path: collapsed}) in window.json right away."""
@@ -669,6 +699,12 @@ class App:
         if state is None or state.busy or state.generation != generation:
             return
 
+        previous_files = (
+            [item.path for item in state.status.files[:MAX_FILES_SHOWN]]
+            if state.status
+            else []
+        )
+
         state.status = status
         state.card.update_status(status)
         target = self.diff_pane.target
@@ -677,13 +713,28 @@ class App:
             change = status.find(target.path)
 
             # The working copy shown isn't a change anymore (discarded, committed, reverted):
-            # stop showing a file the cards don't list, and go back to the overview.
+            # step to the next remaining file of this repo, or go back to the overview.
             if (
                 change is None
                 and target.change is not None
                 and self.diff_pane.position == 0
             ):
-                self.show_activity()
+                remaining = status.files[:MAX_FILES_SHOWN]
+
+                next_index = (
+                    None
+                    if state.card.collapsed
+                    else next_after_removed(
+                        previous_files,
+                        [item.path for item in remaining],
+                        target.path,
+                    )
+                )
+
+                if next_index is not None:
+                    self.on_select_file(path, remaining[next_index], focus=False)
+                else:
+                    self.show_activity()
             else:
                 self.diff_pane.notify_change(change, status.has_head)
         elif target is None and refresh_overview:
@@ -777,13 +828,24 @@ class App:
     def on_menu(self, repo_path: str, anchor: tk.Widget) -> None:
         popup_menu(anchor, self.actions.menu_items(repo_path))
 
+    def on_file_menu(
+        self,
+        repo_path: str,
+        change: FileChange,
+        anchor: tk.Widget,
+        event: tk.Event[tk.Misc],
+    ) -> None:
+        popup_at_pointer(anchor, self.actions.file_menu_items(repo_path, change), event)
+
     def on_discard_file(self, repo_path: str, change: FileChange) -> None:
         self.actions.discard_file(repo_path, change)
 
     def on_discard_all(self, repo_path: str) -> None:
         self.actions.discard_all(repo_path)
 
-    def on_select_file(self, repo_path: str, change: FileChange) -> None:
+    def on_select_file(
+        self, repo_path: str, change: FileChange, focus: bool = True
+    ) -> None:
         """Show a file in the diff pane and highlight it in its card."""
         state = self.repos.get(repo_path)
 
@@ -793,7 +855,8 @@ class App:
         has_head = state.status.has_head if state.status else True
 
         # Take the focus away from a message box, so Up/Down move through the changes.
-        self.diff_pane.focus_set()
+        if focus:
+            self.diff_pane.focus_set()
 
         self.diff_pane.show_file(
             DiffTarget(repo_path, state.entry.name, change.path, change, has_head)

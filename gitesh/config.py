@@ -47,6 +47,16 @@ DEFAULT_SETTINGS_TEXT = """\
 #   editor = "kitty -e nvim +{line} {file}"
 editor = "code -g {file}:{line}"
 
+# Command used to open a terminal in a repository (⋯ → Open terminal).
+# Empty = pick an installed terminal automatically ($TERMINAL on Linux,
+# Terminal on macOS, Windows Terminal / cmd on Windows).
+# Runs inside the repository folder; {repo} is replaced with its path if used.
+# Examples:
+#   terminal = "kitty"
+#   terminal = "alacritty --working-directory {repo}"
+#   terminal = "wezterm start --cwd {repo}"
+terminal = ""
+
 # Push automatically after each commit
 push_on_commit = false
 
@@ -179,6 +189,7 @@ class Settings:
     """Parsed settings. The defaults here must match DEFAULT_SETTINGS_TEXT."""
 
     editor: str = "code -g {file}:{line}"
+    terminal: str = ""
     push_on_commit: bool = False
     confirm_push: bool = False
     confirm_tag: bool = True
@@ -207,6 +218,7 @@ class Settings:
 # Expected types of each top-level setting, used for validation.
 SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "editor": (str,),
+    "terminal": (str,),
     "push_on_commit": (bool,),
     "confirm_push": (bool,),
     "confirm_tag": (bool,),

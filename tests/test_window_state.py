@@ -38,6 +38,7 @@ def test_window_state_roundtrip(tmp_path: Path) -> None:
         maximized=True,
         sidebar_width=300,
         collapsed=["/a", "/b"],
+        wrap=True,
     )
 
     save_window_state(state, path)
@@ -46,11 +47,15 @@ def test_window_state_roundtrip(tmp_path: Path) -> None:
 
 def test_load_window_state_ignores_bad_values(tmp_path: Path) -> None:
     path = tmp_path / "window.json"
-    path.write_text('{"width": -5, "maximized": "yes", "collapsed": ["/a", 3]}')
+    path.write_text(
+        '{"width": -5, "maximized": "yes", "collapsed": ["/a", 3], "wrap": "yes"}'
+    )
+
     state = load_window_state(path)
     assert state.width == WindowState().width
     assert state.maximized is False
     assert state.collapsed == ["/a"]
+    assert state.wrap is False
     assert load_window_state(tmp_path / "missing.json") == WindowState()
 
 

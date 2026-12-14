@@ -39,6 +39,7 @@ class WindowState:
     maximized: bool = False
     sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
     collapsed: list[str] = field(default_factory=list)
+    wrap: bool = False
 
 
 def parse_geometry(geometry: str) -> tuple[int, int, int, int] | None:
@@ -94,6 +95,9 @@ def load_window_state(path: Path = WINDOW_PATH) -> WindowState:
 
     if isinstance(collapsed, list):
         state.collapsed = [path for path in collapsed if isinstance(path, str)]
+
+    if isinstance(data.get("wrap"), bool):
+        state.wrap = data["wrap"]
 
     return state
 

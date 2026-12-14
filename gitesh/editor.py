@@ -7,10 +7,17 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 from gitesh.info import APP_NAME
-from gitesh.system import IS_MAC, NO_WINDOW_FLAGS, open_command
+from gitesh.system import (
+    IS_MAC,
+    NO_WINDOW_FLAGS,
+    default_terminal_command,
+    open_command,
+    terminal_env,
+)
 
 # Placeholders supported in the "editor" setting (documented in the settings file and README).
 PLACEHOLDERS = ("file", "relfile", "line", "repo")
@@ -43,7 +50,28 @@ def build_editor_command(template: str, values: dict[str, str]) -> list[str]:
     return filled
 
 
-def launch(command: list[str], cwd: str) -> None:
+def build_terminal_command(template: str, repo: str) -> list[str]:
+    """Turn the terminal setting into an argv list (auto-detecting when empty).
+
+    Substitutes {repo} when present; otherwise the terminal is launched with
+    cwd set to the repository folder.
+    """
+    parts = shlex.split(template)
+
+    if not parts:
+        detected = default_terminal_command(repo)
+
+        if detected is None:
+            raise ValueError(
+                'No terminal emulator was found. Set "terminal" in the settings.'
+            )
+
+        return detected
+
+    return [part.replace("{repo}", repo) for part in parts]
+
+
+def launch(command: list[str], cwd: str, env: Mapping[str, str] | None = None) -> None:
     """Start a program detached from Gitesh, ignoring its output."""
     # Resolving through PATH also finds Windows launchers like code.cmd, which Popen alone doesn't.
     program = shutil.which(command[0]) or command[0]
@@ -51,6 +79,7 @@ def launch(command: list[str], cwd: str) -> None:
     subprocess.Popen(
         [program, *command[1:]],
         cwd=cwd,
+        env=env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -84,6 +113,11 @@ def open_in_editor(template: str, repo: str, rel_path: str, line: int) -> None:
 def open_folder(path: str) -> None:
     """Open a folder in the desktop's file manager."""
     system_open(path, path)
+
+
+def open_terminal(template: str, repo: str) -> None:
+    """Open a terminal emulator in a repository's folder."""
+    launch(build_terminal_command(template, repo), repo, env=terminal_env())
 
 
 def open_url(url: str, cwd: str) -> None:

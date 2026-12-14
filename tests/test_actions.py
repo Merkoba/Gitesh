@@ -13,7 +13,7 @@ import pytest
 from gitesh import actions as actions_module
 from gitesh import git, github
 from gitesh.actions import RepoActions
-from gitesh.git import CommittedFile, RepoStatus, UnpushedCommit
+from gitesh.git import CommittedFile, FileChange, RepoStatus, UnpushedCommit
 from gitesh.github import ReleaseRequest
 from gitesh.release import ReleaseSetup
 
@@ -397,3 +397,40 @@ def test_delete_branch_with_lost_commits_needs_the_typed_name(
     make_actions(app).delete_branch(path, "feature")
     assert (git.branch_sha(path, "feature") is None) == deleted
     assert app.busy_texts == (["Deleting branch…"] if deleted else [])
+
+
+def test_file_menu_items_reflect_disk_and_busy_state(tmp_path: Path) -> None:
+    sub = tmp_path / "src"
+    sub.mkdir()
+    existing = sub / "app.py"
+    existing.write_text("x = 1\n")
+    repo = str(tmp_path)
+    app = FakeApp()
+    app.repos[repo] = FakeState(RepoStatus(branch="main"))
+    actions = make_actions(app)
+
+    items = {
+        item.label: item
+        for item in actions.file_menu_items(repo, FileChange("src/app.py", "M"))
+        if not item.separator
+    }
+
+    assert items["Open in editor"].enabled is True
+    assert items["Open containing folder"].enabled is True
+    assert items["Copy relative path"].enabled is True
+    assert items["Copy full path"].enabled is True
+    assert items["Discard…"].enabled is True
+    assert items["Discard…"].danger is True
+
+    # A deleted file can't be opened in the editor, and a busy repo disables Discard.
+    app.repos[repo].busy = True
+
+    deleted_items = {
+        item.label: item
+        for item in actions.file_menu_items(repo, FileChange("src/gone.py", "D"))
+        if not item.separator
+    }
+
+    assert deleted_items["Open in editor"].enabled is False
+    assert deleted_items["Open containing folder"].enabled is True
+    assert deleted_items["Discard…"].enabled is False

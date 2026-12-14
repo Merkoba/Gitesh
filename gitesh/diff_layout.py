@@ -9,6 +9,7 @@ picking the lines used to anchor the view or open the editor.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 from gitesh.diff import DiffLine
 
@@ -94,30 +95,88 @@ def wrapped_line_view(
     return top / total, (bottom + 1) / total
 
 
+def line_pieces(line: DiffLine) -> list[tuple[str, tuple[str, ...]]]:
+    """Split a line into (text, tags) pieces combining syntax and intra-line diff spans."""
+    kind = (line.kind,)
+
+    if not line.spans and not line.inline:
+        return [(line.text + "\n", kind)]
+
+    if not line.inline:
+        pieces: list[tuple[str, tuple[str, ...]]] = []
+        pos = 0
+
+        for start, end, token in line.spans:
+            if start > pos:
+                pieces.append((line.text[pos:start], kind))
+
+            pieces.append((line.text[start:end], (line.kind, f"syn_{token}")))
+            pos = end
+
+        pieces.append((line.text[pos:] + "\n", kind))
+        return pieces
+
+    word_tag = f"{line.kind}_word"
+    cuts = {0, len(line.text)}
+
+    for start, end, _token in line.spans:
+        cuts.add(start)
+        cuts.add(end)
+
+    for start, end in line.inline:
+        cuts.add(start)
+        cuts.add(end)
+
+    points = sorted(cuts)
+    pieces = []
+    syn_index = 0
+    inline_index = 0
+
+    for a, b in pairwise(points):
+        while syn_index < len(line.spans) and line.spans[syn_index][1] <= a:
+            syn_index += 1
+
+        while inline_index < len(line.inline) and line.inline[inline_index][1] <= a:
+            inline_index += 1
+
+        tags = [line.kind]
+
+        if (
+            inline_index < len(line.inline)
+            and line.inline[inline_index][0] <= a
+            and b <= line.inline[inline_index][1]
+        ):
+            tags.append(word_tag)
+
+        if (
+            syn_index < len(line.spans)
+            and line.spans[syn_index][0] <= a
+            and b <= line.spans[syn_index][1]
+        ):
+            tags.append(f"syn_{line.spans[syn_index][2]}")
+
+        pieces.append((line.text[a:b], tuple(tags)))
+
+    pieces.append(("\n", kind))
+    return pieces
+
+
 def build_render_args(lines: list[DiffLine]) -> RenderArgs:
     """Build the insert arguments of the whole document.
 
     Everything is inserted in one call as (text, tags) pairs. Neighboring
     pieces with the same tags are merged, so a run of lines of the same kind
     without syntax colors becomes a single pair (much faster).
-    Syntax spans get a syn_<kind> tag on top of the line kind's tag.
+    Syntax spans get a syn_<kind> tag on top of the line kind's tag, and
+    changed ranges inside paired lines get an add_word / del_word tag.
     """
     digits = number_digits(lines)
     text_args: InsertArgs = []
     text_pending = PendingInsert(text_args)
 
     for line in lines:
-        kind = (line.kind,)
-        pos = 0
-
-        for start, end, token in line.spans:
-            if start > pos:
-                text_pending.add(line.text[pos:start], kind)
-
-            text_pending.add(line.text[start:end], (line.kind, f"syn_{token}"))
-            pos = end
-
-        text_pending.add(line.text[pos:] + "\n", kind)
+        for piece, tags in line_pieces(line):
+            text_pending.add(piece, tags)
 
     text_pending.flush()
     return RenderArgs(text_args, digits)

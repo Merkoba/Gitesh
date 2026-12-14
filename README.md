@@ -38,12 +38,13 @@ tested.
   scrolls with the mouse wheel and cards can be collapsed. A collapsed card
   still shows how many files changed (e.g. **● 3**) next to its branch.
 - **App menu**: click **Gitesh** at the top left for About, Expand all /
-  Collapse all (every card at once), Recent activity, Open settings folder
-  and Quit.
-- **Remembered window**: size, position, maximized state, sidebar width
-  and which cards are collapsed are restored on the next start (kept in `window.json` in the
-  [state folder](#where-files-are-kept)). Double-click the divider next to the
-  sidebar to reset it to its default width. **F11** toggles fullscreen.
+  Collapse all / Collapse clean (collapse repos with no changes or
+  unpushed/incoming commits), Recent activity, Open settings folder and Quit.
+- **Remembered window**: size, position, maximized state, sidebar width,
+  collapsed cards and line wrapping are restored on the next start (kept in
+  `window.json` in the [state folder](#where-files-are-kept)). Double-click the
+  divider next to the sidebar to reset it to its default width. **F11** toggles
+  fullscreen.
 - **Commit / Push**: type a message and press Enter (or click **Commit**) to
   commit *all* changes (untracked files included, no staging). Ctrl+Enter
   commits and then pushes, or with an empty box pushes the commits waiting to
@@ -77,13 +78,16 @@ tested.
 
   On start, the first changed file (from the top card) is shown right away.
   When a file you're looking at stops being a change (discarded, committed),
-  the view goes back to the recent activity.
+  the view moves to the next remaining changed file of that repo, or back to
+  recent activity when none are left.
 
-  Code is syntax highlighted with [Pygments](https://pygments.org/), so
-  every language it knows is colored, picked from the file name. Very large files and
-  very long lines (minified code, one-line SVGs) stay plain so they open quickly. Long lines don't wrap
-  by default (a horizontal scrollbar appears, and Shift + wheel scrolls sideways); press **Wrap** in the
-  toolbar to toggle line wrapping.
+  Modified lines highlight the exact changed words/tokens inline. Code is syntax
+  highlighted with [Pygments](https://pygments.org/), so every language it knows
+  is colored, picked from the file name. Very large files and very long lines
+  (minified code, one-line SVGs) stay plain so they open quickly. Long lines
+  don't wrap by default (a horizontal scrollbar appears, and Shift + wheel
+  scrolls sideways); press **Wrap** in the toolbar to toggle line wrapping
+  (remembered across restarts).
 
   Images (PNG, JPG, GIF, WebP, BMP, ICO) are shown instead of a "binary
   file" notice, read with [Pillow](https://python-pillow.org/): a changed
@@ -104,15 +108,16 @@ tested.
 
   ![Recent activity overview](https://raw.githubusercontent.com/merkoba/gitesh/main/img/overview.png)
 
-- **Change navigation**: with a file shown, **Down** (or the **Next ↓**
+- **Change navigation**: with a file shown, **Down** (or the **Next**
   button) jumps to the next group of changes (changes that fit on screen
   together count as one). After the last change of a file it moves on to the
   first change of the next changed file of the same repo, and from the repo's
   last file back to its first one (it never moves on to another repo). **Up**
-  (or **↑ Prev**) walks the same trail backwards, so Next then Prev always
-  brings you back where you were. **Right** and **Left** skip the changes
-  within a file and jump straight to the next or previous changed file of the
-  same repo (wrapping the same way). Files in collapsed cards are skipped.
+  (or **Prev**) walks the same trail backwards, so Next then Prev always
+  brings you back where you were. **Right** (or **>**) and **Left** (or **<**)
+  skip the changes within a file and jump straight to the next or previous
+  changed file of the same repo (wrapping the same way). Files in collapsed
+  cards are skipped.
   Scrolling by hand continues the trail from what's visible. A soft sound
   plays when navigation wraps from the repo's last file back to its first (or
   the reverse), so you know you're going over the same files again.
@@ -131,15 +136,17 @@ tested.
   bar with the last search.
 - **Discard** a single file or **Discard all**, both behind a confirmation.
   Discards can be undone from the notification or later from the
-  repository's **⋯** menu (until Gitesh is closed).
+  repository's **⋯** menu (until Gitesh is closed). Right-clicking a file in
+  the sidebar opens a menu to open it in the editor, open its containing
+  folder, copy its relative or full path, or discard it.
 - **Tag**: tags the current commit and pushes it. The confirmation has an
   optional name field: type a name (e.g. `v1.2.0`), or leave it empty to use
   the total commit count (e.g. `1200`). With `confirm_tag` off there is no
   dialog and the commit count is used. Unpushed commits are pushed first. If
   the name is invalid or the tag already exists, nothing happens.
-- **⋯ menu**: Fetch, Pull, Push, Branches, Open folder, Open repo (the remote's web
-  page, e.g. on GitHub), Copy path, Unpushed commits, Undo last commit,
-  Undo discard, Make release, Remove from list.
+- **⋯ menu**: Fetch, Pull, Push, Branches, Open folder, Open terminal, Open repo
+  (the remote's web page, e.g. on GitHub), Copy path, Unpushed commits, Undo last
+  commit, Undo discard, Make release, Remove from list.
 - **Branches** (⋯ menu, or click the branch name on the card): a filter box
   over the repository's branches: the current one, then the ones used most
   recently, then remote branches with no local copy yet. Type to filter,
@@ -316,6 +323,7 @@ with the last search.
 | Setting | Default | Description |
 | --- | --- | --- |
 | `editor` | `"code -g {file}:{line}"` | Command used by "Open" (see placeholders below) |
+| `terminal` | `""` | Command used by **⋯ → Open terminal** (`""` = auto-detect `$TERMINAL` / installed terminal; supports `{repo}`) |
 | `push_on_commit` | `false` | Push automatically after each commit |
 | `confirm_push` | `false` | Ask for confirmation before pushing (automatic pushes from `push_on_commit` never ask) |
 | `confirm_tag` | `true` | Ask for confirmation (with an optional tag name) before creating and pushing a tag. Off: the commit count is used |

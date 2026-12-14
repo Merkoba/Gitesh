@@ -83,7 +83,8 @@ app.py                App: main window and controller.
                           skips saving while fullscreen).
                         - is_focused(): window focused and not minimized (polling, push notifications).
                         - apply_status(): updates a card and tells the DiffPane if its file changed.
-                          When the working-copy file shown stops being a change, show_activity() instead.
+                          When the working-copy file shown stops being a change, moves to the next
+                          remaining file of that repo via navigation.next_after_removed() (or show_activity() if none).
                           Drops statuses whose check started before the repo's last operation
                           (RepoState.generation, bumped by run_repo_task).
                         - Recent activity: show_activity() (toolbar ⌂, or the file shown went away;
@@ -95,9 +96,11 @@ app.py                App: main window and controller.
                           One operation per repo at a time.
                         - apply_settings() / open_settings().
                         - App menu (click the app name): open_app_menu() -> About (AboutDialog), Expand / Collapse all
-                          (set_all_collapsed -> RepoCard.set_collapsed), Recent activity, Open settings folder, Quit.
-                        - Collapsed cards: clicks (CardHandler.on_collapse) and Collapse / Expand all go through
-                          remember_collapsed() -> WindowState.collapsed (saved right away); sync_repos() applies it to new cards.
+                          (set_all_collapsed -> RepoCard.set_collapsed), Collapse clean (collapse_clean -> is_repo_clean),
+                          Recent activity, Open settings folder, Quit.
+                        - Remembered UI state: collapsed cards (on_collapse, Collapse / Expand all, Collapse clean)
+                          and diff line wrapping (on_wrap_change) save right away to window.json; sync_repos()
+                          and build_layout() restore them.
                         - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down) -> DiffPane.navigate() and FILE_NAV_KEYS (Left/Right) ->
@@ -115,9 +118,11 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
-                      menu_items() (the "⋯" menu, add new repo actions here), open_folder, open_remote
-                      (remote web page in the browser), open_url, copy_text,
-                      open_file (editor), add_repo (wizard -> settings file), remove_repo.
+                      menu_items() (the "⋯" menu, add new repo actions here), file_menu_items() (sidebar file
+                      row right-click menu: Open in editor, Open containing folder, Copy relative/full path,
+                      Discard), open_folder, open_terminal, open_remote (remote web page in the browser),
+                      open_url, copy_text, open_file / open_repo_file (editor), add_repo (wizard -> settings
+                      file), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
                       (SETTING_TYPES, SETTING_MINIMUMS, REPO_KEYS; unknown keys are rejected with a
@@ -176,16 +181,18 @@ activity.py           "Recent activity" overview, Tk-free (tested): RepoFeed (a 
                       subjects over MAX_SUBJECT_WIDTH are clipped (clip_text()), full text as hint), activity_key()
                       and ActivityCache (refetch a repo when its HEAD / ahead / generation / day changes).
 diff_layout.py        Tk-free math for the diff view (tested in tests/test_diff_layout.py): PendingInsert /
-                      build_render_args() (the (text, tags) pairs for the text insert, syntax spans
-                      as syn_<kind> tags), number_digits() / gutter_width() / gutter_label() / longest_line(),
+                      line_pieces() / build_render_args() (the (text, tags) pairs for the text insert,
+                      syntax spans as syn_<kind> tags and inline diffs as add_word/del_word tags),
+                      number_digits() / gutter_width() / gutter_label() / longest_line(),
                       wrapped_line_view() (minimap range when wrapped), change_groups()
                       (Up/Down stops, lumped by a span of lines), group_in_view(), editor_line() ({line} for
                       the editor), anchor_index() (keep a line in view when switching modes).
-diff.py               DiffLine (with syntax spans) / DiffDoc model and parse_unified(). "full" mode = diff with a huge
-                      context (whole file in one hunk), "changes" mode = normal context with hunk
-                      separators. load_working_doc() / load_commit_doc() also handle binary, too large
-                      and unchanged files (notices or plain content). Image files (images.is_image_path)
-                      become image_doc(): DiffDoc.images = Before / After (or the one version there is).
+diff.py               DiffLine (with syntax spans and intra-line diff spans) / DiffDoc model, parse_unified(),
+                      and compute_inline_diffs() / inline_line_diff() (token-level intra-line diffs for paired
+                      del/add blocks). "full" mode = diff with a huge context (whole file in one hunk),
+                      "changes" mode = normal context with hunk separators. load_working_doc() / load_commit_doc()
+                      also handle binary, too large and unchanged files (notices or plain content). Image files
+                      (images.is_image_path) become image_doc(): DiffDoc.images = Before / After (or the one version there is).
 images.py             Image previews, Tk-free (Pillow): ImageVersion, decode_image() (in the load thread:
                       frames shrunk to MAX_SIDE before the RGBA conversion (shrink_rgba, JPEG draft),
                       animation frames + durations, errors kept in .error),
@@ -196,6 +203,7 @@ system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_
                       NO_WINDOW_FLAGS (no console windows for git on Windows), try_lock() (non-blocking
                       exclusive file lock: flock / msvcrt), write_text_atomic() (temp file + replace, used
                       for the settings, window and message history files), open_command(),
+                      default_terminal_command() ($TERMINAL / common Linux terminals, macOS Terminal, wt/cmd),
                       CONTEXT_MENU_EVENTS (right-click events per OS).
 syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
                       thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,
@@ -211,19 +219,21 @@ discards.py           DiscardStore: backs up files to <cache dir>/discards/<inst
                       folder, locked by <instance>.lock (try_lock) while it runs; remove_stale_folders()
                       clears unlocked ones at startup, close() removes its own on quit.
 editor.py             build_editor_command() with placeholders {file} {relfile} {line} {repo},
-                      open_in_editor(), open_folder() / open_url() (system_open: xdg-open / open / os.startfile),
+                      open_in_editor(), build_terminal_command() / open_terminal() ({repo} or auto-detect),
+                      open_folder() / open_url() (system_open: xdg-open / open / os.startfile),
                       notify() (notify-send, osascript on macOS),
                       launch() (detached Popen).
 find.py               Tk-free text search for the find bars: find_matches() (case-insensitive spans),
                       match_index() (next / previous match, wrapping), count_text() ("2 of 7").
-navigation.py         Tk-free step_file(): next / previous changed file, wrapping within the current file's repo
+navigation.py         Tk-free step_file(): next / previous changed file, wrapping within the current file's repo,
+                      and next_after_removed(): replacement file when the shown file disappears
                       (tested in tests/test_navigation.py).
 history.py            CommitHistory: commit messages per repo (newest first, deduped, capped), stored in
                       <state dir>/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
 sound.py              play() a sound file (pw-play / paplay / aplay / afplay, first found; winsound on Windows), WRAP_SOUND.
-window_state.py       WindowState (+ collapsed: repo paths of collapsed cards, update_collapsed()) + load/save of <state dir>/window.json. App.restore_window()
+window_state.py       WindowState (+ collapsed: repo paths of collapsed cards, wrap: diff line wrapping, update_collapsed()) + load/save of <state dir>/window.json. App.restore_window()
                       applies it at startup; save_window() stores it (frame offset corrected, skipped if
                       unchanged) 1 s after the last move/resize/sash drag (debounced) and on quit.
 tasks.py              TaskRunner: run(work, on_done, on_error) in a daemon thread, callbacks delivered
@@ -283,10 +293,10 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch �
                       message entry + ✨ button (Ctrl+Space in the box; set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
                       Push (N) (primary_button() decides; busy = same label, disabled), busy text over the message box, info line (hints), CHANGES header with
-                      Discard all, FileRow list (status letter, name, folder, Discard). update_files() keeps rows by path
+                      Discard all, FileRow list (status letter, name, folder, Discard, right-click context menu). update_files() keeps rows by path
                       (FileRow.set_change() updates them in place, pack_moves() repacks only reordered ones), so live edits
                       don't rebuild the list and the sidebar keeps its scroll position. update_status() skips unchanged statuses.
-                      CardHandler protocol = what the card asks App to do.
+                      is_repo_clean() (used by Collapse clean). CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.
                       DiffTarget = file shown. Position 0 = working copy, 1..N = commits from the file
                       history. load() runs in the background, render() hands the doc to the view and
@@ -308,7 +318,7 @@ activity_view.py      ActivityView: the "Recent activity" overview (scrolling re
                       collapse_all() closes every opened commit; has_opened() and on_opened_change
                       let the pane keep ⌂ enabled while commits are open.
                       One Tooltip (place= under the hovered line) shows the layout's per-line hints.
-diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Wrap | Older/Newer | Prev/Next change | Full file/Changes | Open
+diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Wrap | Older/Newer | </Prev/Next/> | Full file/Changes | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.
 diff_view.py          DiffView: canvas gutter (drawn from dlineinfo so wrapped lines stay aligned) + text + Minimap + horizontal scrollbar + centered notice. render()
                       inserts a DiffDoc in one call, keeps the gutter / minimap / scrollbar in sync

@@ -10,6 +10,7 @@ from typing import Literal, Protocol
 
 from gitesh.config import RepoEntry
 from gitesh.git import FileChange, RepoStatus
+from gitesh.system import CONTEXT_MENU_EVENTS
 from gitesh.text import plural
 from gitesh.theme import (
     FONT_UI,
@@ -59,6 +60,14 @@ class CardHandler(Protocol):
 
     def on_select_file(self, repo_path: str, change: FileChange) -> None: ...
 
+    def on_file_menu(
+        self,
+        repo_path: str,
+        change: FileChange,
+        anchor: tk.Widget,
+        event: tk.Event[tk.Misc],
+    ) -> None: ...
+
     def on_discard_file(self, repo_path: str, change: FileChange) -> None: ...
 
     def on_discard_all(self, repo_path: str) -> None: ...
@@ -81,6 +90,17 @@ def can_push(status: RepoStatus | None) -> bool:
         and not status.error
         and status.has_remote
         and status.branch != "(detached)"
+    )
+
+
+def is_repo_clean(status: RepoStatus | None) -> bool:
+    """Whether a repo has no uncommitted changes, no unpushed/incoming commits, and no error."""
+    return (
+        status is not None
+        and not status.error
+        and not status.files
+        and status.ahead == 0
+        and status.behind == 0
     )
 
 
@@ -162,6 +182,7 @@ class FileRow(tk.Frame):
         change: FileChange,
         on_select: Callable[[], None],
         on_discard: Callable[[], None],
+        on_menu: Callable[[tk.Widget, tk.Event[tk.Misc]], None],
     ) -> None:
         super().__init__(master, bg=Colors.card)
         self.change = change
@@ -198,10 +219,19 @@ class FileRow(tk.Frame):
         self.shown_key: tuple[object, ...] | None = None
         self.set_change(change)
 
+        def open_menu(event: tk.Event[tk.Misc]) -> str:
+            on_menu(self, event)
+
+            # "break" keeps Control+click (macOS) from also selecting the row.
+            return "break"
+
         for widget in (self, self.letter, self.name_label, self.folder_label):
             widget.bind("<Button-1>", lambda _event: on_select(), add="+")
             widget.bind("<Enter>", self.on_enter, add="+")
             widget.bind("<Leave>", self.on_leave, add="+")
+
+            for event_name in CONTEXT_MENU_EVENTS:
+                widget.bind(event_name, open_menu)
 
         self.discard_button.bind("<Enter>", self.on_enter, add="+")
         self.discard_button.bind("<Leave>", self.on_leave, add="+")
@@ -658,6 +688,7 @@ class RepoCard(tk.Frame):
                     change,
                     self.make_select(change.path),
                     self.make_discard(change.path),
+                    self.make_file_menu(change.path),
                 )
 
                 row.set_selected(change.path == self.selected_path)
@@ -708,6 +739,17 @@ class RepoCard(tk.Frame):
                 self.handler.on_discard_file(self.entry.path, change)
 
         return discard
+
+    def make_file_menu(
+        self, path: str
+    ) -> Callable[[tk.Widget, tk.Event[tk.Misc]], None]:
+        def open_menu(anchor: tk.Widget, event: tk.Event[tk.Misc]) -> None:
+            change = self.find_change(path)
+
+            if change is not None:
+                self.handler.on_file_menu(self.entry.path, change, anchor, event)
+
+        return open_menu
 
     def find_change(self, path: str) -> FileChange | None:
         """Latest FileChange for a path (rows can hold slightly stale ones)."""

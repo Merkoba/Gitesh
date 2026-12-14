@@ -1,7 +1,7 @@
 """Toolbar of the diff pane.
 
 A row with the repo name and file path on the left, then the button groups
-Wrap | Older / Newer | Prev / Next | Full file / Changes | Open on the right,
+Wrap | Older / Newer | < / Prev / Next / > | Full file / Changes | Open on the right,
 and an info line below describing the version shown.
 """
 
@@ -91,6 +91,7 @@ class DiffToolbar(tk.Frame):
         on_older: Callable[[], None],
         on_newer: Callable[[], None],
         on_navigate: Callable[[int], None],
+        on_navigate_file: Callable[[int], None],
         on_mode: Callable[[str], None],
         on_open: Callable[[], None],
         on_home: Callable[[], None],
@@ -154,9 +155,21 @@ class DiffToolbar(tk.Frame):
         self.add_separator(row)
         changes = self.add_group(row)
 
+        self.prev_file_button = FlatButton(
+            changes,
+            "<",
+            lambda: on_navigate_file(-1),
+            kind="normal",
+            padx=8,
+            pady=5,
+            tooltip="Previous file (Left)",
+        )
+
+        self.prev_file_button.pack(side="left")
+
         self.prev_button = FlatButton(
             changes,
-            "\u2191 Prev",
+            "Prev",
             lambda: on_navigate(-1),
             kind="normal",
             padx=10,
@@ -164,11 +177,11 @@ class DiffToolbar(tk.Frame):
             tooltip="Previous change, or previous file (Up)",
         )
 
-        self.prev_button.pack(side="left")
+        self.prev_button.pack(side="left", padx=(1, 0))
 
         self.next_button = FlatButton(
             changes,
-            "Next \u2193",
+            "Next",
             lambda: on_navigate(1),
             kind="normal",
             padx=10,
@@ -177,6 +190,18 @@ class DiffToolbar(tk.Frame):
         )
 
         self.next_button.pack(side="left", padx=(1, 0))
+
+        self.next_file_button = FlatButton(
+            changes,
+            ">",
+            lambda: on_navigate_file(1),
+            kind="normal",
+            padx=8,
+            pady=5,
+            tooltip="Next file (Right)",
+        )
+
+        self.next_file_button.pack(side="left", padx=(1, 0))
         self.add_separator(row)
         history = self.add_group(row)
 

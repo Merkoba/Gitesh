@@ -65,6 +65,12 @@ TEXT_TAGS = {
     },
 }
 
+# Brighter background for changed words/tokens inside paired del/add lines.
+INLINE_TAGS = {
+    "add_word": {"background": Colors.add_word_bg},
+    "del_word": {"background": Colors.del_word_bg},
+}
+
 # (background, foreground) of each line kind in the gutter canvas.
 GUTTER_COLORS = {
     "add": (Colors.add_gutter, Colors.add_fg),
@@ -168,6 +174,10 @@ class DiffView(tk.Frame):
                     **options,
                 },
             )
+
+        # Configured after TEXT_TAGS so their brighter background overrides add/del.
+        for kind, options in INLINE_TAGS.items():
+            self.text.tag_configure(kind, options)
 
         # Syntax tags only set the text color, so the line kind's background shows through.
         for token, color in SYNTAX_COLORS.items():

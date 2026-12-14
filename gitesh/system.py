@@ -8,9 +8,12 @@ this module instead of hardcoding Linux paths or commands.
 from __future__ import annotations
 
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import BinaryIO
 
@@ -107,3 +110,107 @@ def open_command(target: str) -> list[str] | None:
         return None
 
     return ["open" if IS_MAC else "xdg-open", target]
+
+
+# Common Linux terminal emulators tried when the "terminal" setting is empty.
+LINUX_TERMINALS = (
+    "x-terminal-emulator",
+    "kitty",
+    "ghostty",
+    "alacritty",
+    "wezterm",
+    "konsole",
+    "gnome-terminal",
+    "xfce4-terminal",
+    "foot",
+    "tilix",
+    "terminator",
+    "mate-terminal",
+    "lxterminal",
+    "xterm",
+)
+
+
+def terminal_command_for(parts: list[str], path: str) -> list[str]:
+    """Add working-directory arguments for terminals that may ignore cwd."""
+    if len(parts) == 1:
+        name = Path(parts[0]).name
+
+        if name == "ghostty":
+            return [parts[0], f"--working-directory={path}"]
+
+        if name == "wezterm":
+            return [parts[0], "start", "--cwd", path]
+
+    return parts
+
+
+def default_terminal_command(path: str) -> list[str] | None:
+    """Command that opens a terminal in path when the terminal setting is empty, or None."""
+    if IS_MAC:
+        return ["open", "-a", "Terminal", path]
+
+    if IS_WINDOWS:
+        if shutil.which("wt"):
+            return ["wt", "-d", path]
+
+        return ["cmd", "/c", "start", "cmd"]
+
+    env_terminal = os.environ.get("TERMINAL", "").strip()
+
+    if env_terminal:
+        try:
+            parts = shlex.split(env_terminal)
+        except ValueError:
+            parts = []
+
+        if parts and shutil.which(parts[0]):
+            return terminal_command_for(parts, path)
+
+    for name in LINUX_TERMINALS:
+        if shutil.which(name):
+            return terminal_command_for([name], path)
+
+    return None
+
+
+def login_shell() -> str | None:
+    """The current user's login shell from the system account database, or None."""
+    if IS_WINDOWS:
+        return None
+
+    import pwd
+
+    try:
+        return pwd.getpwuid(os.getuid()).pw_shell or None
+    except KeyError:
+        return None
+
+
+def terminal_env(
+    environ: Mapping[str, str] | None = None, user_shell: str | None = None
+) -> dict[str, str] | None:
+    """Environment for launching a terminal, fixing Nix dev shells' non-interactive SHELL.
+
+    `nix develop` (used by run.sh) sets SHELL to stdenv's non-interactive bash,
+    which makes terminals like Ghostty launch a broken prompt instead of the
+    user's login shell. Returns None when the current environment can be used as is.
+    """
+    env = os.environ if environ is None else environ
+
+    if not env.get("IN_NIX_SHELL"):
+        return None
+
+    current = env.get("SHELL", "")
+
+    if current and not current.startswith("/nix/store/"):
+        return None
+
+    shell = login_shell() if user_shell is None else user_shell
+
+    if not shell:
+        return None
+
+    cleaned = dict(env)
+    cleaned["SHELL"] = shell
+    return cleaned

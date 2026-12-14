@@ -776,6 +776,7 @@ class RepoActions:
             ),
             MenuItem(separator=True),
             MenuItem("Open folder", command=lambda: self.open_folder(path)),
+            MenuItem("Open terminal", command=lambda: self.open_terminal(path)),
             MenuItem("Open repo", command=lambda: self.open_remote(path)),
             MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
@@ -806,6 +807,36 @@ class RepoActions:
             ),
         ]
 
+    def file_menu_items(self, repo_path: str, change: FileChange) -> list[MenuItem]:
+        """Right-click menu for a changed file row in the sidebar."""
+        state = self.state(repo_path)
+        busy = state is None or state.busy
+        full_path = Path(repo_path) / change.path
+        folder = full_path.parent
+
+        return [
+            MenuItem(
+                "Open in editor",
+                command=lambda: self.open_repo_file_at_view(repo_path, change.path),
+                enabled=full_path.exists(),
+            ),
+            MenuItem(
+                "Open containing folder",
+                command=lambda: self.open_folder(str(folder)),
+                enabled=folder.exists(),
+            ),
+            MenuItem(separator=True),
+            MenuItem("Copy relative path", command=lambda: self.copy_text(change.path)),
+            MenuItem("Copy full path", command=lambda: self.copy_text(str(full_path))),
+            MenuItem(separator=True),
+            MenuItem(
+                "Discard…",
+                command=lambda: self.discard_file(repo_path, change),
+                enabled=not busy,
+                danger=True,
+            ),
+        ]
+
     def undo_command(self, batch_id: int) -> Callable[[], None]:
         return lambda: self.undo_discard(batch_id)
 
@@ -814,6 +845,20 @@ class RepoActions:
             editor.open_folder(path)
         except OSError as exc:
             self.app.show_error("Could not open the folder", str(exc))
+
+    def open_terminal(self, path: str) -> None:
+        template = self.app.settings.terminal
+
+        try:
+            editor.open_terminal(template, path)
+        except (OSError, ValueError) as exc:
+            detail = (
+                f"{exc}\n\nThe terminal setting is: {template}"
+                if template.strip()
+                else str(exc)
+            )
+
+            self.app.show_error("Could not open the terminal", detail)
 
     def open_remote(self, path: str) -> None:
         """Open the web page of the repo's remote (e.g. on GitHub) in the browser."""
@@ -834,10 +879,26 @@ class RepoActions:
     def copy_text(self, text: str) -> None:
         copy_to_clipboard(self.app.root, text)
 
+    def open_repo_file_at_view(self, repo_path: str, rel_path: str) -> None:
+        """Open a file in the editor at the current diff line if shown, else line 1."""
+        target = self.app.diff_pane.target
+
+        line = (
+            self.app.diff_pane.current_line()
+            if target is not None
+            and (target.repo_path, target.path) == (repo_path, rel_path)
+            else 1
+        )
+
+        self.open_repo_file(repo_path, rel_path, line)
+
     def open_file(self, target: DiffTarget, line: int) -> None:
         """Open the shown file in the configured editor."""
+        self.open_repo_file(target.repo_path, target.path, line)
 
-        if not (Path(target.repo_path) / target.path).exists():
+    def open_repo_file(self, repo_path: str, rel_path: str, line: int) -> None:
+        """Open a repo-relative file in the configured editor."""
+        if not (Path(repo_path) / rel_path).exists():
             self.app.toasts.show(
                 "This file doesn't exist in the working copy anymore.", "warning"
             )
@@ -847,7 +908,7 @@ class RepoActions:
         template = self.app.settings.editor
 
         try:
-            editor.open_in_editor(template, target.repo_path, target.path, line)
+            editor.open_in_editor(template, repo_path, rel_path, line)
         except (OSError, ValueError) as exc:
             self.app.show_error(
                 "Could not open the editor",

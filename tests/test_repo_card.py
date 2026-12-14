@@ -6,6 +6,7 @@ from gitesh.git import FileChange, RepoStatus
 from gitesh.widgets.repo_card import (
     PrimaryButton,
     can_push,
+    is_repo_clean,
     pack_moves,
     primary_button,
 )
@@ -64,6 +65,15 @@ def test_can_push_needs_a_remote_and_a_branch() -> None:
     assert not can_push(status(branch="(detached)"))
     assert not can_push(status(error="Folder not found"))
     assert not can_push(None)
+
+
+def test_is_repo_clean() -> None:
+    assert is_repo_clean(status())
+    assert not is_repo_clean(None)
+    assert not is_repo_clean(status(error="Folder not found"))
+    assert not is_repo_clean(status(files=[CHANGE]))
+    assert not is_repo_clean(status(ahead=1))
+    assert not is_repo_clean(status(behind=1))
 
 
 def apply_moves(current: list[str], wanted: list[str]) -> list[str]:

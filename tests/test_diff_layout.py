@@ -55,6 +55,49 @@ def test_render_args_syntax_spans() -> None:
     assert args.digits == 2
 
 
+def test_render_args_inline_and_syntax_spans() -> None:
+    line = DiffLine(
+        "add",
+        "x = 20",
+        None,
+        5,
+        spans=[(4, 6, "number")],
+        inline=[(4, 6)],
+    )
+
+    args = build_render_args([line])
+
+    assert args.text == [
+        "x = ",
+        ("add",),
+        "20",
+        ("add", "add_word", "syn_number"),
+        "\n",
+        ("add",),
+    ]
+
+    # Partial overlap between a syntax span and an inline diff span splits cleanly.
+    partial = DiffLine(
+        "del",
+        "old_name",
+        3,
+        None,
+        spans=[(0, 8, "function")],
+        inline=[(0, 3)],
+    )
+
+    partial_args = build_render_args([partial])
+
+    assert partial_args.text == [
+        "old",
+        ("del", "del_word", "syn_function"),
+        "_name",
+        ("del", "syn_function"),
+        "\n",
+        ("del",),
+    ]
+
+
 def test_gutter_label() -> None:
     assert gutter_label(DiffLine("ctx", "x", 3, 4), digits=2) == "  3  4   "
     assert gutter_label(DiffLine("add", "x", None, 10), digits=2) == "    10  +"

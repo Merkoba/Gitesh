@@ -20,8 +20,10 @@
             name = "gitesh";
             # zenity is optional: it gives a native folder picker in the "Add repo" wizard.
             # libnotify (notify-send) is optional: desktop notifications for pushes.
-            runtimeInputs = [ (pythonFor pkgs) pkgs.git pkgs.xdg-utils pkgs.zenity pkgs.libnotify ];
-            text = ''exec python3 ${self}/main.py "$@"'';
+            # Python is invoked by absolute path below so it doesn't shadow the user's
+            # python3 in terminals or editors launched from Gitesh.
+            runtimeInputs = [ pkgs.git pkgs.xdg-utils pkgs.zenity pkgs.libnotify ];
+            text = ''exec ${pythonFor pkgs}/bin/python3 ${self}/main.py "$@"'';
           };
 
           # Menu entry for app launchers (rofi, GNOME, KDE, ...).

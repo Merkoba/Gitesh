@@ -60,8 +60,21 @@ FILLER_WORDS = frozenset(
     """.split()
 )
 
-# Prefixes of commits that never belong in release notes.
-SKIPPED_PREFIXES = ("merge ", "revert ", "revert:", "fixup!", "squash!", "amend!")
+# Commits that never belong in release notes, by the messages git and the forges
+# write on their own: "Merge branch 'dev'", "Merge pull request #12 from...",
+# 'Revert "Add dark mode"', "fixup! ...". The quote or "#" after the words is what
+# tells them from a hand-written subject that only starts the same way, like
+# "Merge branch support" or "Revert to the old layout", which are kept.
+GENERATED_SUBJECT_PATTERN = re.compile(
+    r"""
+    merge\s+(branch|branches|tag|commit|remote-tracking\s+branch)\s+['"]
+    | merge\s+(pull|merge)\s+request\s+[#!]
+    | (revert|reapply)\s+['"]
+    | revert:
+    | (fixup|squash|amend)!
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 @dataclass(frozen=True)
@@ -343,12 +356,13 @@ def telling_words(subject: str, fillers: frozenset[str] = FILLER_WORDS) -> list[
 def is_meaningful(subject: str, fillers: frozenset[str] = FILLER_WORDS) -> bool:
     """Whether a commit subject says something worth a release note.
 
-    Left out: merges, reverts and fixups, and messages with fewer than two
-    telling words: "Mods", "Fix typo", "Theme mod", "Bump version to 1.2.3".
-    "Reload animation" or "Fix crash on empty repos" are kept.
+    Left out: the messages git writes for merges, reverts and fixups, and
+    messages with fewer than two telling words: "Mods", "Fix typo", "Theme mod",
+    "Bump version to 1.2.3". "Reload animation", "Fix crash on empty repos" or
+    "Merge branch support" are kept.
     """
 
-    if subject.strip().lower().startswith(SKIPPED_PREFIXES):
+    if GENERATED_SUBJECT_PATTERN.match(subject.strip()):
         return False
 
     return len(telling_words(subject, fillers)) >= 2

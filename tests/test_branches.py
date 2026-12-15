@@ -8,6 +8,7 @@ from gitesh.branches import (
     PickerRow,
     branch_name_problem,
     can_delete,
+    can_merge,
     can_rename,
     default_selection,
     picker_rows,
@@ -128,6 +129,15 @@ def test_actions_per_row() -> None:
     assert (can_rename(old), can_delete(old)) == (True, True)
     assert primary_action(review) == "switch"
     assert (can_rename(review), can_delete(review)) == (False, False)
+
+    # Any local branch can be sent to the merge preview, remote-only ones can't.
+    assert (can_merge(current), can_merge(old), can_merge(review)) == (
+        True,
+        True,
+        False,
+    )
+
+    assert not can_merge(None)
     assert primary_action(PickerRow("create", "new")) == "create"
     assert primary_action(None) is None
 

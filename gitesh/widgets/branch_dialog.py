@@ -1,4 +1,4 @@
-"""The branch picker: switch, create, rename or delete a repository's branches.
+"""The branch picker: switch, create, rename, delete or merge a repository's branches.
 
 A filter box over a list of branches, like VS Code's. Typing filters the list;
 a name that isn't a branch yet gets a "Create branch" row. Up/Down move the
@@ -15,6 +15,7 @@ from gitesh.branches import (
     BranchChoice,
     PickerRow,
     can_delete,
+    can_merge,
     can_rename,
     default_selection,
     picker_rows,
@@ -120,6 +121,17 @@ class BranchDialog(Modal):
         )
 
         self.delete_button.pack(side="left", padx=(8, 0))
+
+        self.merge_button = FlatButton(
+            buttons,
+            "Merge…",
+            lambda: self.pick("merge"),
+            padx=16,
+            pady=6,
+            tooltip="Merge the selected branch into the main branch, after a preview",
+        )
+
+        self.merge_button.pack(side="left", padx=(8, 0))
 
         # Switching carries uncommitted changes along, which is worth saying up front.
         hint = (
@@ -253,6 +265,7 @@ class BranchDialog(Modal):
         self.primary.set_enabled(primary_action(row) is not None)
         self.rename_button.set_enabled(can_rename(row))
         self.delete_button.set_enabled(can_delete(row))
+        self.merge_button.set_enabled(can_merge(row))
 
     def selected_row(self) -> PickerRow | None:
         if self.selected is None or self.selected >= len(self.rows):
@@ -300,7 +313,7 @@ class BranchDialog(Modal):
         self.finish(BranchChoice(action, row.name, row.branch))
 
     def pick(self, action: str) -> None:
-        """Rename… / Delete…: close and let the caller confirm."""
+        """Rename… / Delete… / Merge…: close and let the caller confirm."""
         row = self.selected_row()
 
         if row is None or row.branch is None:
@@ -310,6 +323,8 @@ class BranchDialog(Modal):
             self.finish(BranchChoice("rename", row.name, row.branch))
         elif action == "delete" and can_delete(row):
             self.finish(BranchChoice("delete", row.name, row.branch))
+        elif action == "merge" and can_merge(row):
+            self.finish(BranchChoice("merge", row.name, row.branch))
 
     def finish(self, choice: BranchChoice) -> None:
         self.choice = choice

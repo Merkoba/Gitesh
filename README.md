@@ -15,10 +15,25 @@ wanted it to.
 
 It is not a full git client. There's no staging area, no interactive
 rebase, no merge conflict editor, no branch graph, and no attempt to wrap
-every git command in a button. The workflow it does cover is short: look at
-what changed across several repositories, commit everything with a quick
-message, push when ready, tag a release, and throw away what you don't
-want. For anything else, there's the terminal.
+every git command in a button. For anything it doesn't do, there's the
+terminal.
+
+The core of it is short: look at what changed across several repositories,
+commit everything with a quick message, push when ready, and throw away what
+you don't want. Around that core it covers the everyday steps that would
+otherwise mean a trip to the terminal or to GitHub:
+
+- **Branches**: switch, create, rename and delete them, with a way back when
+  a delete was a mistake.
+- **Merging**: merge a branch into the main one after a preview of what would
+  land and whether it conflicts, like a pull request without the web page.
+  Conflicts are reported, not solved: that stays in your editor.
+- **Releases**: tag a commit, and make a GitHub release from it.
+- **Undo**: take back the last commit, a discard or a deleted branch.
+
+Each of these does the one common thing, safely, and stops there. Merging
+means "this branch into main", not arbitrary merges; branches are a list to
+pick from, not a graph.
 
 If you work like madprops, keeping a handful of repositories that you
 commit to often and with little ceremony, Gitesh should feel right. If you
@@ -147,7 +162,7 @@ tested.
   the total commit count (e.g. `1200`). With `confirm_tag` off there is no
   dialog and the commit count is used. Unpushed commits are pushed first. If
   the name is invalid or the tag already exists, nothing happens.
-- **⋯ menu**: Fetch, Pull, Push, Branches, Open folder, Open terminal, Open repo
+- **⋯ menu**: Fetch, Pull, Push, Branches, Merge branch, Open folder, Open terminal, Open repo
   (the remote's web page, e.g. on GitHub), Copy path, Unpushed commits, Undo last
   commit, Undo discard, Make release, Move (to the top, up, down, to the bottom:
   reorders the repositories in the panel), Remove from list.
@@ -164,6 +179,24 @@ tested.
   remote branch). The confirmation says whether any of its commits are on no
   other branch, remote branch or tag; if so it lists them and you have to type
   the branch name. The notification afterwards can restore the branch.
+  **Merge…** opens the merge preview for the selected local branch (see below).
+- **Merge branch** (⋯ menu, or **Merge…** in the branch picker for any local
+  branch): merges a branch into the main branch, on your machine, without a
+  pull request. The main branch is the remote's default one (or
+  `init.defaultBranch`, `main`, `master`). A preview comes first, made after
+  fetching so it's compared with what the remote has now: the commits that
+  would land, the files they touch and whether they merge cleanly, checked
+  without touching the working tree. With conflicts there's no Merge button,
+  only the list of conflicting files: solve them in a terminal (merge the main
+  branch into yours) and come back. **Merge** checks out the main branch,
+  updates it to the remote's when that is ahead, merges, and leaves you on it;
+  your branch is kept as it is. With **Push main afterwards** on (the default
+  when there's a remote), the main branch is pushed after the merge.
+  **Squash into one commit** (off unless `merge_squash` is set) adds the
+  branch's changes as a single new commit, with a message you can type; the
+  branch then isn't recorded as merged, so continue on a new branch afterwards.
+  It needs a clean working tree, and if anything fails before the merge is
+  done, nothing is merged and your branch is checked out again.
 - **Unpushed commits** (⋯ menu): lists the commits a push would upload,
   newest first (the order Undo last commit takes them back), with the files
   each one changed. Click a file to see that commit's version of it in the
@@ -331,6 +364,7 @@ with the last search.
 | `push_on_commit` | `false` | Push automatically after each commit |
 | `confirm_push` | `false` | Ask for confirmation before pushing (automatic pushes from `push_on_commit` never ask) |
 | `confirm_tag` | `true` | Ask for confirmation (with an optional tag name) before creating and pushing a tag. Off: the commit count is used |
+| `merge_squash` | `false` | Start the merge dialog with **Squash into one commit** on |
 | `release_tag_prefix` | `"v"` | Added to the detected version to name a release's tag (versions starting with `v` are kept as they are) |
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |

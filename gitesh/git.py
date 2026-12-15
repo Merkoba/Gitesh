@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from gitesh.system import NO_WINDOW_FLAGS
+from gitesh.text import error_summary
 
 # Hash of git's empty tree, used as the "before" side when there is no parent.
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -641,6 +642,30 @@ def unpushed_range(has_upstream: bool) -> list[str]:
     return ["@{upstream}..HEAD"] if has_upstream else ["HEAD", "--not", "--remotes"]
 
 
+def parse_name_status(raw: str) -> list[CommittedFile]:
+    """Parse `--name-status` lines ("M<TAB>path", "R100<TAB>old<TAB>new") into files."""
+    files: list[CommittedFile] = []
+
+    for line in raw.splitlines():
+        parts = line.split("\t")
+
+        if len(parts) < 2 or not parts[0]:
+            continue
+
+        # R100 / C75 carry a similarity score and two paths (old, new).
+        code = parts[0][0]
+
+        if code in "RC" and len(parts) >= 3:
+            status = "R" if code == "R" else "A"
+            orig = parts[1] if code == "R" else None
+            files.append(CommittedFile(parts[2], status, orig))
+        else:
+            status = code if code in "MAD" else "M"
+            files.append(CommittedFile(parts[1], status))
+
+    return files
+
+
 def parse_commit_files(raw: str) -> list[UnpushedCommit]:
     """Parse `git log --format=COMMIT_LOG_FORMAT --name-status` output."""
     commits: list[UnpushedCommit] = []
@@ -656,23 +681,7 @@ def parse_commit_files(raw: str) -> list[UnpushedCommit]:
             sha=fields[0], short=fields[1], subject=fields[2], date=fields[3]
         )
 
-        for line in rest.splitlines():
-            parts = line.split("\t")
-
-            if len(parts) < 2 or not parts[0]:
-                continue
-
-            # R100 / C75 carry a similarity score and two paths (old, new).
-            code = parts[0][0]
-
-            if code in "RC" and len(parts) >= 3:
-                status = "R" if code == "R" else "A"
-                orig = parts[1] if code == "R" else None
-                commit.files.append(CommittedFile(parts[2], status, orig))
-            else:
-                status = code if code in "MAD" else "M"
-                commit.files.append(CommittedFile(parts[1], status))
-
+        commit.files = parse_name_status(rest)
         commits.append(commit)
 
     return commits
@@ -1175,6 +1184,356 @@ def restore_branch(repo: str, name: str, sha: str, upstream: str | None) -> None
             ["branch", f"--set-upstream-to={upstream}", "--", name],
             ok_codes=(0, 128),
         )
+
+
+# ----- Merge -----
+
+# Most commits listed by merge_preview() (the count is always complete).
+MERGE_COMMIT_LIMIT = 200
+
+# Seconds the merge preview waits for the remote before using what was last fetched.
+PREVIEW_FETCH_TIMEOUT = 30
+
+
+class MergeError(Exception):
+    """A merge that Gitesh won't start, or took back. The message is written for the user."""
+
+
+@dataclass
+class MergePreview:
+    """What merging source into target would do, worked out without touching the working tree.
+
+    The remote's version of target counts as target when it's only ahead (the merge
+    fast-forwards target to it first), so the preview matches what the merge will do.
+    """
+
+    source: str
+    target: str
+
+    # The remote branch the target tracks, and whether there's a remote to push it to at all.
+    target_upstream: str | None
+    has_remote: bool
+
+    # Commits of source that target doesn't have: the count, and the newest as "abc1234  Subject".
+    count: int
+    commits: list[str] = field(default_factory=list)
+
+    # Files changed on source since it left target.
+    files: list[CommittedFile] = field(default_factory=list)
+
+    # Paths that would conflict. None when it can't be told (git older than 2.38).
+    conflicts: list[str] | None = None
+
+    # Commits the remote's target has that the local one doesn't (it's updated to them first).
+    target_behind: int = 0
+
+    # The local target and the remote's each have commits the other lacks: it can't be updated.
+    diverged: bool = False
+
+    # Why the remote couldn't be asked (the preview then uses what was fetched last), or None.
+    fetch_error: str | None = None
+
+
+def current_branch(repo: str) -> str | None:
+    """Name of the checked out branch, or None on a detached HEAD."""
+    args = ["symbolic-ref", "--quiet", "--short", "HEAD"]
+    return run_git(repo, args, ok_codes=(0, 1)).strip() or None
+
+
+def default_branch(repo: str) -> str | None:
+    """The local branch that work is merged into, or None when it can't be told.
+
+    That's the remote's default branch (origin/HEAD, set by a clone) when there's a local
+    branch of that name, else init.defaultBranch, main or master, whichever exists first.
+    """
+
+    candidates: list[str] = []
+    remotes = run_git(repo, ["remote"]).split()
+
+    for remote in sorted(remotes, key=lambda name: name != "origin"):
+        head = run_git(
+            repo,
+            ["symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD"],
+            ok_codes=(0, 1, 128),
+        ).strip()
+
+        if head.startswith(f"{remote}/"):
+            candidates.append(head[len(remote) + 1 :])
+
+    configured = run_git(repo, ["config", "init.defaultBranch"], ok_codes=(0, 1))
+    candidates += [configured.strip(), "main", "master"]
+
+    for name in candidates:
+        if name and branch_sha(repo, name) is not None:
+            return name
+
+    return None
+
+
+def local_branch(repo: str, name: str) -> Branch | None:
+    """A local branch with its tracking details, or None if there's no such branch."""
+    raw = run_git(
+        repo,
+        ["for-each-ref", f"--format={BRANCH_FORMAT}", f"refs/heads/{name}"],
+    )
+
+    return next((item for item in parse_branches(raw) if item.name == name), None)
+
+
+def upstream_gap(repo: str, name: str, upstream: str) -> tuple[int, int]:
+    """(ahead, behind) of a local branch against its remote branch, as fetched last."""
+    output = run_git(
+        repo,
+        [
+            "rev-list",
+            "--left-right",
+            "--count",
+            f"refs/heads/{name}...refs/remotes/{upstream}",
+        ],
+    )
+
+    ahead, behind = output.split()
+    return int(ahead), int(behind)
+
+
+def merge_conflicts(repo: str, source: str, target_ref: str) -> list[str] | None:
+    """Paths that would conflict when merging the branch source into target_ref, found without a checkout.
+
+    `git merge-tree --write-tree` does the merge in memory (git 2.38+): it exits with 1 on
+    conflicts and prints the tree, then the conflicted paths. None when git can't do that.
+    """
+
+    try:
+        output = run_git(
+            repo,
+            [
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                "-z",
+                target_ref,
+                f"refs/heads/{source}",
+            ],
+            ok_codes=(0, 1),
+        )
+    except GitError:
+        return None
+
+    return [path for path in output.split("\0")[1:] if path]
+
+
+def merge_preview(repo: str, source: str, fetch: bool = True) -> MergePreview:
+    """Look at merging the local branch source into the default branch (see MergePreview).
+
+    With fetch, the target's remote is fetched first, so the preview is made against what
+    the remote has now, like a pull request page. A failed fetch (offline) isn't an error:
+    the preview says so and uses what was fetched last.
+
+    Raises MergeError when there's no default branch to merge into, or source is it.
+    """
+
+    target = default_branch(repo)
+
+    if target is None:
+        raise MergeError(
+            "Couldn't tell which branch to merge into: there's no main or master branch."
+        )
+
+    if target == source:
+        raise MergeError(
+            f"{source} is the main branch. Pick the branch you want to merge into it."
+        )
+
+    if branch_sha(repo, source) is None:
+        raise MergeError(f"There's no local branch named {source}.")
+
+    branch = local_branch(repo, target)
+    upstream = branch.published_as() if branch is not None else None
+    target_ref = f"refs/heads/{target}"
+    fetch_error: str | None = None
+    behind = 0
+    diverged = False
+
+    if upstream is not None and branch is not None:
+        if fetch:
+            try:
+                run_git(
+                    repo,
+                    ["fetch", branch.upstream_remote],
+                    timeout=PREVIEW_FETCH_TIMEOUT,
+                )
+            except GitError as exc:
+                fetch_error = error_summary(exc)
+
+        ahead, behind = upstream_gap(repo, target, upstream)
+        diverged = ahead > 0 and behind > 0
+
+        # Only ahead: the merge fast-forwards target to it first, so that's what to compare with.
+        if behind and not diverged:
+            target_ref = f"refs/remotes/{upstream}"
+
+    span = f"{target_ref}..refs/heads/{source}"
+    count = int(run_git(repo, ["rev-list", "--count", span]).strip())
+    log = run_git(repo, ["log", "--format=%h  %s", "-n", str(MERGE_COMMIT_LIMIT), span])
+
+    # Three dots: the changes source made since the two branches split.
+    names = run_git(
+        repo,
+        ["diff", "-M", "--name-status", f"{target_ref}...refs/heads/{source}"],
+    )
+
+    return MergePreview(
+        source=source,
+        target=target,
+        target_upstream=upstream,
+        has_remote=bool(run_git(repo, ["remote"]).split()),
+        count=count,
+        commits=log.splitlines(),
+        files=parse_name_status(names),
+        conflicts=merge_conflicts(repo, source, target_ref) if count else [],
+        target_behind=behind,
+        diverged=diverged,
+        fetch_error=fetch_error,
+    )
+
+
+def update_target(repo: str, target: str, branch: Branch | None, fetch: bool) -> None:
+    """Fast-forward the checked out target to its remote branch (fetched first, with fetch).
+
+    Fetch + `merge --ff-only` rather than `git pull`, which could rebase or make a merge
+    commit depending on the user's configuration. Raises MergeError when the two diverged.
+    """
+
+    upstream = branch.published_as() if branch is not None else None
+
+    if upstream is None or branch is None:
+        return
+
+    if fetch:
+        run_git(repo, ["fetch", branch.upstream_remote], timeout=NETWORK_TIMEOUT)
+
+    ahead, behind = upstream_gap(repo, target, upstream)
+
+    if ahead and behind:
+        raise MergeError(
+            f"{target} and {upstream} each have commits the other doesn't. "
+            f"Pull {target} first (switch to it, then ⋯ → Pull)."
+        )
+
+    if behind:
+        run_git(repo, ["merge", "--ff-only", f"refs/remotes/{upstream}"])
+
+
+def apply_merge(
+    repo: str, source: str, target: str, squash_message: str | None
+) -> None:
+    """Merge the branch source into the checked out target, or squash it with a message.
+
+    A GitError can leave a half-done merge behind (conflicts): the caller cleans up.
+    Raises MergeError when a squash has nothing to add.
+    """
+
+    if squash_message is None:
+        # The full ref can't be mistaken for a tag of the same name, but git would put it
+        # in the message as it is, so the message is given: git's own wording.
+        into = "" if target in ("main", "master") else f" into {target}"
+        message = f"Merge branch '{source}'{into}"
+        run_git(repo, ["merge", "-m", message, f"refs/heads/{source}"])
+    else:
+        run_git(repo, ["merge", "--squash", f"refs/heads/{source}"])
+
+        # Nothing staged: target already has these changes, and the commit would fail.
+        if not run_git(repo, ["diff", "--cached", "--name-only"]).strip():
+            raise MergeError(
+                f"{target} already has every change of {source}: there's nothing to squash."
+            )
+
+        run_git(repo, ["commit", "-m", squash_message])
+
+
+def merge_branch(
+    repo: str,
+    source: str,
+    target: str,
+    push_target: bool,
+    squash_message: str | None = None,
+) -> None:
+    """Merge the local branch source into target, leaving target checked out. source is kept.
+
+    target is first fast-forwarded to its remote branch (fetched right before, with
+    push_target), so the merge is made on what the remote has. With push_target it's
+    pushed afterwards. With a squash_message, the changes of source land as one new
+    commit with that message instead (source then isn't recorded as merged).
+
+    Nothing is merged unless it merges cleanly: when updating target fails, or on a
+    conflict, the merge is dropped and the branch that was checked out comes back (target
+    may keep the remote's commits it was updated to). Only a failed push leaves the merge
+    in place (target then has unpushed commits). Uncommitted changes are refused up front,
+    since they'd travel to target and get mixed into the merge.
+    """
+
+    original = current_branch(repo)
+
+    if original is None:
+        raise MergeError("HEAD is detached. Check out a branch before merging.")
+
+    if run_git(repo, ["status", "--porcelain", "--untracked-files=all"]).strip():
+        raise MergeError(
+            "There are uncommitted changes. Commit or discard them before merging."
+        )
+
+    branch = local_branch(repo, target)
+
+    if original != target:
+        run_git(repo, ["switch", target])
+
+    def back_out() -> None:
+        """Drop a half-done merge and return to the branch the user was on.
+
+        The tree was clean when this started, so resetting only removes what the merge did.
+        A squash leaves no merge to abort, hence the reset.
+        """
+
+        run_git(repo, ["merge", "--abort"], ok_codes=(0, 1, 128))
+        run_git(repo, ["reset", "--merge"], ok_codes=(0, 1, 128))
+
+        if original != target:
+            run_git(repo, ["switch", original])
+
+    try:
+        update_target(repo, target, branch, push_target)
+        apply_merge(repo, source, target, squash_message)
+    except MergeError:
+        back_out()
+        raise
+    except GitError as exc:
+        conflicted = run_git(
+            repo, ["diff", "--name-only", "--diff-filter=U"], ok_codes=(0, 1, 128, 129)
+        )
+
+        paths = [path for path in conflicted.split("\n") if path]
+        back_out()
+
+        if paths:
+            raise MergeError(
+                f"{source} conflicts with {target} in:\n\n"
+                + "\n".join(paths)
+                + f"\n\nNothing was merged, and {original} is checked out again."
+            ) from exc
+
+        raise
+
+    if not push_target:
+        return
+
+    try:
+        push(repo, branch is not None and branch.published_as() is not None)
+    except GitError as exc:
+        raise MergeError(
+            f"{source} was merged into {target}, but pushing {target} failed:\n\n"
+            f"{exc.output}\n\nThe merge is kept: push {target} when the problem is solved."
+        ) from exc
 
 
 def commit_count(repo: str) -> int:

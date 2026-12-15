@@ -30,6 +30,7 @@ from gitesh.widgets.branch_dialog import ask_branch
 from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.dialogs import ask_confirm, ask_confirm_input
 from gitesh.widgets.menus import MenuItem
+from gitesh.widgets.merge_dialog import ask_merge
 from gitesh.widgets.release_dialog import ReleaseDialog
 from gitesh.widgets.repo_wizard import RepoWizard
 from gitesh.widgets.unpushed_dialog import show_unpushed
@@ -368,6 +369,8 @@ class RepoActions:
             self.rename_branch(path, branch, info)
         elif choice.action == "delete":
             self.delete_branch(path, choice.name)
+        elif choice.action == "merge":
+            self.merge_branch(path, choice.name)
 
     def rename_branch(
         self, path: str, branch: git.Branch, info: git.BranchList
@@ -487,6 +490,99 @@ class RepoActions:
                 f"{repo_name}: restored branch {name}", "success"
             ),
             "Could not restore the branch",
+        )
+
+    # ----- Merge -----
+
+    def merge_branch(self, path: str, source: str | None = None) -> None:
+        """Merge a local branch into the main one, after a preview.
+
+        source is the current branch (⋯ → Merge branch…) unless one is given (the branch
+        picker's Merge…). The preview (commits, files, conflicts) is worked out in the
+        background, after fetching, without touching the working tree. Uncommitted
+        changes, a detached HEAD, nothing to merge and merging the main branch itself
+        are refused with a notification.
+        """
+
+        state = self.state(path)
+
+        if state is None or state.busy:
+            return
+
+        status = state.status
+
+        if status is None or status.error or not status.has_head:
+            return
+
+        name = state.entry.name
+
+        if status.branch == "(detached)":
+            self.app.toasts.show(
+                f"{name}: check out a branch before merging (HEAD is detached)",
+                "warning",
+            )
+
+            return
+
+        if status.files:
+            self.app.toasts.show(
+                f"{name}: commit or discard the changes before merging", "warning"
+            )
+
+            return
+
+        branch = source or status.branch
+
+        # A refusal comes back as its text: run_repo_task would show a raised one as an error.
+        def look() -> git.MergePreview | str:
+            try:
+                return git.merge_preview(path, branch)
+            except git.MergeError as exc:
+                return str(exc)
+
+        def checked(preview: git.MergePreview | str) -> None:
+            if isinstance(preview, str):
+                self.app.toasts.show(f"{name}: {preview}", "warning")
+                return
+
+            target = preview.target
+
+            if not preview.count:
+                self.app.toasts.show(
+                    f"{name}: {target} already has every commit of {branch}", "info"
+                )
+
+                return
+
+            choice = ask_merge(
+                self.app.root, name, preview, self.app.settings.merge_squash
+            )
+
+            if choice is None:
+                return
+
+            def done(_result: None) -> None:
+                verb = "squashed" if choice.squash_message is not None else "merged"
+                pushed = " and pushed" if choice.push else ""
+                message = f"{name}: {verb} {branch} into {target}{pushed}"
+                self.app.toasts.show(message, "success")
+
+                if choice.push:
+                    self.notify_push(message, path)
+
+            self.app.run_repo_task(
+                path,
+                "Merging…",
+                lambda: git.merge_branch(
+                    path, branch, target, choice.push, choice.squash_message
+                ),
+                done,
+                "Merge failed",
+            )
+
+        # A repo task (busy state): the preview fetches, which can take a moment.
+        self.app.run_repo_task(
+            path, "Checking the merge…", look, checked, "Could not check the merge"
         )
 
     # ----- Tag -----
@@ -773,6 +869,11 @@ class RepoActions:
             MenuItem(
                 "Branches…",
                 command=lambda: self.branches(path),
+                enabled=has_head and not busy,
+            ),
+            MenuItem(
+                "Merge branch…",
+                command=lambda: self.merge_branch(path),
                 enabled=has_head and not busy,
             ),
             MenuItem(separator=True),

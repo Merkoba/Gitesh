@@ -13,16 +13,18 @@ import pytest
 from gitesh import actions as actions_module
 from gitesh import git, github
 from gitesh.actions import RepoActions
+from gitesh.branches import BranchChoice
 from gitesh.git import CommittedFile, FileChange, RepoStatus, UnpushedCommit
 from gitesh.github import ReleaseRequest
 from gitesh.release import ReleaseSetup
+from gitesh.widgets.merge_dialog import MergeChoice
 
 if TYPE_CHECKING:
     from gitesh.app import App
 
 
 class SyncRunner:
-    """Runs the work right away."""
+    """Runs the work right away. A failure goes to on_error, like in the real runner."""
 
     def run(
         self,
@@ -30,7 +32,14 @@ class SyncRunner:
         on_done: Callable[[Any], None] | None = None,
         on_error: Callable[[Exception], None] | None = None,
     ) -> None:
-        result = work()
+        try:
+            result = work()
+        except Exception as exc:
+            if on_error is None:
+                raise
+
+            on_error(exc)
+            return
 
         if on_done is not None:
             on_done(result)
@@ -101,6 +110,7 @@ class FakeToasts:
 class FakeSettings:
     notify_on_push: bool = False
     push_on_commit: bool = False
+    merge_squash: bool = False
 
 
 @dataclass
@@ -434,3 +444,138 @@ def test_file_menu_items_reflect_disk_and_busy_state(tmp_path: Path) -> None:
     assert deleted_items["Open in editor"].enabled is False
     assert deleted_items["Open containing folder"].enabled is True
     assert deleted_items["Discard…"].enabled is False
+
+
+def merge_repo(tmp_path: Path) -> str:
+    """branch_repo() checked out on feature (which adds a file), with an identity for merge commits."""
+    path = branch_repo(tmp_path)
+    (tmp_path / "b.txt").write_text("feature\n")
+
+    for args in (
+        ["config", "user.name", "T"],
+        ["config", "user.email", "t@t"],
+        ["switch", "-q", "feature"],
+        ["add", "b.txt"],
+        ["commit", "-q", "-m", "Add b"],
+    ):
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    return path
+
+
+@pytest.mark.parametrize(
+    ("choice", "toast"),
+    [
+        (None, None),
+        (MergeChoice(push=False), "r: merged feature into main"),
+        (MergeChoice(False, "All of it"), "r: squashed feature into main"),
+    ],
+)
+def test_merge_branch_asks_with_the_preview(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    choice: MergeChoice | None,
+    toast: str | None,
+) -> None:
+    path = merge_repo(tmp_path)
+    asked: list[tuple[str, str, int, bool]] = []
+
+    def ask_merge(
+        _root: None, _name: str, preview: git.MergePreview, squash: bool
+    ) -> MergeChoice | None:
+        asked.append((preview.source, preview.target, preview.count, squash))
+        return choice
+
+    monkeypatch.setattr(actions_module, "ask_merge", ask_merge)
+    app = TagApp(settings=FakeSettings(merge_squash=True))
+    app.repos[path] = FakeState(RepoStatus(branch="feature"))
+    make_actions(app).merge_branch(path)
+
+    # The merge_squash setting only says how the dialog's toggle starts.
+    assert asked == [("feature", "main", 2, True)]
+    merged = choice is not None
+    assert (git.current_branch(path) == "main") == merged
+    assert app.toasts.shown == ([(toast, "success")] if toast else [])
+
+    assert app.busy_texts == (
+        ["Checking the merge…", "Merging…"] if merged else ["Checking the merge…"]
+    )
+
+    if choice is not None and choice.squash_message is not None:
+        commit = git.last_commit(path)
+        assert commit is not None
+        assert commit.subject == "All of it"
+
+
+def test_merge_branch_from_the_picker_merges_another_branch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # On main, the picker's Merge… on feature: main never leaves the checkout.
+    path = branch_repo(tmp_path)
+
+    for key, value in (("user.name", "T"), ("user.email", "t@t")):
+        subprocess.run(["git", "config", key, value], cwd=tmp_path, check=True)
+
+    monkeypatch.setattr(
+        actions_module, "ask_merge", lambda *_args: MergeChoice(push=False)
+    )
+
+    app = TagApp()
+    app.repos[path] = FakeState(RepoStatus(branch="main"))
+    actions = make_actions(app)
+    choice = BranchChoice("merge", "feature")
+    actions.run_branch_choice(path, choice, git.list_branches(path))
+    assert git.current_branch(path) == "main"
+    assert git.branch_sha(path, "main") == git.branch_sha(path, "feature")
+    assert app.toasts.shown == [("r: merged feature into main", "success")]
+
+
+@pytest.mark.parametrize(
+    ("status", "warning"),
+    [
+        (
+            RepoStatus(branch="feature", files=[FileChange("a.py", "M")]),
+            "r: commit or discard the changes before merging",
+        ),
+        (
+            RepoStatus(branch="(detached)"),
+            "r: check out a branch before merging (HEAD is detached)",
+        ),
+    ],
+)
+def test_merge_branch_refused_before_looking(
+    monkeypatch: pytest.MonkeyPatch, status: RepoStatus, warning: str
+) -> None:
+    monkeypatch.setattr(
+        git, "merge_preview", lambda *_args: pytest.fail("preview loaded")
+    )
+
+    app = TagApp()
+    app.repos["/r"] = FakeState(status)
+    make_actions(app).merge_branch("/r")
+    assert app.toasts.shown == [(warning, "warning")]
+
+
+def test_merge_branch_with_nothing_to_merge_or_on_main(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = merge_repo(tmp_path)
+
+    monkeypatch.setattr(
+        actions_module, "ask_merge", lambda *_args: pytest.fail("dialog shown")
+    )
+
+    # On the main branch: the preview's refusal is a notification, not an error dialog.
+    subprocess.run(["git", "switch", "-q", "main"], cwd=tmp_path, check=True)
+    app = TagApp()
+    app.repos[path] = FakeState(RepoStatus(branch="main"))
+    make_actions(app).merge_branch(path)
+    assert app.toasts.shown[0][1] == "warning"
+    assert "main is the main branch" in app.toasts.shown[0][0]
+
+    # A branch main already has.
+    subprocess.run(["git", "switch", "-q", "-c", "same"], cwd=tmp_path, check=True)
+    app = TagApp()
+    app.repos[path] = FakeState(RepoStatus(branch="same"))
+    make_actions(app).merge_branch(path)
+    assert app.toasts.shown == [("r: main already has every commit of same", "info")]

@@ -14,7 +14,7 @@ from gitesh.git import Branch, BranchList
 FORBIDDEN_CHARACTERS = set("~^:?*[\\")
 
 RowKind = Literal["local", "remote", "create"]
-ChoiceAction = Literal["switch", "create", "rename", "delete"]
+ChoiceAction = Literal["switch", "create", "rename", "delete", "merge"]
 
 
 @dataclass(frozen=True)
@@ -210,3 +210,8 @@ def can_delete(row: PickerRow | None) -> bool:
         and row.branch is not None
         and not row.branch.current
     )
+
+
+def can_merge(row: PickerRow | None) -> bool:
+    """Local branches can be merged into the main one (which one that is, git says later)."""
+    return row is not None and row.kind == "local"

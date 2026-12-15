@@ -211,9 +211,11 @@ class CheckToggle(FlatButton):
         text: str,
         checked: bool = False,
         tooltip: str | None = None,
+        on_change: Callable[[bool], None] | None = None,
     ) -> None:
         self.label = text
         self.checked = checked
+        self.on_change = on_change
         super().__init__(master, "", self.toggle, kind="ghost", tooltip=tooltip)
         self.refresh_label()
 
@@ -226,7 +228,11 @@ class CheckToggle(FlatButton):
         self.refresh_label()
 
     def toggle(self) -> None:
+        """A click: flip it and tell on_change (set_checked() alone doesn't)."""
         self.set_checked(not self.checked)
+
+        if self.on_change is not None:
+            self.on_change(self.checked)
 
 
 # Space between an entry's border and its text (tk.Entry has no padx option).

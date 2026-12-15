@@ -560,3 +560,328 @@ def test_delete_branch_only_when_unmoved_and_restore(repo: Path) -> None:
 def test_delete_info_of_a_missing_branch(repo: Path) -> None:
     with pytest.raises(ValueError, match="no branch named nope"):
         git.branch_delete_info(str(repo), "nope")
+
+
+def feature_repo(repo: Path) -> str:
+    """Give the repo an identity (merges commit) and a feature branch one commit ahead of main."""
+    run(repo, "config", "user.name", "T")
+    run(repo, "config", "user.email", "t@t")
+    run(repo, "switch", "-q", "-c", "feature")
+    commit_file(repo, "b.txt", "Feature work")
+    return str(repo)
+
+
+def add_remote(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A bare remote named origin that main is pushed to and tracks."""
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare", "-b", "main")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    return remote
+
+
+def test_default_branch(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+    path = str(repo)
+    assert git.default_branch(path) == "main"
+
+    # The remote's default branch wins over the usual names.
+    run(repo, "branch", "trunk")
+    add_remote(repo, tmp_path_factory)
+    run(repo, "push", "-q", "origin", "trunk")
+    run(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+    assert git.default_branch(path) == "trunk"
+
+    # ...unless there's no local branch of that name.
+    run(repo, "branch", "-D", "trunk")
+    assert git.default_branch(path) == "main"
+    run(repo, "branch", "-m", "main", "work")
+    assert git.default_branch(path) is None
+
+
+def test_merge_preview_of_a_clean_merge(repo: Path) -> None:
+    path = feature_repo(repo)
+    run(repo, "mv", "a.txt", "renamed.txt")
+    run(repo, "commit", "-q", "-m", "Rename a")
+    preview = git.merge_preview(path, "feature")
+    assert (preview.source, preview.target) == ("feature", "main")
+    assert (preview.target_upstream, preview.has_remote) == (None, False)
+    assert preview.count == 2
+
+    assert [line.split("  ", 1)[1] for line in preview.commits] == [
+        "Rename a",
+        "Feature work",
+    ]
+
+    assert [(f.path, f.status, f.orig_path) for f in preview.files] == [
+        ("b.txt", "A", None),
+        ("renamed.txt", "R", "a.txt"),
+    ]
+
+    assert preview.conflicts == []
+
+
+def test_merge_preview_finds_conflicts_without_touching_the_repo(repo: Path) -> None:
+    path = feature_repo(repo)
+    (repo / "a.txt").write_text("feature side\n")
+    run(repo, "commit", "-q", "-am", "Edit a on feature")
+    run(repo, "switch", "-q", "main")
+    (repo / "a.txt").write_text("main side\n")
+    run(repo, "commit", "-q", "-am", "Edit a on main")
+    run(repo, "switch", "-q", "feature")
+    head = git.branch_sha(path, "feature")
+    preview = git.merge_preview(path, "feature")
+    assert preview.conflicts == ["a.txt"]
+
+    # Only what feature did since the split, not main's own edit.
+    assert preview.count == 2
+    assert sorted(f.path for f in preview.files) == ["a.txt", "b.txt"]
+    assert git.current_branch(path) == "feature"
+    assert git.branch_sha(path, "feature") == head
+    assert git.get_status(path).files == []
+
+
+def test_merge_preview_refusals(repo: Path) -> None:
+    path = feature_repo(repo)
+
+    with pytest.raises(git.MergeError, match="main is the main branch"):
+        git.merge_preview(path, "main")
+
+    # Nothing to merge is not an error: the count says it.
+    run(repo, "branch", "same", "main")
+    assert git.merge_preview(path, "same").count == 0
+    run(repo, "branch", "-m", "main", "work")
+
+    with pytest.raises(git.MergeError, match="no main or master"):
+        git.merge_preview(path, "feature")
+
+
+def test_merge_branch_keeps_the_branch_and_ends_on_target(repo: Path) -> None:
+    path = feature_repo(repo)
+    feature = git.branch_sha(path, "feature")
+    git.merge_branch(path, "feature", "main", push_target=False)
+    assert git.current_branch(path) == "main"
+    assert git.branch_sha(path, "main") == feature
+    assert git.branch_sha(path, "feature") == feature
+    assert (repo / "b.txt").exists()
+
+
+def test_merge_branch_backs_out_of_conflicts(repo: Path) -> None:
+    path = feature_repo(repo)
+    (repo / "a.txt").write_text("feature side\n")
+    run(repo, "commit", "-q", "-am", "Edit a on feature")
+    run(repo, "switch", "-q", "main")
+    (repo / "a.txt").write_text("main side\n")
+    run(repo, "commit", "-q", "-am", "Edit a on main")
+    run(repo, "switch", "-q", "feature")
+    main = git.branch_sha(path, "main")
+
+    with pytest.raises(git.MergeError, match=r"conflicts with main in:\n\na\.txt"):
+        git.merge_branch(path, "feature", "main", push_target=False)
+
+    assert git.current_branch(path) == "feature"
+    assert git.branch_sha(path, "main") == main
+    assert git.get_status(path).files == []
+    assert (repo / "a.txt").read_text() == "feature side\n"
+
+
+def test_merge_branch_refuses_uncommitted_changes_and_detached_head(repo: Path) -> None:
+    path = feature_repo(repo)
+    (repo / "new.txt").write_text("untracked\n")
+
+    with pytest.raises(git.MergeError, match="uncommitted changes"):
+        git.merge_branch(path, "feature", "main", push_target=False)
+
+    assert git.current_branch(path) == "feature"
+    (repo / "new.txt").unlink()
+    run(repo, "switch", "-q", "--detach")
+
+    with pytest.raises(git.MergeError, match="detached"):
+        git.merge_branch(path, "feature", "main", push_target=False)
+
+
+def test_merge_branch_pulls_first_and_pushes(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    remote = add_remote(repo, tmp_path_factory)
+    path = feature_repo(repo)
+
+    # Someone else pushed to main meanwhile: the merge must include it.
+    other = tmp_path_factory.mktemp("other")
+    run(other, "clone", "-q", str(remote), ".")
+    commit_file(other, "c.txt", "From elsewhere")
+    run(other, "push", "-q")
+    assert git.merge_preview(path, "feature").target_upstream == "origin/main"
+    git.merge_branch(path, "feature", "main", push_target=True)
+    assert git.current_branch(path) == "main"
+    assert (repo / "b.txt").exists()
+    assert (repo / "c.txt").exists()
+    status = git.get_status(path)
+    assert (status.ahead, status.behind) == (0, 0)
+    run(other, "pull", "-q")
+    assert (other / "b.txt").exists()
+
+
+def test_merge_branch_goes_back_when_the_pull_fails(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    remote = add_remote(repo, tmp_path_factory)
+    path = feature_repo(repo)
+    main = git.branch_sha(path, "main")
+    run(repo, "remote", "set-url", "origin", str(remote / "gone"))
+
+    with pytest.raises(git.GitError):
+        git.merge_branch(path, "feature", "main", push_target=True)
+
+    assert git.current_branch(path) == "feature"
+    assert git.branch_sha(path, "main") == main
+
+    # Without the push the remote isn't needed at all.
+    git.merge_branch(path, "feature", "main", push_target=False)
+    assert git.current_branch(path) == "main"
+
+
+def test_merge_branch_keeps_the_merge_when_the_push_fails(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    path = feature_repo(repo)
+    run(repo, "remote", "add", "origin", str(tmp_path_factory.mktemp("x") / "gone"))
+
+    with pytest.raises(git.MergeError, match="was merged into main, but pushing"):
+        git.merge_branch(path, "feature", "main", push_target=True)
+
+    assert git.current_branch(path) == "main"
+    assert git.branch_sha(path, "main") == git.branch_sha(path, "feature")
+
+
+def test_merge_commit_message_names_the_branch(repo: Path) -> None:
+    path = feature_repo(repo)
+    run(repo, "switch", "-q", "main")
+    commit_file(repo, "c.txt", "Main moved on")
+    run(repo, "switch", "-q", "feature")
+    git.merge_branch(path, "feature", "main", push_target=False)
+    commit = git.last_commit(path)
+    assert commit is not None
+    assert (commit.subject, commit.parents) == ("Merge branch 'feature'", 2)
+
+
+def test_merge_branch_squashes_into_one_commit(repo: Path) -> None:
+    path = feature_repo(repo)
+    commit_file(repo, "c.txt", "More feature work")
+    feature = git.branch_sha(path, "feature")
+    git.merge_branch(path, "feature", "main", False, "The whole feature")
+    commit = git.last_commit(path)
+    assert commit is not None
+    assert (commit.subject, commit.parents) == ("The whole feature", 1)
+    assert git.current_branch(path) == "main"
+    assert (repo / "b.txt").exists()
+    assert (repo / "c.txt").exists()
+    assert git.commit_count(path) == 2
+    assert git.branch_sha(path, "feature") == feature
+    assert git.get_status(path).files == []
+
+    # Squashing the same branch again has nothing to add: taken back, not an empty commit.
+    run(repo, "switch", "-q", "feature")
+    main = git.branch_sha(path, "main")
+
+    with pytest.raises(git.MergeError, match="nothing to squash"):
+        git.merge_branch(path, "feature", "main", False, "Again")
+
+    assert git.current_branch(path) == "feature"
+    assert git.branch_sha(path, "main") == main
+
+
+def test_squash_backs_out_of_conflicts(repo: Path) -> None:
+    path = feature_repo(repo)
+    (repo / "a.txt").write_text("feature side\n")
+    run(repo, "commit", "-q", "-am", "Edit a on feature")
+    run(repo, "switch", "-q", "main")
+    (repo / "a.txt").write_text("main side\n")
+    run(repo, "commit", "-q", "-am", "Edit a on main")
+    run(repo, "switch", "-q", "feature")
+    main = git.branch_sha(path, "main")
+
+    with pytest.raises(git.MergeError, match="conflicts with main"):
+        git.merge_branch(path, "feature", "main", False, "Squashed")
+
+    assert git.current_branch(path) == "feature"
+    assert git.branch_sha(path, "main") == main
+    assert git.get_status(path).files == []
+    run(repo, "switch", "-q", "main")
+    assert not (repo / "b.txt").exists()
+    assert git.get_status(path).files == []
+
+
+def push_from_elsewhere(
+    remote: Path, tmp_path_factory: pytest.TempPathFactory, name: str
+) -> None:
+    """Another clone commits a file to main and pushes it."""
+    other = tmp_path_factory.mktemp("other")
+    run(other, "clone", "-q", str(remote), ".")
+    commit_file(other, name, f"Add {name} elsewhere")
+    run(other, "push", "-q")
+
+
+def test_merge_preview_fetches_and_compares_with_the_remote(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    remote = add_remote(repo, tmp_path_factory)
+    path = feature_repo(repo)
+
+    # Elsewhere, main got the same file feature adds: only a fetch can show the conflict.
+    push_from_elsewhere(remote, tmp_path_factory, "b.txt")
+    stale = git.merge_preview(path, "feature", fetch=False)
+    assert (stale.target_behind, stale.conflicts) == (0, [])
+    preview = git.merge_preview(path, "feature")
+    assert (preview.target_behind, preview.diverged) == (1, False)
+    assert preview.fetch_error is None
+    assert preview.conflicts == ["b.txt"]
+
+    # The local main wasn't moved by looking.
+    assert git.upstream_gap(path, "main", "origin/main") == (0, 1)
+
+
+def test_merge_preview_when_the_remote_cant_be_reached_or_diverged(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    remote = add_remote(repo, tmp_path_factory)
+    path = feature_repo(repo)
+    push_from_elsewhere(remote, tmp_path_factory, "c.txt")
+    run(repo, "fetch", "-q")
+    run(repo, "remote", "set-url", "origin", str(remote / "gone"))
+    preview = git.merge_preview(path, "feature")
+    assert preview.fetch_error
+    assert (preview.target_behind, preview.diverged, preview.count) == (1, False, 1)
+
+    # A local commit on main too: neither side can be fast-forwarded to the other.
+    run(repo, "switch", "-q", "main")
+    commit_file(repo, "d.txt", "Local only")
+    run(repo, "switch", "-q", "feature")
+    preview = git.merge_preview(path, "feature", fetch=False)
+    assert preview.diverged
+
+    with pytest.raises(git.MergeError, match="each have commits the other doesn't"):
+        git.merge_branch(path, "feature", "main", push_target=False)
+
+    assert git.current_branch(path) == "feature"
+
+
+def test_merge_branch_updates_main_without_the_network_when_not_pushing(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    remote = add_remote(repo, tmp_path_factory)
+    path = feature_repo(repo)
+    push_from_elsewhere(remote, tmp_path_factory, "c.txt")
+    run(repo, "fetch", "-q")
+    run(repo, "remote", "set-url", "origin", str(remote / "gone"))
+
+    # A pull configured to rebase must not matter: main is only fast-forwarded.
+    run(repo, "config", "pull.rebase", "true")
+    git.merge_branch(path, "feature", "main", push_target=False)
+    assert (repo / "b.txt").exists()
+    assert (repo / "c.txt").exists()
+    assert git.upstream_gap(path, "main", "origin/main")[1] == 0
+
+
+def test_merge_preview_of_a_missing_branch(repo: Path) -> None:
+    with pytest.raises(git.MergeError, match="no local branch named nope"):
+        git.merge_preview(str(repo), "nope")

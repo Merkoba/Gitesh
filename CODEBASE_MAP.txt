@@ -115,6 +115,9 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       branches (list_branches -> BranchDialog -> run_branch_choice: switch / create / rename_branch
                       (typed new name) / delete_branch (branch_delete_info -> confirm, typed name when commits
                       would be lost -> delete -> toast with Restore -> restore_branch)),
+                      merge_branch (⋯ → Merge branch… for the current branch, the picker's Merge… for another:
+                      merge_preview as a repo task (it fetches) -> MergeDialog (merge_squash setting = its
+                      squash toggle) -> git.merge_branch as a repo task; MergeError refusals are notifications),
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
@@ -161,9 +164,16 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       create_branch(), rename_branch() (drops the old upstream), BranchDeleteInfo /
                       branch_delete_info() (commits on no other branch / remote / tag), delete_branch()
                       (-D only if the branch still points at the checked sha), restore_branch().
+                      Merge: MergeError (user-facing refusal), MergePreview / merge_preview() (a branch into
+                      default_branch(), after fetching: commits, files (parse_name_status()), merge_conflicts()
+                      via merge-tree --write-tree, compared with the remote's target when that is ahead;
+                      target_behind / diverged / fetch_error), merge_branch() (switch to target, update_target():
+                      fetch (when pushing) + merge --ff-only, never `git pull`; merge or squash + commit; push
+                      when asked; backs out to the original branch on a failed update or conflict; source is kept),
+                      current_branch(), local_branch(), upstream_gap().
 branches.py           The branch picker's Tk-free logic: picker_rows() (current, recent checkouts, newest; remote-only
                       branches; a "create" row for a new name), default_selection(), row_detail(), primary_action(),
-                      can_rename() / can_delete(), branch_name_problem() (git's ref name rules), BranchChoice.
+                      can_rename() / can_delete() / can_merge(), branch_name_problem() (git's ref name rules), BranchChoice.
 suggest.py            ✨ commit messages from the message_command setting, Tk-free: collect_changes() (recent subjects,
                       status --short, diff + untracked files, cut at MAX_DIFF_CHARS) -> build_input() (+ message_instructions
                       setting at the end) -> run_command()
@@ -264,7 +274,7 @@ gitesh/widgets/
 ---------------
 __init__.py           Package docstring only.
 common.py             FlatButton (Label-based button, kinds in BUTTON_STYLES: accent, normal, danger,
-                      ghost, ghost_danger, segment, segment_on), CheckToggle (☐ / ☒ checkbox on a ghost FlatButton),
+                      ghost, ghost_danger, segment, segment_on), CheckToggle (☐ / ☒ checkbox on a ghost FlatButton, optional on_change),
                       PlaceholderEntry (hint text,
                       flash_error), Tooltip (set_text(); wraps at TOOLTIP_WRAP; tooltip_position() keeps it on screen,
                       below its anchor or above when no room; optional place() callback for the anchor;
@@ -292,8 +302,14 @@ unpushed_dialog.py    UnpushedDialog / show_unpushed(): the unpushed commits (ne
                       build its text (tested).
 branch_dialog.py      BranchDialog / ask_branch() (⋯ → Branches…, or a click on the card's branch name): filter box
                       over a LinkText list from branches.picker_rows(); Up/Down/PgUp/PgDn select, Enter or a
-                      double-click switches / creates, Rename… / Delete… buttons. Returns a BranchChoice only;
+                      double-click switches / creates, Rename… / Delete… / Merge… buttons. Returns a BranchChoice only;
                       RepoActions confirms and runs git.
+merge_dialog.py       MergeDialog / ask_merge() (⋯ → Merge branch…, or the branch picker's Merge…): the preview of
+                      merging a branch into the main one. summary_text() (ok / warning / danger verdict, with
+                      remote_note()), can_merge(), plan_text(), push_hint(), default_squash_message(),
+                      list_lines() (conflicts, commits, files) build its text (tested). Merge button only when
+                      can_merge(), "Push <target> afterwards" toggle only with a remote, "Squash into one commit"
+                      toggle + message box. Returns a MergeChoice (push, squash_message) only.
 release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in the background as it's typed,
                       CHECK_DELAY_MS, check_serial drops stale answers), name, Markdown description, Fill from
                       commits, Generate notes / Draft / Pre-release toggles. Create re-checks the tag, asks
@@ -379,11 +395,14 @@ test_git.py           status_letter(), parse_status_v2(), parse_numstat(), count
                       get_status() (edits, staged, deleted, renamed, no commits yet), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
                       (repo fixture), parse_activity_log(), parse_recent_tags(), the release tag helpers,
-                      branch listing / switch / create / rename / delete info / delete + restore.
+                      branch listing / switch / create / rename / delete info / delete + restore,
+                      default_branch(), merge_preview() (clean, conflicts, refusals) and merge_branch() (keeps the
+                      branch, backs out of conflicts and failed updates, squash, fetch + push with a real bare remote).
 test_branches.py      picker_rows() order and filter, create row, branch_name_problem(), selection, row actions and details.
 test_discards.py      DiscardStore: instances keep their own backups, stale ones are removed.
-test_actions.py       RepoActions.show_unpushed() reopening, create_tag(), publish_release() and delete_branch() (typed
-                      confirm when commits would be lost, on a real repo), with a fake App and runner.
+test_actions.py       RepoActions.show_unpushed() reopening, create_tag(), publish_release(), delete_branch() (typed
+                      confirm when commits would be lost, on a real repo) and merge_branch() (preview -> dialog ->
+                      merge, refusals as notifications), with a fake App and runner.
 test_github.py        github_slug(), gh create / edit arguments, release JSON, notes joining, missing gh.
 test_release.py       detect_version() for every version file, tag_for_version(), commit message filtering,
                       notes_from_subjects(), describe_check().
@@ -393,6 +412,8 @@ test_repo_card.py     primary_button(): Commit / Push (N) / Publish / disabled. 
                       stat_texts(), badge_hint().
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
+test_merge_dialog.py  summary_text(), can_merge(), plan_text(), push_hint(), default_squash_message() and list_lines()
+                      of the merge dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,
                       checkerboard(), image_doc() and image documents from a real temporary repo.
 test_navigation.py    step_file(): stepping and wrapping within a repo.

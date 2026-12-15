@@ -68,6 +68,10 @@ confirm_push = false
 # The dialog lets you name the tag; when off, the total commit count is used
 confirm_tag = true
 
+# Start the merge dialog (⋯ → Merge branch…) with "Squash into one commit" on:
+# the branch's changes land on the main branch as a single new commit.
+merge_squash = false
+
 # Prefix added to the detected version to name a release's tag (⋯ → Make release…).
 # With "v", version 23.0.0 becomes the tag v23.0.0. Versions that already start
 # with a "v" are used as they are. An empty string means no prefix.
@@ -193,6 +197,7 @@ class Settings:
     push_on_commit: bool = False
     confirm_push: bool = False
     confirm_tag: bool = True
+    merge_squash: bool = False
     release_tag_prefix: str = "v"
     notify_on_push: bool = True
     default_commit_message: str = "Mods"
@@ -222,6 +227,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "push_on_commit": (bool,),
     "confirm_push": (bool,),
     "confirm_tag": (bool,),
+    "merge_squash": (bool,),
     "release_tag_prefix": (str,),
     "notify_on_push": (bool,),
     "default_commit_message": (str,),

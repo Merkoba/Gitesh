@@ -17,6 +17,7 @@ from gitesh.config import (
     SettingsError,
     add_repo_text,
     read_settings_text,
+    move_repo_text,
     remove_repo_text,
     save_settings_text,
 )
@@ -803,7 +804,37 @@ class RepoActions:
             ),
             MenuItem(separator=True),
             MenuItem(
+                "Move",
+                children=self.move_items(path),
+                enabled=len(self.app.settings.repos) > 1,
+            ),
+            MenuItem(
                 "Remove from list…", command=lambda: self.remove_repo(path), danger=True
+            ),
+        ]
+
+    def move_items(self, path: str) -> list[MenuItem]:
+        """The ⋯ menu's Move submenu: where the repo can go in the list."""
+        paths = [repo.path for repo in self.app.settings.repos]
+        index = paths.index(path) if path in paths else 0
+        can_go_up = index > 0
+        can_go_down = index < len(paths) - 1
+        count = len(paths)
+
+        return [
+            MenuItem(
+                "To the top",
+                command=lambda: self.move_repo(path, -count),
+                enabled=can_go_up,
+            ),
+            MenuItem("Up", command=lambda: self.move_repo(path, -1), enabled=can_go_up),
+            MenuItem(
+                "Down", command=lambda: self.move_repo(path, 1), enabled=can_go_down
+            ),
+            MenuItem(
+                "To the bottom",
+                command=lambda: self.move_repo(path, count),
+                enabled=can_go_down,
             ),
         ]
 
@@ -946,6 +977,21 @@ class RepoActions:
                 f"{exc}\n\nFix the settings file (⚙ Settings) and try again.",
             )
 
+            return
+
+        self.app.apply_settings(settings)
+
+    def move_repo(self, path: str, offset: int) -> None:
+        """Move a repo's [[repo]] block up (negative offset) or down in the settings file.
+
+        The list's order is the order of the blocks, so the cards follow.
+        """
+        try:
+            settings = save_settings_text(
+                move_repo_text(read_settings_text(), path, offset)
+            )
+        except (SettingsError, OSError) as exc:
+            self.app.show_error("Could not move the repository", str(exc))
             return
 
         self.app.apply_settings(settings)

@@ -18,6 +18,7 @@ from gitesh.config import (
     add_repo_text,
     guess_projects_folder,
     insert_settings_text,
+    move_repo_text,
     normalize_path,
     parse_settings,
     remove_repo_text,
@@ -116,6 +117,93 @@ def test_add_and_remove_repo_text_keep_comments() -> None:
 
     with pytest.raises(SettingsError):
         remove_repo_text(removed, "/tmp/mine")
+
+
+def test_remove_repo_text_takes_the_attached_comment() -> None:
+    text = (
+        "# Registered repositories.\n\n"
+        "# Work\n"
+        '[[repo]]\npath = "/tmp/one"\n\n'
+        "# Loose note\n\n"
+        "# Fun\n"
+        "# (weekends)\n"
+        '[[repo]]\npath = "/tmp/two"\n'
+    )
+
+    assert remove_repo_text(text, "/tmp/two") == (
+        '# Registered repositories.\n\n# Work\n[[repo]]\npath = "/tmp/one"\n\n# Loose note\n'
+    )
+
+    assert remove_repo_text(text, "/tmp/one") == (
+        "# Registered repositories.\n\n"
+        "# Loose note\n\n"
+        "# Fun\n"
+        "# (weekends)\n"
+        '[[repo]]\npath = "/tmp/two"\n'
+    )
+
+
+def repo_names(text: str) -> list[str]:
+    return [repo.name for repo in parse_settings(text).repos]
+
+
+def test_move_repo_text_reorders_and_clamps() -> None:
+    text = STARTER_SETTINGS_TEXT
+
+    for name in ("a", "b", "c"):
+        text = add_repo_text(text, "", f"/tmp/{name}")
+
+    assert repo_names(move_repo_text(text, "/tmp/c", -1)) == ["a", "c", "b"]
+    assert repo_names(move_repo_text(text, "/tmp/a", 1)) == ["b", "a", "c"]
+    assert repo_names(move_repo_text(text, "/tmp/c", -99)) == ["c", "a", "b"]
+    assert repo_names(move_repo_text(text, "/tmp/a", 99)) == ["b", "c", "a"]
+
+    # Already at the edge: nothing to rewrite.
+    assert move_repo_text(text, "/tmp/a", -1) == text
+    assert move_repo_text(text, "/tmp/c", 5) == text
+
+    with pytest.raises(SettingsError):
+        move_repo_text(text, "/tmp/missing", 1)
+
+
+def test_move_repo_text_carries_attached_comments() -> None:
+    # No final newline: the last block must not glue to the next line when it moves up.
+    text = (
+        "editor = 'vim'\n\n"
+        "# Registered repositories.\n\n"
+        "# Work\n"
+        "# (the main one)\n"
+        '[[repo]]\nname = "One"\npath = "/tmp/one"\n\n'
+        "# Loose note\n\n"
+        "# Fun\n"
+        '[[repo]]\npath = "/tmp/two"'
+    )
+
+    moved = move_repo_text(text, "/tmp/two", -1)
+
+    # Comments right above a [[repo]] line go with it, the ones set apart by a blank line stay.
+    assert moved == (
+        "editor = 'vim'\n\n"
+        "# Registered repositories.\n\n"
+        "# Fun\n"
+        '[[repo]]\npath = "/tmp/two"\n\n'
+        "# Loose note\n\n"
+        "# Work\n"
+        "# (the main one)\n"
+        '[[repo]]\nname = "One"\npath = "/tmp/one"\n'
+    )
+
+    assert parse_settings(moved).editor == "vim"
+    assert repo_names(moved) == ["two", "One"]
+    assert move_repo_text(moved, "/tmp/two", 1).rstrip("\n") == text
+
+
+def test_move_repo_text_leaves_a_trailing_comment_of_the_block_above() -> None:
+    # A comment between two blocks with no blank lines is taken as describing the one below.
+    text = '[[repo]]\npath = "/tmp/a"\n# About b\n[[repo]]\npath = "/tmp/b"\n'
+    moved = move_repo_text(text, "/tmp/b", -1)
+    assert moved == '# About b\n[[repo]]\npath = "/tmp/b"\n[[repo]]\npath = "/tmp/a"\n'
+    assert repo_names(moved) == ["b", "a"]
 
 
 def test_restore_defaults_keeps_repos() -> None:

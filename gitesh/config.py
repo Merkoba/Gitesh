@@ -520,13 +520,43 @@ def add_repo_text(text: str, name: str, path: str) -> str:
     return text.rstrip("\n") + "\n\n" + block
 
 
+def with_leading_comments(
+    lines: list[str], blocks: list[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """Extend [[repo]] block ranges upwards over the comments attached to them.
+
+    A comment is attached when it sits right above the [[repo]] line with no
+    blank line in between: it describes that repo, so it moves with it. Comments
+    separated by a blank line (like the heading above the repo list) are not.
+    """
+    extended: list[tuple[int, int]] = []
+    floor = 0
+
+    for begin, end in blocks:
+        start = begin
+
+        while start > floor and lines[start - 1].strip().startswith("#"):
+            start -= 1
+
+        extended.append((start, end))
+        floor = end
+
+    return extended
+
+
 def remove_repo_text(text: str, path: str) -> str:
-    """Remove the [[repo]] block whose path matches. Raises SettingsError."""
+    """Remove the [[repo]] block whose path matches. Raises SettingsError.
+
+    The comment lines written right above its [[repo]] line go with it
+    (see with_leading_comments()).
+    """
     lines = text.splitlines(keepends=True)
     target = normalize_path(path)
+    blocks = find_repo_blocks(lines)
+    ranges = zip(blocks, with_leading_comments(lines, blocks), strict=True)
 
-    for begin, end in find_repo_blocks(lines):
-        if block_path(lines, begin, end) != target:
+    for (header, end), (begin, _end) in ranges:
+        if block_path(lines, header, end) != target:
             continue
 
         del lines[begin:end]
@@ -542,6 +572,50 @@ def remove_repo_text(text: str, path: str) -> str:
         return "".join(lines).rstrip("\n") + "\n"
 
     raise SettingsError(f"No [[repo]] block with path {path}")
+
+
+def move_repo_text(text: str, path: str, offset: int) -> str:
+    """Move the [[repo]] block whose path matches by offset places among the repos.
+
+    Negative offsets move it up, and the result is clamped to the first / last
+    place (so a huge offset means "to the top / bottom"). The blocks trade places,
+    each taking along the comment lines written right above its [[repo]] line
+    (see with_leading_comments()). Other lines between them stay where they are.
+    Raises SettingsError when no block has that path.
+    """
+    lines = text.splitlines(keepends=True)
+    blocks = with_leading_comments(lines, find_repo_blocks(lines))
+    target = normalize_path(path)
+
+    index = next(
+        (
+            number
+            for number, (begin, end) in enumerate(blocks)
+            if block_path(lines, begin, end) == target
+        ),
+        None,
+    )
+
+    if index is None:
+        raise SettingsError(f"No [[repo]] block with path {path}")
+
+    position = max(0, min(len(blocks) - 1, index + offset))
+
+    if position == index:
+        return text
+
+    # A last block without a final newline would glue to the next line once moved.
+    contents = ["".join(lines[begin:end]).rstrip("\n") + "\n" for begin, end in blocks]
+
+    contents.insert(position, contents.pop(index))
+
+    # Fill the slots from the bottom up, so the line numbers above stay valid.
+    slots = zip(reversed(blocks), reversed(contents), strict=True)
+
+    for (begin, end), content in slots:
+        lines[begin:end] = [content]
+
+    return "".join(lines)
 
 
 def restore_defaults_text(current: str) -> str:

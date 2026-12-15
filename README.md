@@ -149,7 +149,8 @@ tested.
   the name is invalid or the tag already exists, nothing happens.
 - **⋯ menu**: Fetch, Pull, Push, Branches, Open folder, Open terminal, Open repo
   (the remote's web page, e.g. on GitHub), Copy path, Unpushed commits, Undo last
-  commit, Undo discard, Make release, Remove from list.
+  commit, Undo discard, Make release, Move (to the top, up, down, to the bottom:
+  reorders the repositories in the panel), Remove from list.
 - **Branches** (⋯ menu, or click the branch name on the card): a filter box
   over the repository's branches: the current one, then the ones used most
   recently, then remote branches with no local copy yet. Type to filter,
@@ -378,7 +379,16 @@ path = "/some/other/fun"   # no name: shown as "fun"
 adds the block for you. Its **Browse…** starts in the folder where most of
 your repositories live (e.g. `~/projects` when you have `~/projects/app`),
 or your home folder before the first one. **Remove from list** in a card's **⋯** menu deletes
-the block. Neither touches the repository on disk.
+the block, along with a comment written right above its `[[repo]]` line.
+Neither touches the repository on disk.
+
+The panel shows the repositories in the order of their blocks. To reorder
+them, drag a card by the **✥** handle in its header (left of **Tag**): a line shows
+where it will land, and holding it near the top or bottom scrolls the list.
+**Move** in a card's **⋯** menu (To the top, Up, Down, To the bottom) does the
+same. Both reorder the blocks for you. A comment written right above a
+`[[repo]]` line (no blank line in between) moves with its repository; other
+comments and blank lines stay where they are.
 
 Removed repositories are remembered: the wizard lists them under
 **Recently removed**, newest first, and a click adds one back with the name it

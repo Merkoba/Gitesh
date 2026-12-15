@@ -348,6 +348,7 @@ class RepoCard(tk.Frame):
         self.status: RepoStatus | None = None
         self.primary = PrimaryButton("Commit", None)
         self.collapsed = False
+        self.dragging = False
         self.busy_text: str | None = None
         self.busy_overlay_job: str | None = None
         self.selected_path: str | None = None
@@ -404,6 +405,22 @@ class RepoCard(tk.Frame):
         )
 
         self.tag_button.pack(side="right", padx=(2, 0))
+
+        # Drag handle: the Sidebar binds the drag to it (see Sidebar.bind_drag).
+        self.grip = tk.Label(
+            header,
+            text="✥",
+            bg=Colors.card,
+            fg=Colors.text_faint,
+            font=FONT_UI_BOLD,
+            cursor="fleur",
+            padx=6,
+        )
+
+        self.grip.pack(side="right", padx=(2, 0))
+        self.grip.bind("<Enter>", lambda _event: self.hover_grip(True))
+        self.grip.bind("<Leave>", lambda _event: self.hover_grip(False))
+        Tooltip(self.grip, "Drag to reorder")
 
         self.toggle_button = FlatButton(
             header,
@@ -631,6 +648,18 @@ class RepoCard(tk.Frame):
         self.update_info()
         self.update_files()
         self.update_badge()
+
+    def hover_grip(self, inside: bool) -> None:
+        """Brighten the drag handle under the pointer (it stays bright while dragging)."""
+        bright = inside or self.dragging
+        self.grip.configure(fg=Colors.text if bright else Colors.text_faint)
+
+    def set_dragging(self, dragging: bool) -> None:
+        """Outline the card while it's being dragged to another place in the list."""
+        self.dragging = dragging
+        color = Colors.accent if dragging else Colors.border
+        self.configure(highlightbackground=color, highlightcolor=color)
+        self.hover_grip(pointer_inside(self.grip))
 
     def hover_branch(self, inside: bool) -> None:
         """Brighten the branch name under the pointer, a hint that it can be clicked."""

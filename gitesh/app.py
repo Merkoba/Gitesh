@@ -173,6 +173,7 @@ class App:
             on_refresh_all=self.poll_now,
             on_settings=self.open_settings,
             on_app_menu=self.open_app_menu,
+            on_move=self.actions.move_repo,
         )
 
         self.diff_pane = DiffPane(

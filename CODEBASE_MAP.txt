@@ -122,7 +122,8 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       row right-click menu: Open in editor, Open containing folder, Copy relative/full path,
                       Discard), open_folder, open_terminal, open_remote (remote web page in the browser),
                       open_url, copy_text, open_file / open_repo_file (editor), add_repo (wizard, offering
-                      App.removed_repos -> settings file), remove_repo.
+                      App.removed_repos -> settings file), move_items() / move_repo() (⋯ → Move submenu:
+                      reorders the [[repo]] blocks with config.move_repo_text()), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
                       (SETTING_TYPES, SETTING_MINIMUMS, REPO_KEYS; unknown keys are rejected with a
@@ -130,7 +131,9 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
                       guess_projects_folder(): the folder most repos live in (Add repo's Browse start).
                       DEFAULT_SETTINGS_TEXT is the Reference tab; a new file starts from STARTER_SETTINGS_TEXT
                       (comments only: missing settings keep their defaults).
-                      The text is never regenerated: add_repo_text(), remove_repo_text(),
+                      The text is never regenerated: add_repo_text(), remove_repo_text(), move_repo_text()
+                      (reorder: the blocks trade places). Both take the comments right above a block along
+                      (with_leading_comments()),
                       restore_defaults_text() (starter text + repos) and insert_settings_text() (lines copied
                       from the reference, above the repos) are line-based edits that keep comments.
                       top_level_keys() (settings set in a text). A setting below a [[repo]] gets a "move it above" error.
@@ -297,8 +300,11 @@ release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in t
                       confirms.edit_release when it has a release, and closes with result (+ edit).
                       An existing release fills the empty fields (adopt_release).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
+                      Drag to reorder: binds each card's grip (bind_drag), shows drop_line, scrolls near the
+                      edges (autoscroll) and calls on_move(path, offset) -> RepoActions.move_repo on drop.
+                      Tk-free math (tested): drop_slot(), slot_offset(), slot_line(), edge_scroll_step().
 repo_card.py          RepoCard (one per repo): header (collapse, name, branch ↑↓ (click: branch picker), changed-file badge while
-                      collapsed (update_badge), Tag, ↻, ⋯),
+                      collapsed (update_badge), ✥ drag handle = grip (set_dragging()), Tag, ↻, ⋯),
                       message entry + ✨ button (Ctrl+Space in the box; set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
                       Push (N) (primary_button() decides; busy = same label, disabled), busy text over the message box, info line (hints), CHANGES header with
@@ -366,7 +372,7 @@ test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store()
                       (system.data_dir / applications_dir patched).
 test_syntax.py        highlight_lines(): known / unknown languages, long lines left plain.
 test_diff_layout.py   Render arguments, gutter_label(), wrapped_line_view(), change grouping, group_in_view(), editor_line(), anchor_index().
-test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
+test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove / move repo text,
                       restore_defaults_text(), the starter file, insert_settings_text(), top_level_keys(),
                       guess_projects_folder().
 test_git.py           status_letter(), parse_status_v2(), parse_numstat(), count_file_lines(), line counts of
@@ -382,6 +388,7 @@ test_github.py        github_slug(), gh create / edit arguments, release JSON, n
 test_release.py       detect_version() for every version file, tag_for_version(), commit message filtering,
                       notes_from_subjects(), describe_check().
 test_confirms.py      Confirmation texts that depend on the repo state (push, discard all, rename / delete branch).
+test_sidebar.py       Drag-to-reorder math: drop_slot(), slot_offset(), slot_line(), edge_scroll_step().
 test_repo_card.py     primary_button(): Commit / Push (N) / Publish / disabled. pack_moves() (file row reordering).
                       stat_texts(), badge_hint().
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().

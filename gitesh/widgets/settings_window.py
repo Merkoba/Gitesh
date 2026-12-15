@@ -23,6 +23,7 @@ from gitesh.config import (
     save_settings_text,
     top_level_keys,
 )
+from gitesh.removed_repos import RemovedRepos
 from gitesh.theme import (
     FONT_MONO,
     FONT_UI,
@@ -126,10 +127,14 @@ class SettingsWindow(Modal):
     """
 
     def __init__(
-        self, parent: tk.Misc, on_saved: Callable[[Settings], None] | None = None
+        self,
+        parent: tk.Misc,
+        on_saved: Callable[[Settings], None] | None = None,
+        removed: RemovedRepos | None = None,
     ) -> None:
         super().__init__(parent, "Gitesh settings", resizable=True)
         self.on_saved = on_saved
+        self.removed = removed
         self.highlight_job: str | None = None
         self.mode = EDIT
 
@@ -577,7 +582,7 @@ class SettingsWindow(Modal):
         except SettingsError:
             existing = []
 
-        wizard = RepoWizard(self, existing)
+        wizard = RepoWizard(self, existing, self.removed)
         wizard.show()
 
         if wizard.result is None:

@@ -27,6 +27,7 @@ from gitesh.github import GhError
 from gitesh.history import CommitHistory
 from gitesh.info import APP_ID, APP_NAME, HOMEPAGE, ICON_PATH
 from gitesh.navigation import next_after_removed, step_file
+from gitesh.removed_repos import RemovedRepos
 from gitesh.suggest import MessageCommandError
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
@@ -101,6 +102,7 @@ class App:
         self.toasts = ToastManager(self.root)
         self.discards = DiscardStore(self.settings.discard_history)
         self.commit_history = CommitHistory()
+        self.removed_repos = RemovedRepos()
         self.actions = RepoActions(self)
         self.repos: dict[str, RepoState] = {}
         self.activity_cache = ActivityCache()
@@ -390,6 +392,7 @@ class App:
 
     def apply_settings(self, settings: Settings) -> None:
         """Use new settings everywhere (called after saving the settings file)."""
+        self.removed_repos.update(self.settings.repos, settings.repos)
         self.settings = settings
         self.apply_fonts()
         Tooltip.delay_ms = round(settings.tooltip_delay * 1000)
@@ -399,7 +402,9 @@ class App:
         self.poll_now()
 
     def open_settings(self) -> None:
-        SettingsWindow(self.root, on_saved=self.apply_settings).show_settings()
+        SettingsWindow(
+            self.root, on_saved=self.apply_settings, removed=self.removed_repos
+        ).show_settings()
 
     # ----- App menu (the app name at the top left) -----
 

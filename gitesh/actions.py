@@ -918,10 +918,15 @@ class RepoActions:
     # ----- Registering repositories -----
 
     def add_repo(self) -> None:
-        """Run the wizard and append a [[repo]] block to the settings file."""
+        """Run the wizard and append a [[repo]] block to the settings file.
+
+        The wizard also offers the repos removed before (App.removed_repos).
+        """
 
         wizard = RepoWizard(
-            self.app.root, [repo.path for repo in self.app.settings.repos]
+            self.app.root,
+            [repo.path for repo in self.app.settings.repos],
+            self.app.removed_repos,
         )
 
         wizard.show()
@@ -946,7 +951,10 @@ class RepoActions:
         self.app.apply_settings(settings)
 
     def remove_repo(self, path: str) -> None:
-        """Remove a repo's [[repo]] block from the settings file, after a confirm."""
+        """Remove a repo's [[repo]] block from the settings file, after a confirm.
+
+        App.apply_settings() then remembers it, so Add repo can offer it again.
+        """
         state = self.state(path)
 
         if state is None or not ask_confirm(

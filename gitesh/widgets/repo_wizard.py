@@ -9,10 +9,20 @@ from pathlib import Path
 from tkinter import filedialog
 
 from gitesh import git
-from gitesh.config import default_repo_name, guess_projects_folder, normalize_path
+from gitesh.config import (
+    RepoEntry,
+    default_repo_name,
+    guess_projects_folder,
+    normalize_path,
+)
+from gitesh.removed_repos import RemovedRepos, display_name, short_path
 from gitesh.theme import FONT_UI, FONT_UI_BOLD, FONT_UI_SMALL, FONT_UI_TITLE, Colors
 from gitesh.widgets.common import FlatButton, PlaceholderEntry
 from gitesh.widgets.dialogs import Modal
+from gitesh.widgets.scroll_frame import ScrollFrame
+
+# Tallest the "recently removed" list gets before it scrolls, in pixels.
+MAX_REMOVED_HEIGHT = 190
 
 
 def pick_directory(parent: tk.Misc, start: str) -> str | None:
@@ -58,11 +68,20 @@ class RepoWizard(Modal):
 
     existing_paths are the registered repos, oldest first: Browse starts in the
     folder most of them live in (guess_projects_folder), else the home folder.
+
+    With `removed`, the repos taken off the list before are offered under the
+    inputs: a click adds one back, its ✕ forgets it.
     """
 
-    def __init__(self, parent: tk.Misc, existing_paths: list[str]) -> None:
+    def __init__(
+        self,
+        parent: tk.Misc,
+        existing_paths: list[str],
+        removed: RemovedRepos | None = None,
+    ) -> None:
         super().__init__(parent, "Add repository")
         self.existing_paths = existing_paths
+        self.removed = removed
         self.start_folder = guess_projects_folder(existing_paths) or str(Path.home())
         self.result: tuple[str, str] | None = None
         tk.Frame(self, bg=Colors.accent, height=3).pack(fill="x", side="top")
@@ -122,6 +141,7 @@ class RepoWizard(Modal):
         )
 
         self.name_entry.pack(fill="x", pady=(4, 0))
+        self.build_removed_list(body)
 
         self.error_label = tk.Label(
             body,
@@ -154,6 +174,87 @@ class RepoWizard(Modal):
 
         self.bind("<Return>", lambda _event: self.submit())
         self.after_idle(self.path_entry.focus_set)
+
+    def build_removed_list(self, body: tk.Frame) -> None:
+        """Add the "recently removed" rows, if there are repos to offer."""
+        entries = self.removed.available(self.existing_paths) if self.removed else []
+
+        if not entries:
+            return
+
+        self.removed_frame = tk.Frame(body, bg=Colors.panel)
+        self.removed_frame.pack(fill="x", pady=(14, 0))
+
+        tk.Label(
+            self.removed_frame,
+            text="RECENTLY REMOVED (CLICK TO ADD BACK)",
+            font=FONT_UI_SMALL,
+            fg=Colors.text_dim,
+            bg=Colors.panel,
+            anchor="w",
+        ).pack(fill="x", pady=(0, 4))
+
+        self.removed_scroll = ScrollFrame(self.removed_frame, bg=Colors.panel)
+        self.removed_scroll.pack(fill="x")
+
+        for entry in entries:
+            self.add_removed_row(entry)
+
+        self.fit_removed_list()
+
+    def add_removed_row(self, entry: RepoEntry) -> None:
+        """One remembered repo: a wide button that adds it back and a ✕ that forgets it."""
+        row = tk.Frame(self.removed_scroll.inner, bg=Colors.panel)
+        row.pack(fill="x")
+
+        FlatButton(
+            row,
+            "✕",
+            lambda: self.forget_removed(entry, row),
+            kind="ghost_danger",
+            padx=8,
+            tooltip="Forget this repository",
+        ).pack(side="right")
+
+        button = FlatButton(
+            row,
+            f"{display_name(entry)}   ·   {short_path(entry.path)}",
+            lambda: self.add_removed(entry),
+            kind="ghost",
+            padx=8,
+            tooltip=entry.path,
+        )
+
+        button.configure(anchor="w")
+        button.pack(side="left", fill="x", expand=True)
+
+    def fit_removed_list(self) -> None:
+        """Make the list as tall as its rows, up to MAX_REMOVED_HEIGHT (then it scrolls)."""
+        inner = self.removed_scroll.inner
+        inner.update_idletasks()
+
+        self.removed_scroll.canvas.configure(
+            height=min(inner.winfo_reqheight(), MAX_REMOVED_HEIGHT)
+        )
+
+    def add_removed(self, entry: RepoEntry) -> None:
+        """Fill the inputs with a remembered repo and submit, so one click adds it back."""
+        self.path_entry.set_value(entry.path)
+        self.name_entry.set_value(entry.name)
+        self.update_name_hint()
+        self.submit()
+
+    def forget_removed(self, entry: RepoEntry, row: tk.Frame) -> None:
+        """Drop a remembered repo for good and take its row away."""
+        if self.removed is not None:
+            self.removed.forget(entry.path)
+
+        row.destroy()
+
+        if self.removed_scroll.inner.winfo_children():
+            self.fit_removed_list()
+        else:
+            self.removed_frame.destroy()
 
     def update_name_hint(self) -> None:
         """Show the name that will be used when none is typed."""

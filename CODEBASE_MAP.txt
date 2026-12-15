@@ -94,7 +94,7 @@ app.py                App: main window and controller.
                         - run_repo_task(): runs a repo operation with the busy state, refreshes the repo
                           afterwards, shows errors (optional on_error runs before the blocking dialog).
                           One operation per repo at a time.
-                        - apply_settings() / open_settings().
+                        - apply_settings() (also tells removed_repos which repos left / came back) / open_settings().
                         - App menu (click the app name): open_app_menu() -> About (AboutDialog), Expand / Collapse all
                           (set_all_collapsed -> RepoCard.set_collapsed), Collapse clean (collapse_clean -> is_repo_clean),
                           Recent activity, Open settings folder, Quit.
@@ -121,8 +121,8 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       menu_items() (the "⋯" menu, add new repo actions here), file_menu_items() (sidebar file
                       row right-click menu: Open in editor, Open containing folder, Copy relative/full path,
                       Discard), open_folder, open_terminal, open_remote (remote web page in the browser),
-                      open_url, copy_text, open_file / open_repo_file (editor), add_repo (wizard -> settings
-                      file), remove_repo.
+                      open_url, copy_text, open_file / open_repo_file (editor), add_repo (wizard, offering
+                      App.removed_repos -> settings file), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
                       (SETTING_TYPES, SETTING_MINIMUMS, REPO_KEYS; unknown keys are rejected with a
@@ -236,6 +236,11 @@ history.py            CommitHistory: commit messages per repo (newest first, ded
                       <state dir>/commit_history.json. get() falls back to
                       the default_commit_message setting. Recorded by RepoActions.commit, recalled with
                       Up/Down in RepoCard (through CardHandler.message_history).
+removed_repos.py      RemovedRepos: repos taken off the list (newest first, MAX_REMOVED), stored in
+                      <state dir>/removed_repos.json. update(before, after) is called by App.apply_settings()
+                      with the old and new settings.repos (so hand-deleted blocks count too), forget(),
+                      available() (not registered, folder exists) feeds the Add repo wizard.
+                      custom_name() / display_name() / short_path() (~ for the home folder).
 sound.py              play() a sound file (pw-play / paplay / aplay / afplay, first found; winsound on Windows), WRAP_SOUND.
 window_state.py       WindowState (+ collapsed: repo paths of collapsed cards, wrap: diff line wrapping, update_collapsed()) + load/save of <state dir>/window.json. App.restore_window()
                       applies it at startup; save_window() stores it (frame offset corrected, skipped if
@@ -345,6 +350,8 @@ settings_window.py    SettingsWindow with two tabs (set_mode(), Ctrl+Tab; edits 
 about_dialog.py       AboutDialog: icon, name, version, description, credits, license, Homepage button.
 repo_wizard.py        RepoWizard: path (+ Browse via zenity/kdialog/Tk, starting in guess_projects_folder()) and optional name; validates
                       that it's a git repo, uses the repo root, rejects duplicates.
+                      With a RemovedRepos store: "Recently removed" rows (ScrollFrame, MAX_REMOVED_HEIGHT),
+                      a click adds one back (add_removed -> submit), ✕ forgets it.
 
 
 tests/  (pytest, run with utils/test.sh; no Tk windows)
@@ -386,6 +393,8 @@ test_find.py          find_matches(), match_index() (wrapping) and count_text() 
 test_window_state.py  update_collapsed(), window.json round trip and bad values, parse_geometry().
 test_suggest.py       clean_message(), truncate(), build_input(), collect_changes() and suggest_message() with a Python
                       stand-in command on a real temporary repo (untracked files, no commits, errors).
+test_removed_repos.py RemovedRepos: update() (remembers removed, drops re-added, cap, custom names), forget(),
+                      available(), file round trip and bad files, short_path().
 test_small_modules.py build_editor_command(), CommitHistory, write_text_atomic(), the diff toolbar's info_text(), commit_position(), plural().
 
 
@@ -400,6 +409,7 @@ RUNTIME FILES
 Folders come from system.py (Linux paths shown; see the README table for macOS / Windows).
 ~/.config/gitesh/settings.toml   Settings and the [[repo]] list.
 ~/.local/state/gitesh/commit_history.json   Commit message history per repo.
+~/.local/state/gitesh/removed_repos.json   Repos removed from the list, offered again by Add repo.
 ~/.local/state/gitesh/window.json   Main window size, position, maximized state, sidebar width, collapsed cards.
 ~/.cache/gitesh/discards/        Backups for undoing discards, one folder + .lock per running instance
                                  (removed on quit, or at the next start after a crash).

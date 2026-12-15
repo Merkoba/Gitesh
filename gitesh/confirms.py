@@ -86,7 +86,7 @@ def remove_repo(repo_name: str, path: str) -> ConfirmSpec:
     return ConfirmSpec(
         title="Remove repository",
         message=f"Remove {repo_name} from Gitesh?",
-        detail=f"This only removes its [[repo]] block from the settings file.\nThe folder and the repository are not touched:\n\n{path}",
+        detail=f"This only removes its [[repo]] block from the settings file.\nThe folder and the repository are not touched, and + Add repo keeps it in its recently removed list:\n\n{path}",
         confirm_text="Remove",
         danger=True,
     )

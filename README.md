@@ -292,7 +292,7 @@ its notification center; Windows shows no notification.
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Settings | `~/.config/gitesh` | `~/Library/Application Support/gitesh` | `%APPDATA%\gitesh` |
-| State (window, message history) | `~/.local/state/gitesh` | `~/Library/Application Support/gitesh` | `%LOCALAPPDATA%\gitesh` |
+| State (window, message history, removed repos) | `~/.local/state/gitesh` | `~/Library/Application Support/gitesh` | `%LOCALAPPDATA%\gitesh` |
 | Cache (discard backups) | `~/.cache/gitesh` | `~/Library/Caches/gitesh` | `%LOCALAPPDATA%\gitesh\Cache` |
 
 The folders come from [platformdirs](https://pypi.org/project/platformdirs/). On
@@ -379,6 +379,14 @@ adds the block for you. Its **Browse…** starts in the folder where most of
 your repositories live (e.g. `~/projects` when you have `~/projects/app`),
 or your home folder before the first one. **Remove from list** in a card's **⋯** menu deletes
 the block. Neither touches the repository on disk.
+
+Removed repositories are remembered: the wizard lists them under
+**Recently removed**, newest first, and a click adds one back with the name it
+had. So you can keep only the repositories you're working on in the panel and
+bring the others back without typing their paths. The **✕** next to one forgets
+it. The list holds the last 30 (also the blocks you delete by hand in the
+settings editor) and is kept in `removed_repos.json` in the state folder;
+repositories whose folder is missing are hidden.
 
 ## Development
 

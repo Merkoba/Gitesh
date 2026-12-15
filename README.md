@@ -37,6 +37,9 @@ tested.
   branch, unpushed/incoming commit counts and changed files. The panel
   scrolls with the mouse wheel and cards can be collapsed. A collapsed card
   still shows how many files changed (e.g. **● 3**) next to its branch.
+- **Line counts**: each changed file shows its added and deleted lines
+  (**+12 -3**, against the last commit), and the CHANGES header shows the
+  total of the repository. Binary and very large files have no counts.
 - **App menu**: click **Gitesh** at the top left for About, Expand all /
   Collapse all / Collapse clean (collapse repos with no changes or
   unpushed/incoming commits), Recent activity, Open settings folder and Quit.

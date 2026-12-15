@@ -147,6 +147,18 @@ def split_path(path: str) -> tuple[str, str]:
     return pure.name, "" if parent == "." else parent
 
 
+def stat_texts(added: int | None, deleted: int | None) -> tuple[str, str]:
+    """The green "+N" and red "-N" texts of a line count, empty for a side that is zero or unknown."""
+    return (f"+{added}" if added else "", f"-{deleted}" if deleted else "")
+
+
+def badge_hint(status: RepoStatus) -> str:
+    """Tooltip of the collapsed card's badge: the changed files and their line totals."""
+    hint = plural(len(status.files), "changed file")
+    totals = " ".join(text for text in stat_texts(*status.line_totals()) if text)
+    return f"{hint}  ·  {totals}" if totals else hint
+
+
 def pack_moves[T](current: list[T], wanted: list[T]) -> list[tuple[T, T | None]]:
     """The fewest repacks that turn the current order of rows into the wanted one.
 
@@ -174,7 +186,7 @@ def pack_moves[T](current: list[T], wanted: list[T]) -> list[tuple[T, T | None]]
 
 
 class FileRow(tk.Frame):
-    """One changed file: status letter, name, folder and a Discard button."""
+    """One changed file: status letter, name, folder, line counts and a Discard button."""
 
     def __init__(
         self,
@@ -201,6 +213,20 @@ class FileRow(tk.Frame):
         )
 
         self.discard_button.pack(side="right", padx=(4, 2))
+
+        # Added / deleted lines, packed on the right before the name and the folder
+        # so a narrow sidebar clips those and not the counts.
+        self.deleted_label = tk.Label(
+            self, fg=Colors.deleted, bg=Colors.card, font=FONT_UI_SMALL, padx=0
+        )
+
+        self.deleted_label.pack(side="right", padx=(4, 0))
+
+        self.added_label = tk.Label(
+            self, fg=Colors.added, bg=Colors.card, font=FONT_UI_SMALL, padx=0
+        )
+
+        self.added_label.pack(side="right", padx=(6, 0))
         self.letter = tk.Label(self, bg=Colors.card, font=FONT_UI_MONO_BOLD, width=2)
         self.letter.pack(side="left", padx=(2, 2))
         self.name_label = tk.Label(self, fg=Colors.text, bg=Colors.card, anchor="w")
@@ -225,7 +251,7 @@ class FileRow(tk.Frame):
             # "break" keeps Control+click (macOS) from also selecting the row.
             return "break"
 
-        for widget in (self, self.letter, self.name_label, self.folder_label):
+        for widget in self.parts():
             widget.bind("<Button-1>", lambda _event: on_select(), add="+")
             widget.bind("<Enter>", self.on_enter, add="+")
             widget.bind("<Leave>", self.on_leave, add="+")
@@ -236,6 +262,17 @@ class FileRow(tk.Frame):
         self.discard_button.bind("<Enter>", self.on_enter, add="+")
         self.discard_button.bind("<Leave>", self.on_leave, add="+")
 
+    def parts(self) -> tuple[tk.Frame | tk.Label, ...]:
+        """The row and its labels: what selects the file on a click and follows the row's background."""
+        return (
+            self,
+            self.letter,
+            self.name_label,
+            self.folder_label,
+            self.added_label,
+            self.deleted_label,
+        )
+
     def set_change(self, change: FileChange) -> None:
         """Show a change, reconfiguring the labels only when what they show differs.
 
@@ -243,7 +280,8 @@ class FileRow(tk.Frame):
         file whose letter changes (M -> D) is updated in place, not rebuilt.
         """
         self.change = change
-        key = (change.path, change.status, change.orig_path)
+        added, deleted = stat_texts(change.added, change.deleted)
+        key = (change.path, change.status, change.orig_path, added, deleted)
 
         if key == self.shown_key:
             return
@@ -255,6 +293,8 @@ class FileRow(tk.Frame):
         self.letter.configure(text=change.status, fg=color)
         self.name_label.configure(text=name, font=name_font)
         self.folder_label.configure(text=folder)
+        self.added_label.configure(text=added)
+        self.deleted_label.configure(text=deleted)
         hint = f"{STATUS_LABELS.get(change.status, change.status)}: {change.path}"
 
         if change.orig_path:
@@ -285,7 +325,7 @@ class FileRow(tk.Frame):
             else Colors.card
         )
 
-        for widget in (self, self.letter, self.name_label, self.folder_label):
+        for widget in self.parts():
             widget.configure(bg=bg)
 
         self.discard_button.refresh_colors()
@@ -520,6 +560,30 @@ class RepoCard(tk.Frame):
 
         self.count_label.pack(side="left", padx=(8, 0))
 
+        # Added / deleted lines of all the changed files together.
+        self.total_added_label = tk.Label(
+            self.changes_header,
+            fg=Colors.added,
+            bg=Colors.card,
+            font=FONT_UI_SMALL_BOLD,
+            padx=0,
+        )
+
+        self.total_added_label.pack(side="left", padx=(8, 0))
+
+        self.total_deleted_label = tk.Label(
+            self.changes_header,
+            fg=Colors.deleted,
+            bg=Colors.card,
+            font=FONT_UI_SMALL_BOLD,
+            padx=0,
+        )
+
+        self.total_deleted_label.pack(side="left", padx=(4, 0))
+        hint = "Lines added and deleted in all the changed files"
+        Tooltip(self.total_added_label, hint)
+        Tooltip(self.total_deleted_label, hint)
+
         self.discard_all_button = FlatButton(
             self.changes_header,
             "Discard all",
@@ -659,7 +723,7 @@ class RepoCard(tk.Frame):
             return
 
         self.badge.configure(text=f"● {count}")
-        self.badge_tooltip.text = plural(count, "changed file")
+        self.badge_tooltip.text = badge_hint(self.status) if self.status else ""
 
         if not self.badge.winfo_manager():
             self.badge.pack(side="left", padx=(8, 0))
@@ -676,6 +740,10 @@ class RepoCard(tk.Frame):
         files = self.status.files if self.status else []
         shown = files[:MAX_FILES_SHOWN]
         self.count_label.configure(text=str(len(files)))
+        totals = self.status.line_totals() if self.status else (0, 0)
+        added, deleted = stat_texts(*totals)
+        self.total_added_label.configure(text=added)
+        self.total_deleted_label.configure(text=deleted)
         old_rows = {row.change.path: row for row in self.rows}
         rows: list[FileRow] = []
 

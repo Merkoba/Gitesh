@@ -137,7 +137,10 @@ config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, th
 git.py                Blocking wrappers over the git CLI (run in threads). run_git(), GitError,
                       FileChange / RepoStatus / HistoryEntry, get_status() (porcelain v2 parser,
                       ahead count without upstream via unpublished_count(), cached in ahead_cache
-                      until HEAD or a remote branch moves, mtimes), commit_all, push, fetch, pull,
+                      until HEAD or a remote branch moves, mtimes; fill_line_counts(): FileChange.added /
+                      deleted from working_line_counts() = diff --numstat vs HEAD (parse_numstat()) +
+                      count_file_lines() for untracked files, cached in line_counts_cache until a file's
+                      state key or HEAD changes; RepoStatus.line_totals()), commit_all, push, fetch, pull,
                       unpushed_count (asked right before push/tag), unpushed_range(),
                       local_tag_exists / remote_tag_exists / tag_commit / push_tag / previous_tag /
                       commit_subjects (Make release),
@@ -294,10 +297,11 @@ repo_card.py          RepoCard (one per repo): header (collapse, name, branch â†
                       message entry + âœ¨ button (Ctrl+Space in the box; set_suggest_visible(): only with message_command; set_message()) (Up/Down = message history, Ctrl+Enter = commit + push or just push, Escape / release_message() unfocuses it,
                       also after a commit) + main button: Commit while there are changes, else
                       Push (N) (primary_button() decides; busy = same label, disabled), busy text over the message box, info line (hints), CHANGES header with
-                      Discard all, FileRow list (status letter, name, folder, Discard, right-click context menu). update_files() keeps rows by path
+                      Discard all and the repo's +added -deleted line totals, FileRow list (status letter, name, folder,
+                      +added -deleted lines (stat_texts()), Discard, right-click context menu). update_files() keeps rows by path
                       (FileRow.set_change() updates them in place, pack_moves() repacks only reordered ones), so live edits
                       don't rebuild the list and the sidebar keeps its scroll position. update_status() skips unchanged statuses.
-                      is_repo_clean() (used by Collapse clean). CardHandler protocol = what the card asks App to do.
+                      is_repo_clean() (used by Collapse clean). badge_hint() (collapsed badge tooltip, with the line totals). CardHandler protocol = what the card asks App to do.
 diff_pane.py          DiffPane: the controller of the right pane, made of a DiffToolbar and a DiffView.
                       DiffTarget = file shown. Position 0 = working copy, 1..N = commits from the file
                       history. load() runs in the background, render() hands the doc to the view and
@@ -358,7 +362,8 @@ test_diff_layout.py   Render arguments, gutter_label(), wrapped_line_view(), cha
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove repo text,
                       restore_defaults_text(), the starter file, insert_settings_text(), top_level_keys(),
                       guess_projects_folder().
-test_git.py           status_letter(), parse_status_v2(), web_url(), parse_commit_files(), and
+test_git.py           status_letter(), parse_status_v2(), parse_numstat(), count_file_lines(), line counts of
+                      get_status() (edits, staged, deleted, renamed, no commits yet), web_url(), parse_commit_files(), and
                       get_status() / file_history() / unpushed_commits() / recent_activity() on a real temporary repo
                       (repo fixture), parse_activity_log(), parse_recent_tags(), the release tag helpers,
                       branch listing / switch / create / rename / delete info / delete + restore.
@@ -371,6 +376,7 @@ test_release.py       detect_version() for every version file, tag_for_version()
                       notes_from_subjects(), describe_check().
 test_confirms.py      Confirmation texts that depend on the repo state (push, discard all, rename / delete branch).
 test_repo_card.py     primary_button(): Commit / Push (N) / Publish / disabled. pack_moves() (file row reordering).
+                      stat_texts(), badge_hint().
 test_minimap.py       drag_fraction() (pinned at the bottom), line_shape().
 test_unpushed_dialog.py  list_lines() and summary_text() of the unpushed commits dialog.
 test_images.py        is_image_path(), fit_size(), decode_image() (PNG, JPEG, animated GIF, broken), captions,

@@ -5,10 +5,12 @@ from __future__ import annotations
 from gitesh.git import FileChange, RepoStatus
 from gitesh.widgets.repo_card import (
     PrimaryButton,
+    badge_hint,
     can_push,
     is_repo_clean,
     pack_moves,
     primary_button,
+    stat_texts,
 )
 
 CHANGE = FileChange("a.py", "M")
@@ -112,3 +114,16 @@ def test_pack_moves_reaches_any_order() -> None:
 
     for current, wanted in cases:
         assert apply_moves(current, wanted) == wanted
+
+
+def test_stat_texts_hide_zero_and_unknown_sides() -> None:
+    assert stat_texts(12, 3) == ("+12", "-3")
+    assert stat_texts(5, 0) == ("+5", "")
+    assert stat_texts(0, 7) == ("", "-7")
+    assert stat_texts(None, None) == ("", "")
+
+
+def test_badge_hint_adds_the_line_totals() -> None:
+    files = [FileChange("a.py", "M", added=4, deleted=1), FileChange("b.png", "M")]
+    assert badge_hint(status(files=files)) == "2 changed files  ·  +4 -1"
+    assert badge_hint(status(files=[FileChange("b.png", "M")])) == "1 changed file"

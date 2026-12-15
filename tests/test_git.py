@@ -148,6 +148,79 @@ def test_ahead_count_without_upstream(
     assert (status.upstream, status.ahead) == (None, 0)
 
 
+# `git diff --numstat -z` output: a text file, a binary file and a rename.
+NUMSTAT = "3\t1\tsrc/a.py\0-\t-\tlogo.png\x002\t0\t\0old name.py\0new name.py\0"
+
+
+def test_parse_numstat() -> None:
+    assert git.parse_numstat(NUMSTAT) == {
+        "src/a.py": (3, 1),
+        "logo.png": (None, None),
+        "new name.py": (2, 0),
+    }
+
+    assert git.parse_numstat("") == {}
+
+
+def test_count_file_lines(tmp_path: Path) -> None:
+    (tmp_path / "text").write_bytes(b"one\ntwo\nthree")
+    (tmp_path / "empty").write_bytes(b"")
+    (tmp_path / "binary").write_bytes(b"\x89PNG\0\n\n")
+    assert git.count_file_lines(tmp_path / "text") == 3
+    assert git.count_file_lines(tmp_path / "empty") == 0
+    assert git.count_file_lines(tmp_path / "binary") is None
+    assert git.count_file_lines(tmp_path / "missing") is None
+
+
+def line_counts(repo: Path) -> dict[str, tuple[int | None, int | None]]:
+    """The (added, deleted) lines get_status() reports, by path."""
+    status = git.get_status(str(repo))
+    return {change.path: (change.added, change.deleted) for change in status.files}
+
+
+def test_get_status_line_counts(repo: Path) -> None:
+    (repo / "a.txt").write_text("one\nTWO\nthree\n")
+    (repo / "b.txt").write_text("new\nfile\n")
+    (repo / "c.bin").write_bytes(b"\0\1\2")
+    status = git.get_status(str(repo))
+
+    assert line_counts(repo) == {
+        "a.txt": (2, 1),
+        "b.txt": (2, 0),
+        "c.bin": (None, None),
+    }
+
+    assert status.line_totals() == (4, 1)
+
+    # An edit is counted again, although the list of changed files is the same.
+    (repo / "a.txt").write_text("one\n")
+    assert line_counts(repo)["a.txt"] == (0, 1)
+
+    # Staging doesn't change the comparison with HEAD, and a deleted file loses all its lines.
+    run(repo, "add", "b.txt")
+    (repo / "a.txt").unlink()
+
+    assert line_counts(repo) == {
+        "a.txt": (0, 2),
+        "b.txt": (2, 0),
+        "c.bin": (None, None),
+    }
+
+
+def test_get_status_line_counts_before_the_first_commit(tmp_path: Path) -> None:
+    run(tmp_path, "init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("one\ntwo\n")
+    (tmp_path / "b.txt").write_text("three\n")
+    run(tmp_path, "add", "a.txt")
+    assert line_counts(tmp_path) == {"a.txt": (2, 0), "b.txt": (1, 0)}
+
+
+def test_get_status_line_counts_of_a_rename(repo: Path) -> None:
+    run(repo, "mv", "a.txt", "renamed.txt")
+    (repo / "renamed.txt").write_text("one\ntwo\nthree\n")
+    assert line_counts(repo) == {"renamed.txt": (1, 0)}
+
+
 def test_get_status_missing_folder(tmp_path: Path) -> None:
     assert git.get_status(str(tmp_path / "nope")).error == "Folder not found"
 

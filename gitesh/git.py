@@ -29,6 +29,20 @@ PATH_CHUNK = 200
 ahead_cache: dict[str, tuple[tuple[str, str], int]] = {}
 ahead_cache_lock = threading.Lock()
 
+# Untracked files are read to count their lines: bigger ones get no counts.
+MAX_COUNT_BYTES = 2_000_000
+
+# Like git, a file with a NUL byte in its first bytes is taken as binary.
+BINARY_CHECK_BYTES = 8000
+
+# (added, deleted) lines of a file, None for the counts that aren't known (binary files).
+type LineCounts = tuple[int | None, int | None]
+
+# Line counts of the changed files, per repo: (HEAD sha + the files' state keys, counts by path).
+# Counting diffs every changed file, so it only runs again when one of them (or HEAD) changes.
+line_counts_cache: dict[str, tuple[tuple[object, ...], dict[str, LineCounts]]] = {}
+line_counts_lock = threading.Lock()
+
 
 class GitError(Exception):
     """A git command failed. Holds the arguments and git's output."""
@@ -50,7 +64,8 @@ class FileChange:
 
     status is one letter: M modified, A added, D deleted, R renamed,
     U untracked, C conflict. mtime_ns/size let the UI notice edits to a
-    file whose status letter didn't change.
+    file whose status letter didn't change. added/deleted are the changed
+    line counts against HEAD (None when unknown: binary or very large files).
     """
 
     path: str
@@ -58,6 +73,8 @@ class FileChange:
     orig_path: str | None = None
     mtime_ns: int = 0
     size: int = -1
+    added: int | None = None
+    deleted: int | None = None
 
     def state_key(self) -> tuple[object, ...]:
         """Everything that, when changed, means the diff must be reloaded."""
@@ -88,6 +105,12 @@ class RepoStatus:
                 return change
 
         return None
+
+    def line_totals(self) -> tuple[int, int]:
+        """Added and deleted lines of every changed file (files without counts add nothing)."""
+        added = sum(change.added or 0 for change in self.files)
+        deleted = sum(change.deleted or 0 for change in self.files)
+        return added, deleted
 
 
 @dataclass
@@ -292,7 +315,111 @@ def get_status(repo: str) -> RepoStatus:
         except OSError:
             pass
 
+    fill_line_counts(repo, status)
     return status
+
+
+def parse_numstat(raw: str) -> dict[str, LineCounts]:
+    """Parse `git diff --numstat -z` output into (added, deleted) by path.
+
+    Every entry ends with a NUL ("added\\tdeleted\\tpath"). Renames leave the
+    path empty and follow with two more NUL-ended entries, the old path and the
+    new one: they're stored under the new path. Binary files have "-" counts.
+    """
+    counts: dict[str, LineCounts] = {}
+    tokens = raw.split("\0")
+    index = 0
+
+    while index < len(tokens):
+        parts = tokens[index].split("\t", 2)
+        index += 1
+
+        if len(parts) < 3:
+            continue
+
+        path = parts[2]
+
+        if not path:
+            if index + 1 >= len(tokens):
+                break
+
+            path = tokens[index + 1]
+            index += 2
+
+        counts[path] = (parse_numstat_count(parts[0]), parse_numstat_count(parts[1]))
+
+    return counts
+
+
+def count_file_lines(path: Path) -> int | None:
+    """Lines of a file as git counts them, or None when binary, too large or unreadable."""
+    try:
+        # Git stores a link as one line: its target.
+        if path.is_symlink():
+            return 1
+
+        if path.stat().st_size > MAX_COUNT_BYTES:
+            return None
+
+        data = path.read_bytes()
+    except OSError:
+        return None
+
+    if b"\0" in data[:BINARY_CHECK_BYTES]:
+        return None
+
+    # A last line without a newline at its end is still a line.
+    return data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
+
+
+def working_line_counts(repo: str, status: RepoStatus) -> dict[str, LineCounts]:
+    """Added / deleted lines of every changed file against HEAD, by path.
+
+    Tracked files come from one `git diff --numstat` (the same comparison the
+    diff view shows). Untracked files aren't in it: all their lines are added.
+    """
+    counts: dict[str, LineCounts] = {}
+
+    if any(change.status != "U" for change in status.files):
+        base = "HEAD" if status.has_head else EMPTY_TREE
+        args = ["diff", "--no-ext-diff", "-M", "--numstat", "-z", base]
+        counts = parse_numstat(run_git(repo, args, optional_locks=False))
+
+    for change in status.files:
+        if change.status == "U":
+            lines = count_file_lines(Path(repo) / change.path)
+            counts[change.path] = (lines, None if lines is None else 0)
+
+    return counts
+
+
+def fill_line_counts(repo: str, status: RepoStatus) -> None:
+    """Set added / deleted on the changed files, counting only when something changed.
+
+    The files' state keys (status, mtime, size) and HEAD tell whether the last
+    counts still hold, so a poll that finds nothing new costs no extra git call.
+    """
+    if not status.files:
+        return
+
+    key = (status.head, *(change.state_key() for change in status.files))
+
+    with line_counts_lock:
+        cached = line_counts_cache.get(repo)
+
+    if cached is not None and cached[0] == key:
+        counts = cached[1]
+    else:
+        try:
+            counts = working_line_counts(repo, status)
+        except GitError:
+            return
+
+        with line_counts_lock:
+            line_counts_cache[repo] = (key, counts)
+
+    for change in status.files:
+        change.added, change.deleted = counts.get(change.path, (None, None))
 
 
 def unpublished_count(repo: str, head: str) -> int:

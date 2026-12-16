@@ -148,6 +148,76 @@ def test_ahead_count_without_upstream(
     assert (status.upstream, status.ahead) == (None, 0)
 
 
+def test_unpushed_commits_on_a_branch_that_is_not_checked_out(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """A branch committed to and then left (back on main) is still reported."""
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    assert git.get_status(str(repo)).unpushed_branches == []
+
+    # A branch at a pushed commit has nothing of its own to upload.
+    run(repo, "switch", "-q", "-c", "feature")
+    run(repo, "switch", "-q", "main")
+    assert git.get_status(str(repo)).unpushed_branches == []
+
+    run(repo, "switch", "-q", "feature")
+    run(repo, "commit", "-q", "--allow-empty", "-m", "Work")
+    status = git.get_status(str(repo))
+    assert (status.ahead, status.unpushed_branches) == (1, [])
+
+    run(repo, "switch", "-q", "main")
+    status = git.get_status(str(repo))
+    assert (status.ahead, status.unpushed_branches) == (0, ["feature"])
+
+    run(repo, "push", "-q", "origin", "feature")
+    assert git.get_status(str(repo)).unpushed_branches == []
+
+
+def test_push_branch_that_is_not_checked_out(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """A branch is published, then pushed again, while main stays checked out."""
+    remote = tmp_path_factory.mktemp("remote")
+    run(remote, "init", "-q", "--bare")
+    run(repo, "remote", "add", "origin", str(remote))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    run(repo, "switch", "-q", "-c", "feature")
+    run(repo, "commit", "-q", "--allow-empty", "-m", "Work")
+    run(repo, "switch", "-q", "main")
+    path = str(repo)
+    feature = branch_names(path)["feature"]
+    assert git.branch_push_target(path, feature) == ("origin", "feature", True)
+    assert git.branch_unpushed_count(path, feature) == 1
+    git.push_branch(path, feature)
+
+    # Published and tracked, with main still checked out.
+    feature = branch_names(path)["feature"]
+    assert (feature.upstream, feature.track) == ("origin/feature", "")
+    assert git.branch_unpushed_count(path, feature) == 0
+    assert git.get_status(path).branch == "main"
+    assert git.get_status(path).unpushed_branches == []
+
+    run(repo, "switch", "-q", "feature")
+    run(repo, "commit", "-q", "--allow-empty", "-m", "More")
+    run(repo, "switch", "-q", "main")
+    feature = branch_names(path)["feature"]
+    assert git.branch_push_target(path, feature) == ("origin", "feature", False)
+    assert git.branch_unpushed_count(path, feature) == 1
+    git.push_branch(path, feature)
+    assert branch_names(path)["feature"].track == ""
+    url = git.head_commit_web_url(path, "refs/heads/feature")
+    assert url is None or url.endswith(feature.sha)
+
+
+def test_push_target_leaves_a_local_upstream_alone(repo: Path) -> None:
+    run(repo, "remote", "add", "origin", "https://example.com/r.git")
+    branch = git.Branch("topic", upstream="main", upstream_remote=".")
+    assert git.branch_push_target(str(repo), branch) == ("origin", "topic", False)
+
+
 # `git diff --numstat -z` output: a text file, a binary file and a rename.
 NUMSTAT = "3\t1\tsrc/a.py\0-\t-\tlogo.png\x002\t0\t\0old name.py\0new name.py\0"
 

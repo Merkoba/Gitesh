@@ -34,6 +34,12 @@ from gitesh.widgets.common import (
 # Rendering thousands of rows would make the pane sluggish.
 MAX_FILES_SHOWN = 300
 
+# Most branch names spelled out by the "other branches have unpushed commits" hint.
+MAX_BRANCHES_NAMED = 3
+
+# Pixels kept free at the right of the info line when wrapping it (the label's own padding).
+INFO_WRAP_MARGIN = 4
+
 # How long an operation runs before its busy text covers the message box. Quick
 # ones (a local commit) finish first, so the text doesn't flash for a split second.
 BUSY_OVERLAY_DELAY_MS = 500
@@ -52,7 +58,7 @@ class CardHandler(Protocol):
 
     def on_tag(self, repo_path: str) -> None: ...
 
-    def on_branches(self, repo_path: str) -> None: ...
+    def on_branches(self, repo_path: str, select: str | None = None) -> None: ...
 
     def on_refresh(self, repo_path: str) -> None: ...
 
@@ -101,7 +107,34 @@ def is_repo_clean(status: RepoStatus | None) -> bool:
         and not status.files
         and status.ahead == 0
         and status.behind == 0
+        and not status.unpushed_branches
     )
+
+
+def other_branches_hint(names: list[str]) -> str:
+    """Info line for branches that aren't checked out but hold unpushed commits ("" for none)."""
+    if not names:
+        return ""
+
+    if len(names) == 1:
+        return f"{names[0]} has unpushed commits. Click to see it in the branches."
+
+    shown = ", ".join(names[:MAX_BRANCHES_NAMED])
+    more = len(names) - MAX_BRANCHES_NAMED
+    listed = f"{shown} and {more} more" if more > 0 else shown
+    return f"{len(names)} other branches have unpushed commits: {listed}."
+
+
+def has_push(status: RepoStatus | None) -> bool:
+    """Whether a push would upload something: unpushed commits, or a new branch to publish.
+
+    A new branch with no commits of its own yet (made from one already on the
+    remote) can still be published, so it exists there and tracks it.
+    """
+    if status is None or not can_push(status):
+        return False
+
+    return status.ahead > 0 or (status.upstream is None and status.has_head)
 
 
 def primary_button(status: RepoStatus | None, busy: bool) -> PrimaryButton:
@@ -126,18 +159,13 @@ def idle_button(status: RepoStatus | None) -> PrimaryButton:
     if status.files:
         return PrimaryButton("Commit", "commit")
 
-    if not can_push(status):
+    if not has_push(status):
         return PrimaryButton("Push", None)
 
     if status.ahead > 0:
         return PrimaryButton(f"Push ({status.ahead})", "push")
 
-    # A new branch with no commits of its own yet (made from one already on the
-    # remote) can still be published, so it exists there and tracks it.
-    if status.upstream is None and status.has_head:
-        return PrimaryButton("Publish", "push")
-
-    return PrimaryButton("Push", None)
+    return PrimaryButton("Publish", "push")
 
 
 def split_path(path: str) -> tuple[str, str]:
@@ -346,6 +374,11 @@ class RepoCard(tk.Frame):
         self.entry = entry
         self.handler = handler
         self.status: RepoStatus | None = None
+
+        # Branch the info line links to (it's the "other branches" hint then), and the line's color.
+        self.info_branch: str | None = None
+        self.info_color = Colors.text_dim
+
         self.primary = PrimaryButton("Commit", None)
         self.collapsed = False
         self.dragging = False
@@ -553,6 +586,19 @@ class RepoCard(tk.Frame):
         )
 
         self.info_label.grid(row=1, column=0, sticky="ew", pady=(6, 0))
+
+        # Wrap the line at the card's width instead of clipping it. A little less than
+        # the label's width, so the wrapped text never asks for more room than it has.
+        self.info_label.bind(
+            "<Configure>",
+            lambda event: self.info_label.configure(
+                wraplength=max(event.width - INFO_WRAP_MARGIN, 1)
+            ),
+        )
+
+        self.info_label.bind("<Button-1>", lambda _event: self.click_info())
+        self.info_label.bind("<Enter>", lambda _event: self.hover_info(True))
+        self.info_label.bind("<Leave>", lambda _event: self.hover_info(False))
         self.changes_header = tk.Frame(self.body, bg=Colors.card)
         self.changes_header.grid(row=2, column=0, sticky="ew", pady=(10, 4))
 
@@ -716,6 +762,7 @@ class RepoCard(tk.Frame):
         status = self.status
         text = ""
         color = Colors.text_dim
+        branch: str | None = None
 
         if status is None:
             text = "Loading…"
@@ -735,13 +782,30 @@ class RepoCard(tk.Frame):
         elif status.upstream is None:
             action = "Publish" if status.ahead == 0 else "Push"
             text = f"Branch not published yet. {action} will set the upstream."
+        elif status.unpushed_branches:
+            # This hint is a link: a click opens the branch picker on the first branch.
+            text = other_branches_hint(status.unpushed_branches)
+            branch = status.unpushed_branches[0]
 
-        self.info_label.configure(text=text, fg=color)
+        self.info_branch = branch
+        self.info_color = color
+        cursor = "hand2" if branch else ""
+        self.info_label.configure(text=text, fg=color, cursor=cursor)
 
         if text:
             self.info_label.grid()
         else:
             self.info_label.grid_remove()
+
+    def click_info(self) -> None:
+        """A click on the "other branches have unpushed commits" hint opens the picker on that branch."""
+        if self.info_branch is not None:
+            self.handler.on_branches(self.entry.path, self.info_branch)
+
+    def hover_info(self, inside: bool) -> None:
+        """Brighten the info line under the pointer while it's a link."""
+        bright = inside and self.info_branch is not None
+        self.info_label.configure(fg=Colors.text if bright else self.info_color)
 
     def update_badge(self) -> None:
         """Show the number of changed files next to the branch while the card is collapsed."""

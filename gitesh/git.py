@@ -30,6 +30,10 @@ PATH_CHUNK = 200
 ahead_cache: dict[str, tuple[tuple[str, str], int]] = {}
 ahead_cache_lock = threading.Lock()
 
+# Other branches with unpushed commits, per repo: ((HEAD sha, branch tips), names).
+# Like the ahead count, only looked up again when a local or remote branch moves.
+unpushed_branches_cache: dict[str, tuple[tuple[str, str], list[str]]] = {}
+
 # Untracked files are read to count their lines: bigger ones get no counts.
 MAX_COUNT_BYTES = 2_000_000
 
@@ -95,6 +99,9 @@ class RepoStatus:
 
     # Sha of HEAD ("" before the first commit).
     head: str = ""
+
+    # Local branches, other than the checked out one, with commits that no remote branch has.
+    unpushed_branches: list[str] = field(default_factory=list)
 
     files: list[FileChange] = field(default_factory=list)
     error: str | None = None
@@ -305,6 +312,11 @@ def get_status(repo: str) -> RepoStatus:
 
             if status.has_remote and status.has_head:
                 status.ahead = unpublished_count(repo, status.head)
+
+        if status.has_remote and status.has_head:
+            status.unpushed_branches = other_unpushed_branches(
+                repo, status.branch, status.head
+            )
     except (GitError, ValueError):
         pass
 
@@ -457,6 +469,53 @@ def unpublished_count(repo: str, head: str) -> int:
     return value
 
 
+def other_unpushed_branches(repo: str, current: str, head: str) -> list[str]:
+    """Local branches, other than the checked out one, with commits that no remote branch has.
+
+    Work committed on a branch that isn't checked out (made by a tool, or left behind
+    after switching back) is invisible otherwise: the card only shows the current
+    branch, and Push only uploads that one. Cached until a branch or HEAD moves.
+    """
+    tips = run_git(
+        repo,
+        [
+            "for-each-ref",
+            "--format=%(objectname) %(refname)",
+            "refs/heads",
+            "refs/remotes",
+        ],
+        optional_locks=False,
+    )
+
+    key = (head, tips)
+
+    with ahead_cache_lock:
+        cached = unpushed_branches_cache.get(repo)
+
+    if cached is not None and cached[0] == key:
+        return cached[1]
+
+    # A branch is unpushed when its tip is among the commits no remote branch reaches.
+    raw = run_git(
+        repo, ["rev-list", "--branches", "--not", "--remotes"], optional_locks=False
+    )
+
+    unpushed = set(raw.split())
+    names: list[str] = []
+
+    for line in tips.splitlines():
+        sha, _, ref = line.partition(" ")
+        name = ref.removeprefix("refs/heads/")
+
+        if name != ref and name != current and sha in unpushed:
+            names.append(name)
+
+    with ahead_cache_lock:
+        unpushed_branches_cache[repo] = (key, names)
+
+    return names
+
+
 def repo_toplevel(path: str) -> str | None:
     """Return the repository root containing path, or None if not a repo."""
     try:
@@ -529,14 +588,14 @@ def remote_web_url(repo: str) -> str:
     return page
 
 
-def head_commit_web_url(repo: str) -> str | None:
-    """Web page of the HEAD commit on the preferred remote, or None if there is none.
+def head_commit_web_url(repo: str, ref: str = "HEAD") -> str | None:
+    """Web page of the HEAD commit (or ref's) on the preferred remote, or None if there is none.
 
     Uses the /commit/<sha> path, which GitHub, Gitea/Forgejo and Codeberg serve
     directly and GitLab redirects to its /-/commit/<sha> page.
     """
     try:
-        sha = run_git(repo, ["rev-parse", "HEAD"]).strip()
+        sha = run_git(repo, ["rev-parse", "--verify", f"{ref}^{{commit}}"]).strip()
         return f"{remote_web_url(repo)}/commit/{sha}"
     except GitError:
         return None
@@ -901,6 +960,47 @@ def push(repo: str, has_upstream: bool) -> None:
             ["push", "-u", preferred_remote(repo), "HEAD"],
             timeout=NETWORK_TIMEOUT,
         )
+
+
+def branch_push_target(repo: str, branch: Branch) -> tuple[str, str, bool]:
+    """Where a local branch is pushed: (remote, branch name there, set the upstream).
+
+    A published branch goes to the remote branch it tracks. Any other goes to the
+    preferred remote under its own name and starts tracking it, except when it
+    tracks another local branch (remote "."): that setup is left alone.
+    """
+    published = branch.published_as()
+
+    if published is not None:
+        remote = branch.upstream_remote
+        return remote, published.removeprefix(f"{remote}/"), False
+
+    return preferred_remote(repo), branch.name, branch.upstream_remote != "."
+
+
+def push_branch(repo: str, branch: Branch) -> None:
+    """Push a local branch, which doesn't have to be the one checked out."""
+    remote, name, track = branch_push_target(repo, branch)
+    refspec = f"refs/heads/{branch.name}:refs/heads/{name}"
+    args = ["push", "-u", remote, refspec] if track else ["push", remote, refspec]
+    run_git(repo, args, timeout=NETWORK_TIMEOUT)
+
+
+def branch_unpushed_count(repo: str, branch: Branch) -> int:
+    """Commits of a local branch that its remote branch (or, unpublished, any remote branch) lacks."""
+    ref = f"refs/heads/{branch.name}"
+    published = branch.published_as()
+
+    revisions = (
+        [f"refs/remotes/{published}..{ref}"]
+        if published is not None
+        else [ref, "--not", "--remotes"]
+    )
+
+    try:
+        return int(run_git(repo, ["rev-list", "--count", *revisions]).strip() or 0)
+    except (GitError, ValueError):
+        return 0
 
 
 def fetch(repo: str) -> None:

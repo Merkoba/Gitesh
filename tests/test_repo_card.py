@@ -7,7 +7,9 @@ from gitesh.widgets.repo_card import (
     PrimaryButton,
     badge_hint,
     can_push,
+    has_push,
     is_repo_clean,
+    other_branches_hint,
     pack_moves,
     primary_button,
     stat_texts,
@@ -74,6 +76,7 @@ def test_is_repo_clean() -> None:
     assert not is_repo_clean(None)
     assert not is_repo_clean(status(error="Folder not found"))
     assert not is_repo_clean(status(files=[CHANGE]))
+    assert not is_repo_clean(status(unpushed_branches=["feature"]))
     assert not is_repo_clean(status(ahead=1))
     assert not is_repo_clean(status(behind=1))
 
@@ -127,3 +130,24 @@ def test_badge_hint_adds_the_line_totals() -> None:
     files = [FileChange("a.py", "M", added=4, deleted=1), FileChange("b.png", "M")]
     assert badge_hint(status(files=files)) == "2 changed files  ·  +4 -1"
     assert badge_hint(status(files=[FileChange("b.png", "M")])) == "1 changed file"
+
+
+def test_other_branches_hint() -> None:
+    assert other_branches_hint([]) == ""
+    one = "feature has unpushed commits. Click to see it in the branches."
+    assert other_branches_hint(["feature"]) == one
+    two = "2 other branches have unpushed commits: a, b."
+    assert other_branches_hint(["a", "b"]) == two
+    many = "5 other branches have unpushed commits: a, b, c and 2 more."
+    assert other_branches_hint(["a", "b", "c", "d", "e"]) == many
+
+
+def test_has_push_matches_the_button() -> None:
+    # The ⋯ menu's Push follows this, so it's off when a push would upload nothing.
+    assert not has_push(status())
+    assert not has_push(None)
+    assert has_push(status(ahead=1))
+    assert has_push(status(ahead=1, files=[CHANGE]))
+    assert has_push(status(upstream=None))
+    assert not has_push(status(upstream=None, has_remote=False))
+    assert not has_push(status(ahead=1, branch="(detached)"))

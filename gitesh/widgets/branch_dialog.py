@@ -1,4 +1,4 @@
-"""The branch picker: switch, create, rename, delete or merge a repository's branches.
+"""The branch picker: switch, create, rename, delete, merge or push a repository's branches.
 
 A filter box over a list of branches, like VS Code's. Typing filters the list;
 a name that isn't a branch yet gets a "Create branch" row. Up/Down move the
@@ -16,6 +16,7 @@ from gitesh.branches import (
     PickerRow,
     can_delete,
     can_merge,
+    can_push,
     can_rename,
     default_selection,
     picker_rows,
@@ -56,10 +57,19 @@ class BranchDialog(Modal):
     """The picker. After show(), choice holds what was picked (None if closed)."""
 
     def __init__(
-        self, parent: tk.Misc, repo_name: str, info: BranchList, changed_files: int
+        self,
+        parent: tk.Misc,
+        repo_name: str,
+        info: BranchList,
+        changed_files: int,
+        select: str | None = None,
     ) -> None:
         super().__init__(parent, f"{repo_name}: branches", resizable=True)
         self.info = info
+
+        # Branch to start on (the picker was opened for it), used by the first listing only.
+        self.preferred = select
+
         self.choice: BranchChoice | None = None
         self.rows: list[PickerRow] = []
         self.selected: int | None = None
@@ -132,6 +142,17 @@ class BranchDialog(Modal):
         )
 
         self.merge_button.pack(side="left", padx=(8, 0))
+
+        self.push_button = FlatButton(
+            buttons,
+            "Push",
+            lambda: self.pick("push"),
+            padx=16,
+            pady=6,
+            tooltip="Push the selected branch without switching to it",
+        )
+
+        self.push_button.pack(side="left", padx=(8, 0))
 
         # Switching carries uncommitted changes along, which is worth saying up front.
         hint = (
@@ -224,7 +245,8 @@ class BranchDialog(Modal):
 
         text.configure(state="disabled")
         text.set_clickable(range(1, len(self.rows) + 1))
-        self.select(default_selection(self.rows))
+        self.select(default_selection(self.rows, self.preferred))
+        self.preferred = None
 
     def row_parts(self, row: PickerRow) -> tuple[str, ...]:
         """The (text, tag, text, tag...) arguments to insert one row."""
@@ -266,6 +288,7 @@ class BranchDialog(Modal):
         self.rename_button.set_enabled(can_rename(row))
         self.delete_button.set_enabled(can_delete(row))
         self.merge_button.set_enabled(can_merge(row))
+        self.push_button.set_enabled(can_push(row))
 
     def selected_row(self) -> PickerRow | None:
         if self.selected is None or self.selected >= len(self.rows):
@@ -313,7 +336,7 @@ class BranchDialog(Modal):
         self.finish(BranchChoice(action, row.name, row.branch))
 
     def pick(self, action: str) -> None:
-        """Rename… / Delete… / Merge…: close and let the caller confirm."""
+        """Rename… / Delete… / Merge… / Push: close and let the caller confirm."""
         row = self.selected_row()
 
         if row is None or row.branch is None:
@@ -325,6 +348,8 @@ class BranchDialog(Modal):
             self.finish(BranchChoice("delete", row.name, row.branch))
         elif action == "merge" and can_merge(row):
             self.finish(BranchChoice("merge", row.name, row.branch))
+        elif action == "push" and can_push(row):
+            self.finish(BranchChoice("push", row.name, row.branch))
 
     def finish(self, choice: BranchChoice) -> None:
         self.choice = choice
@@ -332,9 +357,16 @@ class BranchDialog(Modal):
 
 
 def ask_branch(
-    parent: tk.Misc, repo_name: str, info: BranchList, changed_files: int
+    parent: tk.Misc,
+    repo_name: str,
+    info: BranchList,
+    changed_files: int,
+    select: str | None = None,
 ) -> BranchChoice | None:
-    """Show the branch picker and return what was picked, or None if it was closed."""
-    dialog = BranchDialog(parent, repo_name, info, changed_files)
+    """Show the branch picker and return what was picked, or None if it was closed.
+
+    select names the local branch to start on, instead of the usual first row.
+    """
+    dialog = BranchDialog(parent, repo_name, info, changed_files, select)
     dialog.show()
     return dialog.choice

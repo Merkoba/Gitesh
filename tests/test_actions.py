@@ -12,7 +12,7 @@ import pytest
 
 from gitesh import actions as actions_module
 from gitesh import git, github
-from gitesh.actions import RepoActions
+from gitesh.actions import RepoActions, push_outcome
 from gitesh.branches import BranchChoice
 from gitesh.git import CommittedFile, FileChange, RepoStatus, UnpushedCommit
 from gitesh.github import ReleaseRequest
@@ -110,6 +110,7 @@ class FakeToasts:
 class FakeSettings:
     notify_on_push: bool = False
     push_on_commit: bool = False
+    confirm_push: bool = False
     merge_squash: bool = False
 
 
@@ -579,3 +580,58 @@ def test_merge_branch_with_nothing_to_merge_or_on_main(
     app.repos[path] = FakeState(RepoStatus(branch="same"))
     make_actions(app).merge_branch(path)
     assert app.toasts.shown == [("r: main already has every commit of same", "info")]
+
+
+def test_push_outcome_only_says_pushed_when_something_was() -> None:
+    assert push_outcome("Hue", "main", 2, True) == ("Hue: 2 commits pushed", "success")
+    assert push_outcome("Hue", "new", 0, False) == ("Hue: Branch published", "success")
+
+    # The bug: an up to date branch was reported as "Branch pushed".
+    message, kind = push_outcome("Hue", "main", 0, True)
+    assert message == "Hue: Nothing to push on main, it was already up to date"
+    assert kind == "info"
+
+
+def test_push_outcome_names_a_branch_that_is_not_checked_out() -> None:
+    pushed = push_outcome("Hue", "ui", 1, True, current=False)
+    assert pushed == ("Hue: 1 commit pushed on ui", "success")
+    published = push_outcome("Hue", "ui", 0, False, current=False)
+    assert published == ("Hue: ui published", "success")
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+def test_push_branch_from_the_picker_keeps_the_checkout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    confirmed: bool,
+) -> None:
+    path = branch_repo(tmp_path)
+    remote = tmp_path_factory.mktemp("remote")
+    add_remote = ["git", "remote", "add", "origin", str(remote)]
+    subprocess.run(["git", "init", "-q", "--bare"], cwd=remote, check=True)
+    subprocess.run(add_remote, cwd=path, check=True)
+    asked: list[str] = []
+
+    def confirm(_root: object, spec: Any) -> bool:
+        asked.append(spec.detail)
+        return confirmed
+
+    monkeypatch.setattr(actions_module, "ask_confirm", confirm)
+    app = TagApp()
+    app.settings.confirm_push = True
+    app.repos[path] = FakeState(RepoStatus(branch="main"))
+    branches = {branch.name: branch for branch in git.list_branches(path).branches}
+    choice = BranchChoice("push", "feature", branches["feature"])
+    make_actions(app).run_branch_choice(path, choice, git.BranchList())
+    assert len(asked) == 1
+    assert "feature has no upstream yet" in asked[0]
+    assert git.current_branch(path) == "main"
+    pushed = git.run_git(str(remote), ["branch", "--list", "feature"])
+
+    if confirmed:
+        assert "feature" in pushed
+        assert app.toasts.shown == [("r: 2 commits pushed on feature", "success")]
+    else:
+        assert pushed == ""
+        assert app.toasts.shown == []

@@ -8,7 +8,9 @@ from gitesh.branches import (
     PickerRow,
     branch_name_problem,
     can_delete,
+    ahead_count,
     can_merge,
+    can_push,
     can_rename,
     default_selection,
     picker_rows,
@@ -162,3 +164,46 @@ def test_published_as_needs_a_remote_upstream_that_still_exists() -> None:
     gone = Branch("a", upstream="origin/a", upstream_remote="origin", track="gone")
     assert gone.published_as() is None
     assert Branch("a").published_as() is None
+
+
+def test_default_selection_prefers_the_asked_branch() -> None:
+    rows = picker_rows(INFO, "")
+    assert default_selection(rows, "feature") == 2
+    assert default_selection(rows, "main") == 0
+
+    # Not listed (or only a remote of that name): the usual row.
+    assert default_selection(rows, "gone") == 1
+    assert default_selection(rows, "origin/review") == 1
+
+
+def push_row(**fields: object) -> PickerRow:
+    """A local row for a branch tracking origin/topic, changed by fields."""
+    branch = Branch("topic", upstream="origin/topic", upstream_remote="origin")
+
+    for name, value in fields.items():
+        setattr(branch, name, value)
+
+    return PickerRow("local", branch.name, branch)
+
+
+def test_can_push_needs_something_to_upload() -> None:
+    assert not can_push(push_row())
+    assert not can_push(push_row(track="behind 2"))
+    assert can_push(push_row(track="ahead 1"))
+    assert can_push(push_row(track="ahead 2, behind 1"))
+
+    # Never published, deleted on the remote, or tracking a local branch.
+    assert can_push(push_row(upstream=None, upstream_remote=""))
+    assert can_push(push_row(track="gone"))
+    assert can_push(push_row(upstream="main", upstream_remote="."))
+    assert not can_push(
+        PickerRow("remote", "origin/x", Branch("origin/x", remote=True))
+    )
+    assert not can_push(PickerRow("create", "new"))
+    assert not can_push(None)
+
+
+def test_ahead_count() -> None:
+    assert ahead_count(Branch("a", track="ahead 12, behind 1")) == 12
+    assert ahead_count(Branch("a", track="behind 3")) == 0
+    assert ahead_count(Branch("a", track="gone")) == 0

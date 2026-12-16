@@ -5,6 +5,7 @@ Kept free of Tk so it can be tested; widgets/branch_dialog.py only draws the res
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -14,7 +15,7 @@ from gitesh.git import Branch, BranchList
 FORBIDDEN_CHARACTERS = set("~^:?*[\\")
 
 RowKind = Literal["local", "remote", "create"]
-ChoiceAction = Literal["switch", "create", "rename", "delete", "merge"]
+ChoiceAction = Literal["switch", "create", "rename", "delete", "merge", "push"]
 
 
 @dataclass(frozen=True)
@@ -137,12 +138,19 @@ def picker_rows(info: BranchList, query: str) -> list[PickerRow]:
     return rows
 
 
-def default_selection(rows: list[PickerRow]) -> int | None:
+def default_selection(
+    rows: list[PickerRow], preferred: str | None = None
+) -> int | None:
     """Row selected after the list changes: the first one that isn't the current branch.
 
     Without a filter that's usually the previous branch, to go back and forth. The
     current branch is only selected when it's the only row (Enter can't switch to it).
+    A preferred local branch (the picker was opened for it) wins when it's listed.
     """
+
+    for index, row in enumerate(rows):
+        if preferred is not None and row.kind == "local" and row.name == preferred:
+            return index
 
     for index, row in enumerate(rows):
         if row.branch is None or not row.branch.current:
@@ -210,6 +218,20 @@ def can_delete(row: PickerRow | None) -> bool:
         and row.branch is not None
         and not row.branch.current
     )
+
+
+def ahead_count(branch: Branch) -> int:
+    """Commits a branch is ahead of its upstream, read from git's tracking summary (0 if unknown)."""
+    match = re.search(r"ahead (\d+)", branch.track)
+    return int(match.group(1)) if match else 0
+
+
+def can_push(row: PickerRow | None) -> bool:
+    """Local branches with something to upload: not published yet, or ahead of their remote branch."""
+    if row is None or row.kind != "local" or row.branch is None:
+        return False
+
+    return row.branch.published_as() is None or ahead_count(row.branch) > 0
 
 
 def can_merge(row: PickerRow | None) -> bool:

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gitesh import confirms, editor, git, github, release, suggest
-from gitesh.branches import BranchChoice, branch_name_problem
+from gitesh.branches import BranchChoice, ahead_count, branch_name_problem
 from gitesh.config import (
     SettingsError,
     add_repo_text,
@@ -32,6 +32,7 @@ from gitesh.widgets.dialogs import ask_confirm, ask_confirm_input
 from gitesh.widgets.menus import MenuItem
 from gitesh.widgets.merge_dialog import ask_merge
 from gitesh.widgets.release_dialog import ReleaseDialog
+from gitesh.widgets.repo_card import has_push
 from gitesh.widgets.repo_wizard import RepoWizard
 from gitesh.widgets.unpushed_dialog import show_unpushed
 
@@ -55,6 +56,27 @@ def undo_refusal(name: str, commit: git.LastCommit) -> str | None:
         return f"The last commit of {name} is already pushed. Undoing it would need a force push."
 
     return None
+
+
+def push_outcome(
+    name: str, branch: str, count: int, has_upstream: bool, current: bool = True
+) -> tuple[str, str]:
+    """Toast text and kind after a push that didn't fail.
+
+    A push of a branch that was already up to date uploads nothing: saying "pushed"
+    then would hide that the work is somewhere else (on another branch, say).
+    A branch that isn't the checked out one (current False) is always named.
+    """
+    if count:
+        where = "" if current else f" on {branch}"
+        return f"{name}: {plural(count, 'commit')} pushed{where}", "success"
+
+    if has_upstream:
+        where = f" on {branch}" if branch else ""
+        return f"{name}: Nothing to push{where}, it was already up to date", "info"
+
+    what = "Branch" if current else branch
+    return f"{name}: {what} published", "success"
 
 
 class RepoActions:
@@ -167,14 +189,14 @@ class RepoActions:
 
         def done(result: tuple[int, str | None]) -> None:
             count, commit_url = result
-            pushed = plural(count, "commit") if count else "Branch"
+            branch = status.branch if status is not None else ""
+            message, kind = push_outcome(state.entry.name, branch, count, has_upstream)
 
             on_click = (
                 None if commit_url is None else lambda: self.open_url(commit_url, path)
             )
 
-            message = f"{state.entry.name}: {pushed} pushed"
-            self.app.toasts.show(message, "success", on_click=on_click)
+            self.app.toasts.show(message, kind, on_click=on_click)
             self.notify_push(message, path)
 
         def failed(exc: Exception) -> None:
@@ -302,10 +324,11 @@ class RepoActions:
 
     # ----- Branches -----
 
-    def branches(self, path: str) -> None:
+    def branches(self, path: str, select: str | None = None) -> None:
         """Open the branch picker (⋯ → Branches…, or a click on the card's branch name).
 
         Like the menu item, only for an idle repo with a readable status and a first commit.
+        select is the branch to start on (a click on the card's "unpushed commits" hint).
         """
 
         state = self.state(path)
@@ -332,7 +355,7 @@ class RepoActions:
                 return
 
             try:
-                choice = ask_branch(self.app.root, name, info, changed)
+                choice = ask_branch(self.app.root, name, info, changed, select)
             finally:
                 self.branch_pickers.discard(path)
 
@@ -371,6 +394,58 @@ class RepoActions:
             self.delete_branch(path, choice.name)
         elif choice.action == "merge":
             self.merge_branch(path, choice.name)
+        elif choice.action == "push" and branch is not None:
+            self.push_branch(path, branch)
+
+    def push_branch(self, path: str, branch: git.Branch) -> None:
+        """Push a branch picked in the branch picker, without switching to it.
+
+        The checked out branch goes through push(), like the card's button. Asks first
+        when the confirm_push setting is on.
+        """
+        if branch.current:
+            self.push(path)
+            return
+
+        state = self.state(path)
+
+        if state is None:
+            return
+
+        repo_name = state.entry.name
+        published = branch.published_as()
+
+        if self.app.settings.confirm_push:
+            spec = confirms.push(repo_name, branch.name, ahead_count(branch), published)
+
+            if not ask_confirm(self.app.root, spec):
+                return
+
+        # The count is taken right before pushing: the picker's list can be a while old.
+        def work() -> tuple[int, str | None]:
+            count = git.branch_unpushed_count(path, branch)
+            git.push_branch(path, branch)
+            ref = f"refs/heads/{branch.name}"
+            return count, git.head_commit_web_url(path, ref)
+
+        def done(result: tuple[int, str | None]) -> None:
+            count, commit_url = result
+
+            message, kind = push_outcome(
+                repo_name, branch.name, count, published is not None, current=False
+            )
+
+            on_click = (
+                None if commit_url is None else lambda: self.open_url(commit_url, path)
+            )
+
+            self.app.toasts.show(message, kind, on_click=on_click)
+            self.notify_push(message, path)
+
+        def failed(exc: Exception) -> None:
+            self.notify_push(f"{repo_name}: Push failed", error_summary(exc))
+
+        self.app.run_repo_task(path, "Pushing…", work, done, "Push failed", failed)
 
     def rename_branch(
         self, path: str, branch: git.Branch, info: git.BranchList
@@ -855,6 +930,8 @@ class RepoActions:
             state is not None and state.status is not None and state.status.has_head
         )
 
+        # Like the card's button: nothing to upload, nothing to click.
+        pushable = state is not None and has_push(state.status)
         batches = self.app.discards.for_repo(path)
 
         undo_items = [
@@ -865,7 +942,11 @@ class RepoActions:
         return [
             MenuItem("Fetch", command=lambda: self.fetch(path), enabled=not busy),
             MenuItem("Pull", command=lambda: self.pull(path), enabled=not busy),
-            MenuItem("Push", command=lambda: self.push(path), enabled=not busy),
+            MenuItem(
+                "Push",
+                command=lambda: self.push(path),
+                enabled=pushable and not busy,
+            ),
             MenuItem(
                 "Branches…",
                 command=lambda: self.branches(path),

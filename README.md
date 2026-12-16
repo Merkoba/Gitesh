@@ -52,6 +52,10 @@ tested.
   branch, unpushed/incoming commit counts and changed files. The panel
   scrolls with the mouse wheel and cards can be collapsed. A collapsed card
   still shows how many files changed (e.g. **● 3**) next to its branch.
+  A card only follows the branch that is checked out, so when another local
+  branch holds commits that aren't on the remote, a line on the card names it.
+  Click that line to open the branch picker on that branch, where **Push**
+  uploads it without switching to it.
 - **Line counts**: each changed file shows its added and deleted lines
   (**+12 -3**, against the last commit), and the CHANGES header shows the
   total of the repository. Binary and very large files have no counts.
@@ -71,7 +75,8 @@ tested.
   pushes by accident. It's disabled when there's nothing to push, no remote,
   or a detached HEAD. The first push of a new branch sets its upstream; a new
   branch with no commits of its own yet shows **Publish** to create it on the remote. Click the "pushed" notification to
-  open the pushed commit on the remote's web page.
+  open the pushed commit on the remote's web page. A push that had nothing
+  to upload says so instead of "pushed".
 - **Message history**: Up/Down in the message box cycle through the
   messages you committed in that repository (kept in
   `commit_history.json` in the state folder). With no history yet, Up
@@ -165,7 +170,8 @@ tested.
 - **⋯ menu**: Fetch, Pull, Push, Branches, Merge branch, Open folder, Open terminal, Open repo
   (the remote's web page, e.g. on GitHub), Copy path, Unpushed commits, Undo last
   commit, Undo discard, Make release, Move (to the top, up, down, to the bottom:
-  reorders the repositories in the panel), Remove from list.
+  reorders the repositories in the panel), Remove from list. Push is disabled
+  when there's nothing to upload, like the button.
 - **Branches** (⋯ menu, or click the branch name on the card): a filter box
   over the repository's branches: the current one, then the ones used most
   recently, then remote branches with no local copy yet. Type to filter,
@@ -180,6 +186,9 @@ tested.
   other branch, remote branch or tag; if so it lists them and you have to type
   the branch name. The notification afterwards can restore the branch.
   **Merge…** opens the merge preview for the selected local branch (see below).
+  **Push** pushes the selected local branch without switching to it (enabled
+  when it isn't published yet or is ahead of its remote branch); the first
+  push publishes it and sets its upstream.
 - **Merge branch** (⋯ menu, or **Merge…** in the branch picker for any local
   branch): merges a branch into the main branch, on your machine, without a
   pull request. The main branch is the remote's default one (or

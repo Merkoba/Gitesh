@@ -82,6 +82,11 @@ tested.
   `commit_history.json` in the state folder). With no history yet, Up
   fills in `Mods` (see `default_commit_message`). Escape, or clicking
   anywhere else, leaves the box.
+- **Filtering files**: start the message box with `>` to filter the card's
+  changed files instead of writing a message: `>card` lists only the paths
+  with "card" in them, and several words must all match (`>widget card`). The
+  count reads matches/total, and Commit is off while filtering. Enter opens
+  the first match, and opening a file or pressing Escape clears the filter.
 - **Suggested messages**: set `message_command` to a program that writes
   commit messages, like [Claude Code](https://claude.com/claude-code)'s
   `claude -p`, and a **✨** button appears next to the commit box (Ctrl+Space

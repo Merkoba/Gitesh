@@ -34,6 +34,9 @@ from gitesh.widgets.common import (
 # Rendering thousands of rows would make the pane sluggish.
 MAX_FILES_SHOWN = 300
 
+# A message box starting with this filters the card's file list instead of being a commit message.
+FILTER_PREFIX = ">"
+
 # Most branch names spelled out by the "other branches have unpushed commits" hint.
 MAX_BRANCHES_NAMED = 3
 
@@ -137,7 +140,9 @@ def has_push(status: RepoStatus | None) -> bool:
     return status.ahead > 0 or (status.upstream is None and status.has_head)
 
 
-def primary_button(status: RepoStatus | None, busy: bool) -> PrimaryButton:
+def primary_button(
+    status: RepoStatus | None, busy: bool, filtering: bool = False
+) -> PrimaryButton:
     """Commit while there are changes, then Push (N) once they're all committed.
 
     A new branch without an upstream and without commits of its own reads Publish.
@@ -146,9 +151,17 @@ def primary_button(status: RepoStatus | None, busy: bool) -> PrimaryButton:
     clicking it after typing a message can't push by accident. While the repo is
     busy it keeps its label and is only disabled: the busy text goes over the
     message box, so the button doesn't jump between labels.
+
+    While the box holds a file filter (filtering), Commit is disabled the same
+    way, so the filter can't become a commit message. Push doesn't read the box,
+    so it stays.
     """
     idle = idle_button(status)
-    return PrimaryButton(idle.text, None) if busy else idle
+
+    if busy or (filtering and idle.action == "commit"):
+        return PrimaryButton(idle.text, None)
+
+    return idle
 
 
 def idle_button(status: RepoStatus | None) -> PrimaryButton:
@@ -173,6 +186,28 @@ def split_path(path: str) -> tuple[str, str]:
     pure = PurePosixPath(path)
     parent = str(pure.parent)
     return pure.name, "" if parent == "." else parent
+
+
+def filter_query(message: str) -> str | None:
+    """The file filter typed in the message box: the text after a leading ">", else None.
+
+    An empty filter (just ">") is still a filter, so it already blocks the commit.
+    """
+    if not message.startswith(FILTER_PREFIX):
+        return None
+
+    return message[len(FILTER_PREFIX) :].strip()
+
+
+def filter_files(files: list[FileChange], query: str) -> list[FileChange]:
+    """The files whose path holds every word of the query, ignoring case (all of them for "")."""
+    words = query.lower().split()
+    return [change for change in files if all(w in change.path.lower() for w in words)]
+
+
+def filter_count_text(matches: int, total: int, filtering: bool) -> str:
+    """The CHANGES pill: the file count, or "matches/total" while filtering."""
+    return f"{matches}/{total}" if filtering else str(total)
 
 
 def stat_texts(added: int | None, deleted: int | None) -> tuple[str, str]:
@@ -391,6 +426,9 @@ class RepoCard(tk.Frame):
         self.history_index = -1
         self.history_draft = ""
 
+        # The file filter typed as ">words" in the message box (None = not filtering).
+        self.filter_text: str | None = None
+
         self.build_header()
         self.build_body()
         self.update_all()
@@ -547,17 +585,26 @@ class RepoCard(tk.Frame):
         self.suggest_visible = False
 
         self.message = PlaceholderEntry(
-            message_row, placeholder="Message (Enter to commit)", focus_ring=False
+            message_row,
+            placeholder="Message or >Filter",
+            focus_ring=False,
         )
 
         self.message.pack(side="left", fill="x", expand=True)
+
+        # Every change of the box's text (typing, history, ✨, clearing) updates
+        # the file filter, so it never goes out of sync with what the box shows.
+        # The variable starts with the box's text, so the placeholder already shown survives.
+        self.message_var = tk.StringVar(self.message, value=self.message.get())
+        self.message.configure(textvariable=self.message_var)
+        self.message_var.trace_add("write", lambda *_args: self.on_message_change())
         self.message.bind("<Return>", self.on_enter_key)
         self.message.bind("<KP_Enter>", self.on_enter_key)
         self.message.bind("<Control-Return>", self.on_control_enter_key)
         self.message.bind("<Control-KP_Enter>", self.on_control_enter_key)
         self.message.bind("<Up>", lambda _event: self.recall_message(1))
         self.message.bind("<Down>", lambda _event: self.recall_message(-1))
-        self.message.bind("<Escape>", lambda _event: self.release_message())
+        self.message.bind("<Escape>", self.on_escape_key)
         self.message.bind("<Control-space>", self.on_suggest_key)
 
         # Busy text ("Pushing…") shown over the message box while the repo is busy,
@@ -736,7 +783,8 @@ class RepoCard(tk.Frame):
         self.suggest_button.set_enabled(idle)
         self.refresh_button.set_enabled(idle)
         self.discard_all_button.set_enabled(idle)
-        self.primary = primary_button(self.status, not idle)
+        filtering = self.filter_text is not None
+        self.primary = primary_button(self.status, not idle, filtering)
         self.primary_button.set_text(self.primary.text)
         self.primary_button.set_enabled(self.primary.action is not None)
         push = self.primary.action == "push"
@@ -831,8 +879,14 @@ class RepoCard(tk.Frame):
         are only repacked when their order changes.
         """
         files = self.status.files if self.status else []
-        shown = files[:MAX_FILES_SHOWN]
-        self.count_label.configure(text=str(len(files)))
+        filtering = self.filter_text is not None
+
+        # The filter runs before the row cap, so it also finds files past MAX_FILES_SHOWN.
+        matches = filter_files(files, self.filter_text) if self.filter_text else files
+
+        shown = matches[:MAX_FILES_SHOWN]
+        count = filter_count_text(len(matches), len(files), filtering)
+        self.count_label.configure(text=count)
         totals = self.status.line_totals() if self.status else (0, 0)
         added, deleted = stat_texts(*totals)
         self.total_added_label.configure(text=added)
@@ -868,10 +922,13 @@ class RepoCard(tk.Frame):
                 row.pack(fill="x", pady=0, before=before)
 
         self.rows = rows
-        hidden = len(files) - len(shown)
+        hidden = len(matches) - len(shown)
 
         if hidden > 0:
             self.more_label.configure(text=f"… and {hidden} more files")
+            self.more_label.grid()
+        elif files and not matches:
+            self.more_label.configure(text="No files match the filter")
             self.more_label.grid()
         else:
             self.more_label.grid_remove()
@@ -888,9 +945,39 @@ class RepoCard(tk.Frame):
             change = self.find_change(path)
 
             if change is not None:
-                self.handler.on_select_file(self.entry.path, change)
+                self.open_file(change)
 
         return select
+
+    def open_file(self, change: FileChange) -> None:
+        """Show a file of this card in the diff pane, clearing the file filter first.
+
+        Cleared before the app moves the focus to the diff pane, so the box
+        shows its placeholder again once it loses the focus.
+        """
+        if self.filter_text is not None:
+            self.message.clear()
+
+        self.handler.on_select_file(self.entry.path, change)
+
+    def on_message_change(self) -> None:
+        """Filter the file rows (and block Commit) while the box starts with FILTER_PREFIX."""
+        query = filter_query(self.message.value())
+
+        if query == self.filter_text:
+            return
+
+        self.filter_text = query
+        self.update_primary()
+        self.update_files()
+
+    def on_escape_key(self, _event: tk.Event[tk.Misc]) -> str:
+        """Escape: drop the file filter (if any) and leave the box."""
+        if self.filter_text is not None:
+            self.message.clear()
+
+        self.release_message()
+        return "break"
 
     def make_discard(self, path: str) -> Callable[[], None]:
         def discard() -> None:
@@ -1005,7 +1092,13 @@ class RepoCard(tk.Frame):
             self.history_index = -1
 
     def recall_message(self, step: int) -> str:
-        """Move through the commit message history (step 1 = older, -1 = newer)."""
+        """Move through the commit message history (step 1 = older, -1 = newer).
+
+        Not while filtering: a recalled message would replace the filter.
+        """
+        if self.filter_text is not None:
+            return "break"
+
         history = self.handler.message_history(self.entry.path)
         current = self.message.value()
 
@@ -1060,6 +1153,18 @@ class RepoCard(tk.Frame):
         self.handler.on_menu(self.entry.path, self.menu_button)
 
     def on_enter_key(self, _event: tk.Event[tk.Misc]) -> str:
+        # While filtering, Enter opens the first matching file instead of committing.
+        if self.filter_text is not None:
+            files = self.status.files if self.status else []
+            matches = filter_files(files, self.filter_text)
+
+            if matches:
+                self.open_file(matches[0])
+            else:
+                self.message.flash_error()
+
+            return "break"
+
         # Enter always commits; the button commits too while there are changes.
         if self.busy_text is None:
             self.handler.on_commit(self.entry.path, self.message.value())
@@ -1079,7 +1184,8 @@ class RepoCard(tk.Frame):
         Like the main button, it only pushes when there's somewhere to push to,
         and with an empty box only when there are commits to push.
         """
-        if self.busy_text is not None:
+        # A filter isn't a message: nothing to commit, and pushing would be a surprise.
+        if self.busy_text is not None or self.filter_text is not None:
             return "break"
 
         message = self.message.value()

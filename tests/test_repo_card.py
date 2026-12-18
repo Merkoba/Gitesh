@@ -1,4 +1,4 @@
-"""The repo card (gitesh/widgets/repo_card.py): its main button and how file rows are reordered."""
+"""The repo card (gitesh/widgets/repo_card.py): its main button, the file filter and how file rows are reordered."""
 
 from __future__ import annotations
 
@@ -7,6 +7,9 @@ from gitesh.widgets.repo_card import (
     PrimaryButton,
     badge_hint,
     can_push,
+    filter_count_text,
+    filter_files,
+    filter_query,
     has_push,
     is_repo_clean,
     other_branches_hint,
@@ -151,3 +154,41 @@ def test_has_push_matches_the_button() -> None:
     assert has_push(status(upstream=None))
     assert not has_push(status(upstream=None, has_remote=False))
     assert not has_push(status(ahead=1, branch="(detached)"))
+
+
+def test_filter_query_needs_the_prefix_at_the_start() -> None:
+    assert filter_query(">card") == "card"
+    assert filter_query(">  widget card ") == "widget card"
+    assert filter_query("Fix the card") is None
+    assert filter_query(" >card") is None
+    assert filter_query("") is None
+
+    # Just ">" is already a filter (showing every file), so Commit is blocked right away.
+    assert filter_query(">") == ""
+
+
+def test_filter_files_matches_every_word_anywhere_in_the_path() -> None:
+    files = [
+        FileChange("gitesh/widgets/repo_card.py", "M"),
+        FileChange("gitesh/app.py", "M"),
+        FileChange("tests/test_repo_card.py", "A"),
+    ]
+
+    paths = [change.path for change in filter_files(files, "CARD widget")]
+    assert paths == ["gitesh/widgets/repo_card.py"]
+    assert len(filter_files(files, "card")) == 2
+    assert filter_files(files, "") == files
+    assert filter_files(files, "nothing") == []
+
+
+def test_filter_count_text() -> None:
+    assert filter_count_text(12, 12, False) == "12"
+    assert filter_count_text(3, 12, True) == "3/12"
+
+
+def test_filtering_blocks_commit_but_not_push() -> None:
+    # The filter text must never end up as a commit message.
+    changes = status(files=[CHANGE])
+    push = PrimaryButton("Push (2)", "push")
+    assert primary_button(changes, False, True) == PrimaryButton("Commit", None)
+    assert primary_button(status(ahead=2), False, True) == push

@@ -6,12 +6,15 @@ from gitesh.git import FileChange, RepoStatus
 from gitesh.widgets.repo_card import (
     PrimaryButton,
     badge_hint,
+    box_to_message,
     can_push,
     filter_count_text,
     filter_files,
     filter_query,
     has_push,
     is_repo_clean,
+    message_placeholder,
+    message_to_box,
     other_branches_hint,
     pack_moves,
     primary_button,
@@ -157,14 +160,34 @@ def test_has_push_matches_the_button() -> None:
 
 
 def test_filter_query_needs_the_prefix_at_the_start() -> None:
-    assert filter_query(">card") == "card"
-    assert filter_query(">  widget card ") == "widget card"
+    assert filter_query("/card") == "card"
+    assert filter_query("/  widget card ") == "widget card"
     assert filter_query("Fix the card") is None
-    assert filter_query(" >card") is None
+    assert filter_query(" /card") is None
     assert filter_query("") is None
 
-    # Just ">" is already a filter (showing every file), so Commit is blocked right away.
-    assert filter_query(">") == ""
+    # Just "/" is already a filter (showing every file), so Commit is blocked right away.
+    assert filter_query("/") == ""
+
+    # A doubled slash escapes it: a message that starts with "/".
+    assert filter_query("//var is now /bin") is None
+    assert filter_query("//") is None
+
+
+def test_doubled_slash_commits_a_single_one() -> None:
+    assert box_to_message("//var is now /bin") == "/var is now /bin"
+    assert box_to_message("var is now /bin") == "var is now /bin"
+    assert box_to_message("/card") == "/card"
+
+
+def test_messages_starting_with_a_slash_go_back_in_escaped() -> None:
+    # Recalled from history (or suggested, or restored after an undo), it must not turn into a filter.
+    assert message_to_box("/var is now /bin") == "//var is now /bin"
+    assert message_to_box("Fix /login") == "Fix /login"
+    assert filter_query(message_to_box("/login redirects")) is None
+
+    for message in ["/a", "//b", "c", ""]:
+        assert box_to_message(message_to_box(message)) == message
 
 
 def test_filter_files_matches_every_word_anywhere_in_the_path() -> None:
@@ -192,3 +215,8 @@ def test_filtering_blocks_commit_but_not_push() -> None:
     push = PrimaryButton("Push (2)", "push")
     assert primary_button(changes, False, True) == PrimaryButton("Commit", None)
     assert primary_button(status(ahead=2), False, True) == push
+
+
+def test_placeholder_mentions_the_filter_only_when_it_is_on() -> None:
+    assert "/filter" in message_placeholder(True)
+    assert "/" not in message_placeholder(False)

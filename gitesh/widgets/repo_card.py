@@ -35,7 +35,10 @@ from gitesh.widgets.common import (
 MAX_FILES_SHOWN = 300
 
 # A message box starting with this filters the card's file list instead of being a commit message.
-FILTER_PREFIX = ">"
+FILTER_PREFIX = "/"
+
+# Typed twice it escapes the filter: "//var moved" commits "/var moved".
+ESCAPED_PREFIX = FILTER_PREFIX * 2
 
 # Most branch names spelled out by the "other branches have unpushed commits" hint.
 MAX_BRANCHES_NAMED = 3
@@ -189,14 +192,30 @@ def split_path(path: str) -> tuple[str, str]:
 
 
 def filter_query(message: str) -> str | None:
-    """The file filter typed in the message box: the text after a leading ">", else None.
+    """The file filter typed in the message box: the text after a leading "/", else None.
 
-    An empty filter (just ">") is still a filter, so it already blocks the commit.
+    An empty filter (just "/") is still a filter, so it already blocks the commit.
+    A doubled "//" isn't a filter but a message starting with "/" (see box_to_message()).
     """
-    if not message.startswith(FILTER_PREFIX):
+    if not message.startswith(FILTER_PREFIX) or message.startswith(ESCAPED_PREFIX):
         return None
 
     return message[len(FILTER_PREFIX) :].strip()
+
+
+def message_placeholder(filter_enabled: bool) -> str:
+    """The hint shown in the empty message box, mentioning the filter only when it's on."""
+    return "Message or /filter" if filter_enabled else "Message (Enter to commit)"
+
+
+def box_to_message(text: str) -> str:
+    """The commit message for the box's text: a leading "//" commits as a single "/"."""
+    return text[len(FILTER_PREFIX) :] if text.startswith(ESCAPED_PREFIX) else text
+
+
+def message_to_box(message: str) -> str:
+    """The box text for a message (history, ✨, undo): a leading "/" is doubled so it isn't a filter."""
+    return FILTER_PREFIX + message if message.startswith(FILTER_PREFIX) else message
 
 
 def filter_files(files: list[FileChange], query: str) -> list[FileChange]:
@@ -426,8 +445,10 @@ class RepoCard(tk.Frame):
         self.history_index = -1
         self.history_draft = ""
 
-        # The file filter typed as ">words" in the message box (None = not filtering).
+        # The file filter typed as "/words" in the message box (None = not filtering).
+        # filter_enabled follows the file_filter setting (set_filter_enabled()).
         self.filter_text: str | None = None
+        self.filter_enabled = True
 
         self.build_header()
         self.build_body()
@@ -586,7 +607,7 @@ class RepoCard(tk.Frame):
 
         self.message = PlaceholderEntry(
             message_row,
-            placeholder="Message or >Filter",
+            placeholder=message_placeholder(self.filter_enabled),
             focus_ring=False,
         )
 
@@ -798,7 +819,7 @@ class RepoCard(tk.Frame):
         action = self.primary.action
 
         if action == "commit":
-            self.handler.on_commit(self.entry.path, self.message.value())
+            self.handler.on_commit(self.entry.path, self.message_text())
         elif action == "push":
             self.handler.on_push(self.entry.path)
 
@@ -962,7 +983,8 @@ class RepoCard(tk.Frame):
 
     def on_message_change(self) -> None:
         """Filter the file rows (and block Commit) while the box starts with FILTER_PREFIX."""
-        query = filter_query(self.message.value())
+        text = self.message.value()
+        query = filter_query(text) if self.filter_enabled else None
 
         if query == self.filter_text:
             return
@@ -970,6 +992,23 @@ class RepoCard(tk.Frame):
         self.filter_text = query
         self.update_primary()
         self.update_files()
+
+    def set_filter_enabled(self, enabled: bool) -> None:
+        """Turn the "/" file filter on or off (the file_filter setting).
+
+        Turning it off while filtering shows every file again and lets the
+        text in the box be committed as it is.
+        """
+        if enabled == self.filter_enabled:
+            return
+
+        self.filter_enabled = enabled
+        self.message.set_placeholder(message_placeholder(enabled))
+        self.on_message_change()
+
+    def box_text(self, message: str) -> str:
+        """A message as it goes in the box: escaped with "//" only while the filter is on."""
+        return message_to_box(message) if self.filter_enabled else message
 
     def on_escape_key(self, _event: tk.Event[tk.Misc]) -> str:
         """Escape: drop the file filter (if any) and leave the box."""
@@ -1080,7 +1119,7 @@ class RepoCard(tk.Frame):
 
     def set_message(self, text: str) -> None:
         """Replace the box's text with a suggested message, ready to commit with Enter."""
-        self.message.set_value(text)
+        self.message.set_value(self.box_text(text))
         self.history_index = -1
         self.message.focus_set()
         self.message.icursor("end")
@@ -1088,7 +1127,7 @@ class RepoCard(tk.Frame):
     def restore_message(self, text: str) -> None:
         """Put a message back in the box (after undoing a commit), unless something is typed."""
         if not self.message.value().strip():
-            self.message.set_value(text)
+            self.message.set_value(self.box_text(text))
             self.history_index = -1
 
     def recall_message(self, step: int) -> str:
@@ -1099,7 +1138,12 @@ class RepoCard(tk.Frame):
         if self.filter_text is not None:
             return "break"
 
-        history = self.handler.message_history(self.entry.path)
+        # As the box shows them, so a message starting with "/" comes back escaped, not as a filter.
+        history = [
+            self.box_text(message)
+            for message in self.handler.message_history(self.entry.path)
+        ]
+
         current = self.message.value()
 
         # Editing a recalled message makes it the new draft, so Up starts over from the newest.
@@ -1123,6 +1167,11 @@ class RepoCard(tk.Frame):
             self.message.icursor("end")
 
         return "break"
+
+    def message_text(self) -> str:
+        """The commit message typed in the box ("//" unescaped to "/" while the filter is on)."""
+        text = self.message.value()
+        return box_to_message(text) if self.filter_enabled else text
 
     def flash_message(self) -> None:
         """Signal an empty message without taking the focus (clicking the box focuses it)."""
@@ -1167,7 +1216,7 @@ class RepoCard(tk.Frame):
 
         # Enter always commits; the button commits too while there are changes.
         if self.busy_text is None:
-            self.handler.on_commit(self.entry.path, self.message.value())
+            self.handler.on_commit(self.entry.path, self.message_text())
 
         return "break"
 
@@ -1188,7 +1237,7 @@ class RepoCard(tk.Frame):
         if self.busy_text is not None or self.filter_text is not None:
             return "break"
 
-        message = self.message.value()
+        message = self.message_text()
 
         if message.strip():
             self.handler.on_commit(self.entry.path, message, push=can_push(self.status))

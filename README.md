@@ -82,11 +82,14 @@ tested.
   `commit_history.json` in the state folder). With no history yet, Up
   fills in `Mods` (see `default_commit_message`). Escape, or clicking
   anywhere else, leaves the box.
-- **Filtering files**: start the message box with `>` to filter the card's
-  changed files instead of writing a message: `>card` lists only the paths
-  with "card" in them, and several words must all match (`>widget card`). The
-  count reads matches/total, and Commit is off while filtering. Enter opens
-  the first match, and opening a file or pressing Escape clears the filter.
+- **Filtering files**: start the message box with `/` (like Dolphin's filter
+  bar) to filter the card's changed files instead of writing a message:
+  `/card` lists only the paths with "card" in them, and several words must
+  all match (`/widget card`). The count reads matches/total, and Commit is off
+  while filtering. Enter opens the first match, and opening a file or pressing
+  Escape clears the filter. For a message that really starts with a slash,
+  double it: `//login redirects home` commits `/login redirects home`.
+  Turn it off with `file_filter = false`.
 - **Suggested messages**: set `message_command` to a program that writes
   commit messages, like [Claude Code](https://claude.com/claude-code)'s
   `claude -p`, and a **✨** button appears next to the commit box (Ctrl+Space
@@ -398,6 +401,7 @@ with the last search.
 | `notify_on_push` | `true` | Desktop notification when a push or tag succeeds or fails while the window is unfocused |
 | `default_commit_message` | `"Mods"` | Message Up offers when a repo has no history (empty = none) |
 | `message_command` | `""` | Command behind the ✨ button: gets the changes on stdin, prints a commit message (empty = no button). Split like a shell command, so quote the prompt; `'''...'''` around the value and `"..."` around the prompt allow apostrophes. Example: `'''claude -p "Write a one-line git commit message for these changes. Don't add a body. Output only the message."'''` |
+| `file_filter` | `true` | Typing `/` first in the commit box filters the repo's changed files (`//` commits a message starting with `/`). Off: the box is only for messages |
 | `message_instructions` | `"Don't add a Co-Authored-By line or any other trailer."` | Instructions added at the end of what `message_command` gets on stdin (empty = none) |
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |

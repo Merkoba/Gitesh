@@ -106,6 +106,11 @@ message_command = ""
 # Applies whatever prompt the command has. An empty string adds nothing.
 message_instructions = "Don't add a Co-Authored-By line or any other trailer."
 
+# Typing "/" first in the commit box filters the repo's changed files instead
+# ("/card" lists the paths with "card" in them). "//" commits a message that
+# starts with "/". When off, the box is only for messages.
+file_filter = true
+
 # Seconds between automatic checks for changes in the registered repos
 poll_interval = 2.0
 
@@ -206,6 +211,7 @@ class Settings:
     default_commit_message: str = "Mods"
     message_command: str = ""
     message_instructions: str = "Don't add a Co-Authored-By line or any other trailer."
+    file_filter: bool = True
     poll_interval: float = 2.0
     poll_when_unfocused: bool = False
     default_view: str = "full"
@@ -237,6 +243,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "default_commit_message": (str,),
     "message_command": (str,),
     "message_instructions": (str,),
+    "file_filter": (bool,),
     "poll_interval": (int, float),
     "poll_when_unfocused": (bool,),
     "default_view": (str,),

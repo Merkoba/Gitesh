@@ -526,6 +526,7 @@ class App:
 
         for card in cards:
             card.set_suggest_visible(suggest)
+            card.set_filter_enabled(self.settings.file_filter)
 
         self.sidebar.show_cards(cards)
 

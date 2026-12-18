@@ -497,18 +497,26 @@ class App:
     def sync_repos(self) -> None:
         """Create, update, reorder and destroy cards to match settings.repos."""
         wanted = {entry.path: entry for entry in self.settings.repos}
+        removed: list[str] = []
 
         for path in list(self.repos):
             if path in wanted:
                 continue
 
             self.repos.pop(path).card.destroy()
+            removed.append(path)
 
             if (
                 self.diff_pane.target is not None
                 and self.diff_pane.target.repo_path == path
             ):
                 self.diff_pane.clear()
+
+        # Forget whether removed repos were collapsed, so adding one back shows it expanded.
+        # Only repos whose card was just destroyed are forgotten: at startup there are no
+        # cards yet, and apply_settings() only runs after a valid save, so a settings file
+        # with errors (no repos loaded) never wipes the collapsed states.
+        self.remember_collapsed(dict.fromkeys(removed, False))
 
         for entry in self.settings.repos:
             state = self.repos.get(entry.path)

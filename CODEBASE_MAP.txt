@@ -100,7 +100,7 @@ app.py                App: main window and controller.
                           Recent activity, Open settings folder, Quit.
                         - Remembered UI state: collapsed cards (on_collapse, Collapse / Expand all, Collapse clean)
                           and diff line wrapping (on_wrap_change) save right away to window.json; sync_repos()
-                          and build_layout() restore them.
+                          and build_layout() restore them. sync_repos() forgets the collapsed state of removed repos.
                         - load_icon(): window icon from gitesh/assets/icon.png.
                         - Implements the CardHandler protocol (on_commit, on_push, on_tag, ...).
                         - NAV_KEYS (Up/Down) -> DiffPane.navigate() and FILE_NAV_KEYS (Left/Right) ->
@@ -333,6 +333,7 @@ release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in t
                       confirms.edit_release when it has a release, and closes with result (+ edit).
                       An existing release fills the empty fields (adopt_release).
 sidebar.py            Sidebar: header (app name = app menu, Add repo, Refresh, Settings), ScrollFrame of cards, empty state.
+                      Double-clicking the empty space below the cards calls on_add.
                       Drag to reorder: binds each card's grip (bind_drag), shows drop_line, scrolls near the
                       edges (autoscroll) and calls on_move(path, offset) -> RepoActions.move_repo on drop.
                       Tk-free math (tested): drop_slot(), slot_offset(), slot_line(), edge_scroll_step().

@@ -135,6 +135,11 @@ class Sidebar(tk.Frame):
         tk.Frame(self, bg=Colors.border, height=1).pack(fill="x")
         self.scroll = ScrollFrame(self, bg=Colors.panel)
         self.scroll.pack(fill="both", expand=True)
+
+        # Double-clicking the empty space below the cards adds a repo. Only the canvas
+        # area the inner frame doesn't cover gets these clicks, so cards are unaffected.
+        self.scroll.canvas.bind("<Double-Button-1>", lambda _e: on_add())
+
         self.container = self.scroll.inner
         self.empty = tk.Frame(self.container, bg=Colors.panel)
 

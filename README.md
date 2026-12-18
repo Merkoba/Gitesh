@@ -64,8 +64,10 @@ tested.
   unpushed/incoming commits), Recent activity, Open settings folder and Quit.
 - **Remembered window**: size, position, maximized state, sidebar width,
   collapsed cards and line wrapping are restored on the next start (kept in
-  `window.json` in the [state folder](#where-files-are-kept)). Double-click the
-  divider next to the sidebar to reset it to its default width. **F11** toggles
+  `window.json` in the [state folder](#where-files-are-kept)). Removing a repo
+  forgets whether its card was collapsed, so adding it back shows it expanded.
+  Double-click the divider next to the sidebar to reset it to its default
+  width. **F11** toggles
   fullscreen.
 - **Commit / Push**: type a message and press Enter (or click **Commit**) to
   commit *all* changes (untracked files included, no staging). Ctrl+Enter
@@ -443,9 +445,9 @@ path = "/some/path"
 path = "/some/other/fun"   # no name: shown as "fun"
 ```
 
-**+ Add repo** (in the panel or the settings editor) opens a wizard that
-adds the block for you. Its **Browse…** starts in the folder where most of
-your repositories live (e.g. `~/projects` when you have `~/projects/app`),
+**+ Add repo** (in the panel or the settings editor), or a double-click on the
+empty space below the cards, opens a wizard that adds the block for you.
+Its **Browse…** starts in the folder where most of your repositories live (e.g. `~/projects` when you have `~/projects/app`),
 or your home folder before the first one. **Remove from list** in a card's **⋯** menu deletes
 the block, along with a comment written right above its `[[repo]]` line.
 Neither touches the repository on disk.

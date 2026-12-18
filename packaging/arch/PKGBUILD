@@ -4,13 +4,13 @@
 # to the AUR repository and regenerate .SRCINFO there (makepkg --printsrcinfo > .SRCINFO).
 
 pkgname=gitesh-git
-pkgver=2.4.0.r0.g0000000
+pkgver=2.5.0.r0.g0000000
 pkgrel=1
 pkgdesc="A mouse-driven git overview for multiple repositories"
 arch=(any)
 url="https://github.com/merkoba/gitesh"
 license=('GPL-3.0-only OR LicenseRef-Merkoba-Commercial')
-depends=(git python python-pillow python-platformdirs python-pygments tk)
+depends=(git python python-markdown-it-py python-pillow python-platformdirs python-pygments tk)
 makedepends=(python-build python-installer python-setuptools python-wheel)
 checkdepends=(python-pytest)
 optdepends=(

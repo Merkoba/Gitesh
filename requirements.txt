@@ -5,3 +5,5 @@ platformdirs
 pygments
 # pillow: image previews in the diff view (see gitesh/images.py).
 pillow
+# markdown-it-py: Markdown previews in the diff view (see gitesh/markdown.py).
+markdown-it-py

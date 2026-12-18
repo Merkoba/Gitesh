@@ -119,6 +119,21 @@ tested.
 
   ![Image diff showing Before and After](https://raw.githubusercontent.com/merkoba/gitesh/main/img/images.png)
 
+  Markdown files (README.md and the like) get a third mode, **Preview**: the
+  file rendered with headings, lists, task lists, quotes, tables, links and
+  highlighted code blocks, read with
+  [markdown-it-py](https://github.com/executablebooks/markdown-it-py). Local
+  images are shown in place, and so are GitHub links to the repo's own files
+  (`raw.githubusercontent.com/<you>/<repo>/...`), read from disk without
+  downloading anything; other remote images keep a clickable placeholder.
+  README-style HTML (a centered logo and title) is understood. Links to
+  `#headings` scroll the preview, URLs open in the browser and relative links
+  open the file. The preview opens at the top, follows Older / Newer and
+  live edits, can be searched with **Ctrl+F**, and **Open** starts the editor
+  at the part in view. **⋯ → View README** shows a repository's README this
+  way even when it has no changes, and `markdown_preview = true` opens every
+  Markdown file in Preview.
+
 - **Recent activity**: with no file selected (on start with nothing
   changed, or with the **⌂** button), the diff pane shows the last 7 days
   of commits across every repository (see `activity_days`), newest first and
@@ -152,7 +167,7 @@ tested.
 - **Open** the file in your editor, at the line you're looking at.
 - **Copy**: select text in the diff with the mouse and copy it with
   **Ctrl+C** or the right-click menu (which also has **Select all**).
-- **Find** (**Ctrl+F**): search the file shown, ignoring case. Every match is
+- **Find** (**Ctrl+F**): search the file shown (or its Markdown preview), ignoring case. Every match is
   highlighted; **Enter** / **Shift+Enter** (or **F3** / **Shift+F3**) jump to
   the next or previous one and **Escape** closes the bar. The search stays
   open while you move to other files or versions, and F3 reopens a closed
@@ -167,7 +182,7 @@ tested.
   the total commit count (e.g. `1200`). With `confirm_tag` off there is no
   dialog and the commit count is used. Unpushed commits are pushed first. If
   the name is invalid or the tag already exists, nothing happens.
-- **⋯ menu**: Fetch, Pull, Push, Branches, Merge branch, Open folder, Open terminal, Open repo
+- **⋯ menu**: Fetch, Pull, Push, Branches, Merge branch, View README (the repo's README.md rendered), Open folder, Open terminal, Open repo
   (the remote's web page, e.g. on GitHub), Copy path, Unpushed commits, Undo last
   commit, Undo discard, Make release, Move (to the top, up, down, to the bottom:
   reorders the repositories in the panel), Remove from list. Push is disabled
@@ -310,7 +325,7 @@ unreleased code.
 With Python 3.12+ (with tkinter) and git installed:
 
 ```sh
-pip install -r requirements.txt   # platformdirs, pygments, pillow
+pip install -r requirements.txt   # platformdirs, pygments, pillow, markdown-it-py
 ./run.sh               # Linux / macOS
 python main.py         # Windows (pythonw main.py to run without a console)
 ```
@@ -382,6 +397,7 @@ with the last search.
 | `poll_interval` | `2.0` | Seconds between automatic checks for changes |
 | `poll_when_unfocused` | `false` | Keep checking while the window is unfocused |
 | `default_view` | `"full"` | `"full"` or `"changes"` |
+| `markdown_preview` | `false` | Open Markdown files (README.md, ...) in the **Preview** mode instead of `default_view` |
 | `context_lines` | `3` | Context lines in the "changes" view |
 | `max_file_kb` | `2048` | Larger text files are not rendered (images have their own, larger limit) |
 | `syntax_highlighting` | `true` | Color code in the diff view by language (from the file name, very large files stay plain) |

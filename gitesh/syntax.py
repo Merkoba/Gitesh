@@ -18,7 +18,7 @@ import functools
 from collections.abc import Callable
 
 from pygments.lexer import Lexer
-from pygments.lexers import get_lexer_for_filename
+from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
 from pygments.token import Comment, Keyword, Literal, Name, Operator
 from pygments.util import ClassNotFound
 
@@ -82,6 +82,19 @@ def lexer_for(path: str) -> Lexer | None:
     try:
         # stripnl=False keeps leading/trailing empty lines, so line numbers stay aligned.
         lexer: Lexer = get_lexer_for_filename(path, stripnl=False, ensurenl=False)
+    except ClassNotFound:
+        return None
+
+    return None if "text" in lexer.aliases else lexer
+
+
+def lexer_for_language(name: str) -> Lexer | None:
+    """The Pygments lexer for a language name (a code block's "```python"), or None."""
+    if not name:
+        return None
+
+    try:
+        lexer: Lexer = get_lexer_by_name(name, stripnl=False, ensurenl=False)
     except ClassNotFound:
         return None
 

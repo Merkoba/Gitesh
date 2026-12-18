@@ -25,6 +25,7 @@ from gitesh.system import CONTEXT_MENU_EVENTS
 from gitesh.theme import FONT_MONO, FONT_UI, SYNTAX_COLORS, Colors
 from gitesh.widgets.common import copy_to_clipboard
 from gitesh.widgets.image_view import ImageView
+from gitesh.widgets.markdown_view import MarkdownView
 from gitesh.widgets.menus import MenuItem, popup_at_pointer
 from gitesh.widgets.minimap import Minimap
 from gitesh.widgets.wheel import set_wheel_handler
@@ -84,6 +85,7 @@ class DiffView(tk.Frame):
 
     on_navigate gets -1 / 1 for Up/Down (NAV_KEYS) and on_navigate_file gets
     -1 / 1 for Left/Right (FILE_NAV_KEYS) when pressed in the text or the gutter.
+    on_link gets the target of a link clicked in a Markdown preview.
     """
 
     def __init__(
@@ -91,6 +93,7 @@ class DiffView(tk.Frame):
         master: tk.Misc,
         on_navigate: Callable[[int], None],
         on_navigate_file: Callable[[int], None],
+        on_link: Callable[[str], None],
     ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.on_navigate = on_navigate
@@ -222,6 +225,16 @@ class DiffView(tk.Frame):
         # Covers the whole view when the document is an image file.
         self.image_view = ImageView(self)
 
+        # Covers the whole view when the document is a Markdown preview.
+        self.markdown_view = MarkdownView(
+            self,
+            on_link=on_link,
+            on_navigate=on_navigate,
+            on_navigate_file=on_navigate_file,
+            nav_keys=NAV_KEYS,
+            file_nav_keys=FILE_NAV_KEYS,
+        )
+
         self.update_tabs()
 
     def update_tabs(self) -> None:
@@ -329,6 +342,11 @@ class DiffView(tk.Frame):
             self.image_view.show(doc.images)
             return
 
+        if doc.markdown is not None:
+            self.markdown_view.place(x=0, y=0, relwidth=1, relheight=1)
+            self.markdown_view.show(doc.markdown)
+            return
+
         args = build_render_args(doc.lines)
         self.lines = doc.lines
         self.digits = args.digits
@@ -363,6 +381,8 @@ class DiffView(tk.Frame):
         self.minimap.set_lines([], [])
         self.image_view.clear()
         self.image_view.place_forget()
+        self.markdown_view.clear()
+        self.markdown_view.place_forget()
 
     def schedule_sync(self) -> None:
         """Defer redrawing the gutter and overlays until Tk finishes laying out wrapped lines."""
@@ -486,10 +506,20 @@ class DiffView(tk.Frame):
         self.text.xview_moveto(0.0)
 
     def get_view(self) -> tuple[float, float]:
-        """Vertical and horizontal scroll fractions, to restore with set_view()."""
+        """Vertical and horizontal scroll fractions, to restore with set_view().
+
+        For a Markdown preview, its vertical fraction (it doesn't scroll sideways).
+        """
+        if self.markdown_view.winfo_manager():
+            return self.markdown_view.get_view(), 0.0
+
         return self.text.yview()[0], self.text.xview()[0]
 
     def set_view(self, view: tuple[float, float]) -> None:
+        if self.markdown_view.winfo_manager():
+            self.markdown_view.set_view(view[0])
+            return
+
         self.text.yview_moveto(view[0])
         self.text.xview_moveto(view[1])
 

@@ -10,6 +10,9 @@ Position 0 is the working copy (uncommitted changes vs HEAD). Positions
 
 With no file selected, the "Recent activity" overview (activity_view.py)
 covers the diff view. on_activity_shown asks the app to fill it.
+
+Markdown files have a third mode, "preview": the file rendered
+(gitesh/markdown.py) instead of its diff, shown by the view's MarkdownView.
 """
 
 from __future__ import annotations
@@ -24,6 +27,11 @@ from gitesh.config import Settings
 from gitesh.diff import DiffDoc, load_commit_doc, load_working_doc
 from gitesh.diff_layout import anchor_index, change_groups, editor_line, group_in_view
 from gitesh.git import FileChange, HistoryEntry
+from gitesh.markdown import (
+    is_markdown_path,
+    link_target,
+    load_markdown_doc,
+)
 from gitesh.syntax import highlight_lines
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors
@@ -80,11 +88,16 @@ class DiffPane(tk.Frame):
         on_activity_shown: Callable[[], None],
         on_home: Callable[[], None],
         on_wrap_change: Callable[[bool], None],
+        on_open_link: Callable[[str, str], None],
         wrap: bool = False,
     ) -> None:
         super().__init__(master, bg=Colors.diff_bg)
         self.runner = runner
         self.on_open = on_open
+
+        # Opens a URL or file from a Markdown preview: (target, repo path).
+        self.on_open_link = on_open_link
+
         self.on_navigate_file = on_navigate_file
         self.on_activity_shown = on_activity_shown
         self.on_wrap_change = on_wrap_change
@@ -96,6 +109,10 @@ class DiffPane(tk.Frame):
 
         self.position = 0
         self.default_mode = "full"
+
+        # The markdown_preview setting: Markdown files open in "preview" instead of default_mode.
+        self.markdown_preview = False
+
         self.mode = "full"
         self.wrap = wrap
         self.context_lines = 3
@@ -132,7 +149,10 @@ class DiffPane(tk.Frame):
         tk.Frame(self, bg=Colors.border, height=1).pack(fill="x", side="top")
 
         self.view = DiffView(
-            self, on_navigate=self.navigate, on_navigate_file=self.navigate_file
+            self,
+            on_navigate=self.navigate,
+            on_navigate_file=self.navigate_file,
+            on_link=self.open_link,
         )
 
         self.view.set_wrap(self.wrap)
@@ -176,6 +196,7 @@ class DiffPane(tk.Frame):
         )
 
         self.default_mode = settings.default_view
+        self.markdown_preview = settings.markdown_preview
         self.context_lines, self.max_bytes, self.syntax_highlighting = new_values
         self.view.update_tabs()
 
@@ -184,8 +205,11 @@ class DiffPane(tk.Frame):
 
     # ----- Public API used by the app -----
 
-    def show_file(self, target: DiffTarget) -> None:
-        """Show a file. Re-selecting the current file just refreshes it."""
+    def show_file(self, target: DiffTarget, mode: str | None = None) -> None:
+        """Show a file, in mode or the mode files open in (initial_mode()).
+
+        Re-selecting the current file just refreshes it (or switches to mode).
+        """
         self.pending_land = None
         current = self.target
 
@@ -194,15 +218,27 @@ class DiffPane(tk.Frame):
             target.path,
         ):
             self.target = target
-            self.load(keep_view=True, refresh_history=True)
+
+            if mode is not None and mode != self.mode:
+                self.set_mode(mode)
+            else:
+                self.load(keep_view=True, refresh_history=True)
+
             return
 
         self.activity.place_forget()
         self.target = target
         self.history = None
         self.position = 0
-        self.mode = self.default_mode
+        self.mode = mode or self.initial_mode(target)
         self.load(keep_view=False, refresh_history=True)
+
+    def initial_mode(self, target: DiffTarget) -> str:
+        """The mode a file opens in: default_view, or preview for Markdown with markdown_preview on."""
+        if self.markdown_preview and is_markdown_path(target.path):
+            return "preview"
+
+        return self.default_mode
 
     def show_commit_file(self, target: DiffTarget, commit: str) -> None:
         """Show a file as one commit changed it.
@@ -214,7 +250,7 @@ class DiffPane(tk.Frame):
         self.target = target
         self.history = None
         self.position = 0
-        self.mode = self.default_mode
+        self.mode = self.initial_mode(target)
         self.load(keep_view=False, refresh_history=True, commit=commit)
 
     def notify_change(self, change: FileChange | None, has_head: bool) -> None:
@@ -258,16 +294,21 @@ class DiffPane(tk.Frame):
     def showing_activity(self) -> bool:
         return self.target is None
 
+    def has_find(self) -> bool:
+        """Whether the find bar can search what's shown (a file's text or its preview, not images)."""
+        doc = self.doc
+        return doc is not None and not (doc.images or doc.notice)
+
     def open_find(self) -> None:
-        """Ctrl+F: search the text of the file shown (not the overview or images)."""
-        if self.doc is None or self.doc.images or self.doc.notice:
+        """Ctrl+F: search the text of the file shown."""
+        if not self.has_find():
             return
 
         self.find_bar.open()
 
     def find_again(self, backwards: bool) -> None:
         """F3 / Shift+F3: next or previous match in the file shown."""
-        if self.doc is None or self.doc.images or self.doc.notice:
+        if not self.has_find():
             return
 
         self.find_bar.find_again(backwards)
@@ -314,6 +355,11 @@ class DiffPane(tk.Frame):
 
             if commit is not None:
                 index = commit_position(entries, commit)
+
+            if mode == "preview":
+                entry = entries[index - 1] if index else None
+                doc = load_markdown_doc(target.repo_path, target.path, entry, max_bytes)
+                return LoadResult(doc, entries, index)
 
             if index == 0:
                 doc = load_working_doc(
@@ -368,12 +414,21 @@ class DiffPane(tk.Frame):
         self.doc = doc
         self.view.render(doc)
 
-        if not doc.notice and not doc.images:
+        if doc.markdown is not None:
+            # A preview opens at the top, and keeps its position when it reloads.
+            self.pending_land = None
+
+            if view is not None:
+                self.view.set_view(view)
+        elif not doc.notice and not doc.images:
             self.restore_view(doc, view, anchor_line)
         else:
             self.pending_land = None
 
-        # An open find bar keeps its query and searches the new text.
+        # An open find bar keeps its query and searches the new text (the preview's, for Markdown).
+        preview = doc.markdown is not None
+        text = self.view.markdown_view.text if preview else self.view.text
+        self.find_bar.set_text(text)
         self.find_bar.refresh()
 
     def restore_view(
@@ -401,6 +456,23 @@ class DiffPane(tk.Frame):
 
         self.view.scroll_to_index(index)
 
+    def open_link(self, href: str) -> None:
+        """A link clicked in a Markdown preview: jump to a heading, or open the URL or file."""
+        target = self.target
+
+        if target is None:
+            return
+
+        destination = link_target(href, target.repo_path, target.path)
+
+        if destination is None:
+            return
+
+        if destination.kind == "anchor":
+            self.view.markdown_view.scroll_to_anchor(destination.value)
+        else:
+            self.on_open_link(destination.value, target.repo_path)
+
     # ----- Controls -----
 
     def update_controls(self) -> None:
@@ -414,11 +486,16 @@ class DiffPane(tk.Frame):
             self.mode,
             self.wrap,
             home_enabled,
+            self.can_preview(),
         )
 
+    def can_preview(self) -> bool:
+        """Whether the file shown is Markdown (the Preview mode is offered)."""
+        return self.target is not None and is_markdown_path(self.target.path)
+
     def toggle_wrap(self) -> None:
-        """Toggle soft wrapping of long lines in the diff view."""
-        if self.target is None:
+        """Toggle soft wrapping of long lines in the diff view (previews always wrap)."""
+        if self.target is None or self.mode == "preview":
             return
 
         self.wrap = not self.wrap
@@ -427,12 +504,17 @@ class DiffPane(tk.Frame):
         self.on_wrap_change(self.wrap)
 
     def set_mode(self, mode: str) -> None:
-        """Switch between "full" and "changes", trying to keep the same line in view."""
+        """Switch between "full", "changes" and "preview", trying to keep the same line in view."""
 
         if mode == self.mode or self.target is None:
             return
 
-        anchor = self.current_line()
+        if mode == "preview" and not self.can_preview():
+            return
+
+        # The preview starts at the top; the diff modes keep the line in view.
+        anchor = None if mode == "preview" else self.current_line()
+
         self.mode = mode
         self.load(keep_view=False, refresh_history=False, anchor_line=anchor)
 
@@ -455,6 +537,10 @@ class DiffPane(tk.Frame):
 
         if self.doc is None:
             return 1
+
+        # The source line of the block at the top of a preview.
+        if self.doc.markdown is not None:
+            return self.doc.markdown.source_line(self.view.markdown_view.top_line())
 
         return editor_line(
             self.doc.lines, self.view.top_line(), self.view.bottom_line()

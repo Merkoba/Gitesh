@@ -13,10 +13,14 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from gitesh import git
 from gitesh.git import FileChange, HistoryEntry
 from gitesh.images import ImageVersion, decode_image, is_image_path
+
+if TYPE_CHECKING:
+    from gitesh.markdown import MarkdownLayout
 
 # Context used for the "full" mode: larger than any file we would render.
 FULL_CONTEXT = 1_000_000
@@ -57,12 +61,14 @@ class DiffLine:
 class DiffDoc:
     """A rendered document, or a notice explaining why there is none.
 
-    Image files have images (Before / After) instead of lines.
+    Image files have images (Before / After) instead of lines, and Markdown
+    previews (gitesh/markdown.py) have markdown.
     """
 
     lines: list[DiffLine] = field(default_factory=list)
     notice: str | None = None
     images: list[ImageVersion] = field(default_factory=list)
+    markdown: MarkdownLayout | None = None
 
     def first_change(self) -> int | None:
         """Index of the first added or deleted line."""

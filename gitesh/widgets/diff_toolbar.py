@@ -1,8 +1,9 @@
 """Toolbar of the diff pane.
 
 A row with the repo name and file path on the left, then the button groups
-Wrap | Older / Newer | < / Prev / Next / > | Full file / Changes | Open on the right,
-and an info line below describing the version shown.
+Wrap | Older / Newer | < / Prev / Next / > | Full file / Changes (/ Preview) | Open
+on the right, and an info line below describing the version shown. Preview is
+only there for Markdown files.
 """
 
 from __future__ import annotations
@@ -152,6 +153,18 @@ class DiffToolbar(tk.Frame):
         )
 
         self.changes_button.pack(side="left", padx=(1, 0))
+
+        # Packed by update_state() for Markdown files only.
+        self.preview_button = FlatButton(
+            modes,
+            "Preview",
+            lambda: on_mode("preview"),
+            kind="segment",
+            padx=12,
+            pady=5,
+            tooltip="The Markdown file rendered",
+        )
+
         self.add_separator(row)
         changes = self.add_group(row)
 
@@ -322,8 +335,9 @@ class DiffToolbar(tk.Frame):
         mode: str,
         wrap: bool,
         home_enabled: bool,
+        can_preview: bool,
     ) -> None:
-        """Refresh titles, the info line and which buttons are enabled."""
+        """Refresh titles, the info line and which buttons are enabled (or shown: Preview)."""
         has_target = target is not None
 
         self.older_button.set_enabled(
@@ -335,10 +349,16 @@ class DiffToolbar(tk.Frame):
         self.open_button.set_enabled(has_target)
         self.full_button.set_enabled(has_target)
         self.changes_button.set_enabled(has_target)
-        self.wrap_button.set_enabled(has_target)
+        self.wrap_button.set_enabled(has_target and mode != "preview")
         self.full_button.set_kind("segment_on" if mode == "full" else "segment")
         self.changes_button.set_kind("segment_on" if mode == "changes" else "segment")
         self.wrap_button.set_kind("segment_on" if wrap else "segment")
+        self.preview_button.set_kind("segment_on" if mode == "preview" else "segment")
+
+        if not can_preview:
+            self.preview_button.pack_forget()
+        elif not self.preview_button.winfo_manager():
+            self.preview_button.pack(side="left", padx=(1, 0))
 
         if target is None:
             # Fills the repo line so the titles stay balanced with the ⌂ button.

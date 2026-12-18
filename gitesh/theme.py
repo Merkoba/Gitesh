@@ -111,6 +111,11 @@ class Colors:
     find_match = "#3a3424"
     find_current = "#6b5626"
 
+    # Markdown preview: code backgrounds, quotes and horizontal rules
+    md_code_bg = "#1b1f27"
+    md_quote = "#9aa3b5"
+    md_rule = "#2a2e37"
+
 
 # Color and human label for each file status letter (see git.status_letter).
 STATUS_COLORS = {
@@ -150,6 +155,13 @@ FONT_UI_SMALL = "GiteshUiSmall"
 FONT_UI_SMALL_BOLD = "GiteshUiSmallBold"
 FONT_UI_TITLE = "GiteshUiTitle"
 FONT_UI_STRIKE = "GiteshUiStrike"
+FONT_UI_ITALIC = "GiteshUiItalic"
+FONT_UI_BOLD_ITALIC = "GiteshUiBoldItalic"
+
+# Headings of the Markdown preview (h4 to h6 use FONT_UI_BOLD).
+FONT_MD_H1 = "GiteshMdH1"
+FONT_MD_H2 = "GiteshMdH2"
+FONT_MD_H3 = "GiteshMdH3"
 FONT_MONO = "GiteshMono"
 FONT_MONO_BOLD = "GiteshMonoBold"
 
@@ -208,6 +220,11 @@ class Fonts:
             FONT_UI_SMALL_BOLD,
             FONT_UI_TITLE,
             FONT_UI_STRIKE,
+            FONT_UI_ITALIC,
+            FONT_UI_BOLD_ITALIC,
+            FONT_MD_H1,
+            FONT_MD_H2,
+            FONT_MD_H3,
             FONT_MONO,
             FONT_MONO_BOLD,
             FONT_UI_MONO_BOLD,
@@ -234,6 +251,15 @@ class Fonts:
 
         self.fonts[FONT_UI_TITLE].configure(family=ui, size=ui_size + 2, weight="bold")
         self.fonts[FONT_UI_STRIKE].configure(family=ui, size=ui_size, overstrike=True)
+        self.fonts[FONT_UI_ITALIC].configure(family=ui, size=ui_size, slant="italic")
+
+        self.fonts[FONT_UI_BOLD_ITALIC].configure(
+            family=ui, size=ui_size, weight="bold", slant="italic"
+        )
+
+        self.fonts[FONT_MD_H1].configure(family=ui, size=ui_size + 8, weight="bold")
+        self.fonts[FONT_MD_H2].configure(family=ui, size=ui_size + 5, weight="bold")
+        self.fonts[FONT_MD_H3].configure(family=ui, size=ui_size + 2, weight="bold")
         self.fonts[FONT_MONO].configure(family=mono, size=mono_size)
         self.fonts[FONT_MONO_BOLD].configure(family=mono, size=mono_size, weight="bold")
 

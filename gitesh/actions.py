@@ -25,6 +25,7 @@ from gitesh.discards import DiscardBatch
 from gitesh.github import ReleaseRequest
 from gitesh.git import FileChange
 from gitesh.info import ICON_PATH
+from gitesh.markdown import find_readme
 from gitesh.text import error_summary, plural
 from gitesh.widgets.branch_dialog import ask_branch
 from gitesh.widgets.common import copy_to_clipboard
@@ -939,6 +940,8 @@ class RepoActions:
             for batch in batches
         ]
 
+        readme = find_readme(path)
+
         return [
             MenuItem("Fetch", command=lambda: self.fetch(path), enabled=not busy),
             MenuItem("Pull", command=lambda: self.pull(path), enabled=not busy),
@@ -958,6 +961,11 @@ class RepoActions:
                 enabled=has_head and not busy,
             ),
             MenuItem(separator=True),
+            MenuItem(
+                "View README",
+                command=lambda: self.app.show_readme(path, readme or ""),
+                enabled=readme is not None,
+            ),
             MenuItem("Open folder", command=lambda: self.open_folder(path)),
             MenuItem("Open terminal", command=lambda: self.open_terminal(path)),
             MenuItem("Open repo", command=lambda: self.open_remote(path)),

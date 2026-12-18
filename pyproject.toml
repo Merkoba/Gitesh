@@ -29,6 +29,7 @@ dependencies = [
   "platformdirs",
   "pygments",
   "pillow",
+  "markdown-it-py",
 ]
 
 [project.optional-dependencies]

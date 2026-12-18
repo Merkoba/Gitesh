@@ -185,6 +185,7 @@ class App:
             on_activity_shown=self.refresh_activity,
             on_home=self.show_activity,
             on_wrap_change=self.on_wrap_change,
+            on_open_link=self.actions.open_url,
             wrap=self.window_state.wrap,
         )
 
@@ -885,6 +886,26 @@ class App:
 
         self.diff_pane.show_commit_file(
             DiffTarget(repo_path, state.entry.name, path, change, has_head), commit
+        )
+
+        for other in self.repos.values():
+            other.card.set_selected(path if other is state else None)
+
+    def show_readme(self, repo_path: str, path: str) -> None:
+        """Show a repo's README in the diff pane, rendered (from ⋯ → View README)."""
+        state = self.repos.get(repo_path)
+
+        if state is None:
+            return
+
+        status = state.status
+        change = status.find(path) if status else None
+        has_head = status.has_head if status else True
+        self.diff_pane.focus_set()
+
+        self.diff_pane.show_file(
+            DiffTarget(repo_path, state.entry.name, path, change, has_head),
+            mode="preview",
         )
 
         for other in self.repos.values():

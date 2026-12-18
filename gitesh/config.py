@@ -117,6 +117,9 @@ poll_when_unfocused = false
 #   "changes"  only the changed parts
 default_view = "full"
 
+# Open Markdown files (README.md, ...) rendered, in the Preview mode, instead of default_view
+markdown_preview = false
+
 # Context lines shown around each change in the "changes" view
 context_lines = 3
 
@@ -206,6 +209,7 @@ class Settings:
     poll_interval: float = 2.0
     poll_when_unfocused: bool = False
     default_view: str = "full"
+    markdown_preview: bool = False
     context_lines: int = 3
     max_file_kb: int = 2048
     syntax_highlighting: bool = True
@@ -236,6 +240,7 @@ SETTING_TYPES: dict[str, tuple[type, ...]] = {
     "poll_interval": (int, float),
     "poll_when_unfocused": (bool,),
     "default_view": (str,),
+    "markdown_preview": (bool,),
     "context_lines": (int,),
     "max_file_kb": (int,),
     "syntax_highlighting": (bool,),

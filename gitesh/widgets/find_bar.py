@@ -14,6 +14,10 @@ from gitesh.find import count_text, find_matches, match_index
 from gitesh.theme import FONT_UI_SMALL, Colors
 from gitesh.widgets.common import FlatButton, PlaceholderEntry
 
+# Stands for an embedded image or window in the searched text (a Markdown
+# preview's pictures and rules): Tk indexes count them, Text.get() skips them.
+EMBEDDED_CHAR = "\ufffc"
+
 # Highlights in the text: every match, and the current one (raised above the others).
 FIND_TAGS = {
     "find_match": Colors.find_match,
@@ -75,15 +79,32 @@ class FindBar(tk.Frame):
             side="left", padx=(4, 0)
         )
 
-        for tag, color in FIND_TAGS.items():
-            text.tag_configure(tag, background=color)
-            text.tag_raise(tag)
-
+        self.configure_tags()
         self.entry.bind("<KeyRelease>", self.on_typed)
         self.entry.bind("<Return>", lambda _event: self.on_enter(False))
         self.entry.bind("<KP_Enter>", lambda _event: self.on_enter(False))
         self.entry.bind("<Shift-Return>", lambda _event: self.on_enter(True))
         self.entry.bind("<Escape>", self.on_escape)
+
+    def set_text(self, text: tk.Text) -> None:
+        """Search another Text widget from now on (the diff pane's view or its Markdown preview).
+
+        Highlights in the previous one are removed; an open bar searches the new one on refresh().
+        """
+        if text is self.text:
+            return
+
+        for tag in FIND_TAGS:
+            self.text.tag_remove(tag, "1.0", "end")
+
+        self.text = text
+        self.configure_tags()
+
+    def configure_tags(self) -> None:
+        """Match highlight colors in the searched text, above its other tags."""
+        for tag, color in FIND_TAGS.items():
+            self.text.tag_configure(tag, background=color)
+            self.text.tag_raise(tag)
 
     def is_open(self) -> bool:
         return bool(self.winfo_ismapped())
@@ -175,7 +196,24 @@ class FindBar(tk.Frame):
 
     def offset_of(self, index: str) -> int:
         """A Tk text index as a character offset from the start."""
-        return len(self.text.get("1.0", index))
+        return len(self.content("1.0", index))
+
+    def content(self, start: str, end: str) -> str:
+        """The text between two indexes, with EMBEDDED_CHAR for each embedded image or window.
+
+        Keeps offsets in step with Tk's "+N chars" indexes, which count them.
+        """
+        if not self.text.image_names() and not self.text.window_names():
+            return self.text.get(start, end)
+
+        pieces = [
+            value if key == "text" else EMBEDDED_CHAR
+            for key, value, _index in self.text.dump(
+                start, end, text=True, image=True, window=True
+            )
+        ]
+
+        return "".join(pieces)
 
     def index_of(self, offset: int) -> str:
         """Tk text index of a character offset."""
@@ -191,7 +229,7 @@ class FindBar(tk.Frame):
 
     def search(self, offset: int, move: bool = True) -> None:
         """Highlight every match and make the first one at or after offset current."""
-        self.matches = find_matches(self.text.get("1.0", "end-1c"), self.query)
+        self.matches = find_matches(self.content("1.0", "end-1c"), self.query)
         self.text.tag_remove("find_match", "1.0", "end")
 
         for start, end in self.matches:

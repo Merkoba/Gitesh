@@ -4,7 +4,7 @@ Gitesh - CODEBASE MAP
 A mouse-driven git overview for multiple repositories. Python 3.12+ / Tkinter, Linux first
 (Windows / macOS supported through system.py).
 Third-party dependencies: platformdirs (per-OS data folders), pygments (syntax highlighting),
-pillow (image previews).
+pillow (image previews), markdown-it-py (Markdown previews).
 Development only: pytest (tests/).
 Plus the git binary (and optionally gh, the GitHub CLI, for Make release).
 
@@ -122,7 +122,8 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       show_unpushed (unpushed_commits -> UnpushedDialog; a clicked file -> App.show_commit_file;
                       its Undo last commit -> undo_commit(on_undone) -> reopens it while commits remain),
                       discard_file / discard_all / discard (backup + git + Undo toast), undo_discard,
-                      menu_items() (the "⋯" menu, add new repo actions here), file_menu_items() (sidebar file
+                      menu_items() (the "⋯" menu, add new repo actions here; View README -> App.show_readme
+                      when markdown.find_readme() finds one), file_menu_items() (sidebar file
                       row right-click menu: Open in editor, Open containing folder, Copy relative/full path,
                       Discard), open_folder, open_terminal, open_remote (remote web page in the browser),
                       open_url, copy_text, open_file / open_repo_file (editor), add_repo (wizard, offering
@@ -218,6 +219,16 @@ images.py             Image previews, Tk-free (Pillow): ImageVersion, decode_ima
                       frames shrunk to MAX_SIDE before the RGBA conversion (shrink_rgba, JPEG draft),
                       animation frames + durations, errors kept in .error),
                       fit_size(), image_caption(), checkerboard() (behind transparent images).
+markdown.py           Markdown previews, Tk-free (markdown-it-py: CommonMark + tables + strikethrough):
+                      render_markdown() -> MarkdownLayout (parts = (text, tags) for one Text.insert, links,
+                      heading anchors (GitHub slugs), images + pictures + image_widths, blocks = preview line <->
+                      source line, depth). Renderer: margin_/hang_ line tags (list markers hang on a tab stop),
+                      code blocks highlighted via syntax.lexer_for_language, tables as aligned mono text, raw HTML
+                      reduced to text / links / images / bold / headings (html_tag), comments hidden.
+                      repo_relative() / link_target() (anchor, URL or existing file inside the repo),
+                      markdown_doc(), load_markdown_doc() (working copy or commit) + load_pictures() (local images
+                      of the same version, first frame; own_repo_path() maps GitHub raw URLs of the repo itself, from
+                      git.remote_web_url(), to local files). is_markdown_path(), find_readme() (README.md first).
 system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_dir() / cache_dir() / data_dir(),
                       applications_dir() (.desktop entries)
                       (from platformdirs: XDG on Linux, ~/Library on macOS, %APPDATA% / %LOCALAPPDATA% on Windows),
@@ -227,7 +238,7 @@ system.py             OS differences: IS_WINDOWS / IS_MAC, config_dir() / state_
                       default_terminal_command() / terminal_command_for() ($TERMINAL / common Linux terminals,
                       macOS Terminal, wt/cmd), login_shell() / terminal_env() (fixes Nix dev shells' SHELL),
                       CONTEXT_MENU_EVENTS (right-click events per OS).
-syntax.py             Syntax highlighting with Pygments. highlight_lines() fills DiffLine.spans in the load
+syntax.py             Syntax highlighting with Pygments (lexer_for_language() for Markdown code blocks). highlight_lines() fills DiffLine.spans in the load
                       thread: the new version (ctx+add) and old version (ctx+del) are lexed separately,
                       split at hunks. token_kind() maps Pygments tokens to TOKEN_KINDS. Skipped above
                       MAX_HIGHLIGHT_CHARS; lines over MAX_HIGHLIGHT_LINE_CHARS stay plain (Tk slows down
@@ -293,7 +304,7 @@ dialogs.py            Modal base (centered, grabs input, restores a parent's gra
                       it shows an input, read with ask_confirm_input(); input_value prefills it), ErrorDialog +
                       show_error() (with copyable command output).
 find_bar.py           FindBar: find bar for a tk.Text (query, counter, ↑ ↓ ✕), hidden until open(); highlights
-                      matches with FIND_TAGS, refresh() after the text changes. Used by the settings editor
+                      matches with FIND_TAGS, refresh() after the text changes, set_text() to search another Text. Used by the settings editor
                       and the diff pane (Ctrl+F, App binds it on the main window -> DiffPane.open_find()).
 toast.py              ToastManager: bottom-right notifications with an optional action button (Undo)
                       and an optional on_click for the whole body (push toast opens the commit).
@@ -350,6 +361,11 @@ diff_pane.py          DiffPane: the controller of the right pane, made of a Diff
                       another file (pending_land = land on its first/last group), so Prev retraces Next.
                       navigate_file() (Left/Right) jumps straight to the previous/next file (landing on its first group).
                       current_group() = last jump, or the group in view after a manual scroll.
+                      Markdown files get a third mode, "preview" (can_preview()): load_markdown_doc() instead of a
+                      diff, opening at the top (keeps its position on reloads), the FindBar switched to the
+                      preview's text (find_bar.set_text in render()), open_link() (heading anchors scroll,
+                      URLs / files go to on_open_link = RepoActions.open_url). show_file(target, mode) /
+                      initial_mode(): default_view, or "preview" for Markdown with the markdown_preview setting.
 link_text.py          LinkText: read-only tk.Text with clickable lines (set_clickable(), hover highlight + hand
                       cursor, click on release with CLICK_SLOP). Used by ActivityView and UnpushedDialog.
 activity_view.py      ActivityView: the "Recent activity" overview (scrolling read-only LinkText, scrollbar only
@@ -358,7 +374,7 @@ activity_view.py      ActivityView: the "Recent activity" overview (scrolling re
                       collapse_all() closes every opened commit; has_opened() and on_opened_change
                       let the pane keep ⌂ enabled while commits are open.
                       One Tooltip (place= under the hovered line) shows the layout's per-line hints.
-diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Wrap | Older/Newer | </Prev/Next/> | Full file/Changes | Open
+diff_toolbar.py       DiffToolbar: ⌂ (back to the recent activity), repo / path titles, Wrap | Older/Newer | </Prev/Next/> | Full file/Changes(/Preview, Markdown only) | Open
                       buttons and the info line; update_state() enables buttons, info_text() describes the version.
 diff_view.py          DiffView: canvas gutter (drawn from dlineinfo so wrapped lines stay aligned) + text + Minimap + horizontal scrollbar + centered notice. render()
                       inserts a DiffDoc in one call, keeps the gutter / minimap / scrollbar in sync
@@ -366,6 +382,10 @@ diff_view.py          DiffView: canvas gutter (drawn from dlineinfo so wrapped l
                       (scroll_to_line, scroll_to_index, get_view / set_view). NAV_KEYS (Up/Down -> navigate),
                       FILE_NAV_KEYS (Left/Right -> navigate_file).
                       Right-click menu on the text (show_context_menu): Copy the selection, Select all.
+markdown_view.py      MarkdownView (placed over the DiffView for Markdown previews): word-wrapped read-only Text,
+                      MARKDOWN_TAGS, configure_margins() (measured from the UI font), hr rules (embedded frames),
+                      pictures embedded in place of their placeholders (refitted on resize), horizontal scrollbar
+                      for wide tables, link clicks -> on_link (the pane resolves them), scroll_to_anchor().
 image_view.py         ImageView (placed over the DiffView for image documents): ImagePanel per version, side by
                       side, refitted on resize (debounced), checkerboard for transparency, animations with after().
 minimap.py            Minimap canvas: line silhouettes and change markers, view rectangle,
@@ -395,6 +415,9 @@ test_diff.py          parse_unified(), plain_lines(), is_binary_diff(), build_do
 test_desktop.py       Exec quoting, entry text, launch_command(), is_nix_store(), install / uninstall in tmp_path
                       (system.data_dir / applications_dir patched).
 test_syntax.py        highlight_lines(): known / unknown languages, long lines left plain.
+test_markdown.py      render_markdown() tags (inline styles, lists, quotes, code, tables, links, images, HTML),
+                      anchors, line maps, repo_relative(), link_target(), notices, load_markdown_doc() from a repo,
+                      find_readme().
 test_diff_layout.py   Render arguments, gutter_label(), wrapped_line_view(), change grouping, group_in_view(), editor_line(), anchor_index().
 test_config.py        DEFAULT_SETTINGS_TEXT == Settings(), validation errors, add / remove / move repo text,
                       restore_defaults_text(), the starter file, insert_settings_text(), top_level_keys(),

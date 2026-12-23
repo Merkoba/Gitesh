@@ -32,7 +32,7 @@ from gitesh.suggest import MessageCommandError
 from gitesh.tasks import TaskRunner
 from gitesh.theme import Colors, Fonts, setup_styles
 from gitesh.widgets.about_dialog import AboutDialog
-from gitesh.widgets.common import Tooltip
+from gitesh.widgets.common import Tooltip, setup_select_all_key
 from gitesh.widgets.diff_pane import DiffPane, DiffTarget
 from gitesh.widgets.diff_view import FILE_NAV_KEYS, NAV_KEYS
 from gitesh.widgets.dialogs import show_error
@@ -89,6 +89,7 @@ class App:
 
         self.restore_window()
         setup_styles(self.root)
+        setup_select_all_key(self.root)
         self.root.configure(bg=Colors.bg)
         self.fonts = Fonts(self.root)
         self.settings, settings_error = load_settings()

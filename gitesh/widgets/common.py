@@ -242,6 +242,23 @@ ENTRY_PADDING = 6
 ENTRY_BORDER = 1
 
 
+# Tk's X11 keys follow Emacs: Ctrl+A is "start of line" and "select all" is Ctrl+/.
+SELECT_ALL_KEYS = ("<Control-Key-a>", "<Control-Lock-Key-A>")
+
+
+def setup_select_all_key(root: tk.Misc) -> None:
+    """Make Ctrl+A select all the text in every input and text box (X11 only).
+
+    Windows already does it and macOS uses Cmd+A, with Ctrl+A as its own
+    "start of line", so both are left alone. Home still moves to the line start.
+    """
+    if root.tk.call("tk", "windowingsystem") != "x11":
+        return
+
+    root.event_delete("<<LineStart>>", *SELECT_ALL_KEYS)
+    root.event_add("<<SelectAll>>", *SELECT_ALL_KEYS)
+
+
 class PlaceholderEntry(tk.Entry):
     """A themed single-line input that shows a dim hint while empty."""
 

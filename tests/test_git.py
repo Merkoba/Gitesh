@@ -955,3 +955,55 @@ def test_merge_branch_updates_main_without_the_network_when_not_pushing(
 def test_merge_preview_of_a_missing_branch(repo: Path) -> None:
     with pytest.raises(git.MergeError, match="no local branch named nope"):
         git.merge_preview(str(repo), "nope")
+
+
+def test_remote_info_and_set_remote_url(repo: Path, tmp_path: Path) -> None:
+    path = str(repo)
+    old = tmp_path / "old.git"
+    new = tmp_path / "new.git"
+    old.mkdir()
+    new.mkdir()
+    run(old, "init", "-q", "--bare")
+    run(new, "init", "-q", "--bare")
+
+    # No remote yet: the URL adds origin.
+    info = git.remote_info(path)
+    assert info == git.RemoteInfo("origin", "", exists=False)
+    git.set_remote_url(path, info, str(old))
+    run(repo, "push", "-q", "-u", "origin", "main")
+    info = git.remote_info(path)
+    assert info == git.RemoteInfo("origin", str(old))
+
+    # Changing it keeps the remote and the branch tracking it.
+    git.set_remote_url(path, info, str(new))
+    assert git.remote_info(path).url == str(new)
+    assert git.get_status(path).upstream == "origin/main"
+    git.fetch_remote(path, "origin")
+
+    # Setting a URL contacts nothing: one that leads nowhere only fails when fetched.
+    git.set_remote_url(path, info, str(tmp_path / "missing.git"))
+
+    with pytest.raises(git.GitError):
+        git.fetch_remote(path, "origin")
+
+
+def test_remote_info_prefers_origin(repo: Path) -> None:
+    run(repo, "remote", "add", "backup", "https://example.com/backup.git")
+    assert git.remote_info(str(repo)).name == "backup"
+    run(repo, "remote", "add", "origin", "https://example.com/main.git")
+    assert git.remote_info(str(repo)).url == "https://example.com/main.git"
+
+
+@pytest.mark.parametrize(
+    ("url", "usable"),
+    [
+        ("git@github.com:user/glue.git", True),
+        ("https://github.com/user/glue", True),
+        ("/srv/git/glue.git", True),
+        ("", False),
+        ("https://github.com/user/my repo", False),
+        ("--upload-pack=evil", False),
+    ],
+)
+def test_remote_url_problem(url: str, usable: bool) -> None:
+    assert (git.remote_url_problem(url) is None) == usable

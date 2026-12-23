@@ -86,3 +86,14 @@ def test_rename_branch_prefills_the_name() -> None:
     assert spec.input_value == "dev"
     assert "origin/dev" in spec.detail
     assert "origin" not in confirms.rename_branch("r", "dev", None).detail
+
+
+def test_remote_url_prefills_the_current_url() -> None:
+    spec = confirms.remote_url("r", "origin", "git@host:me/old.git", True)
+    assert spec.input_value == "git@host:me/old.git"
+    assert "origin" in spec.message
+
+    # Without a remote there is nothing to prefill: the URL adds one.
+    added = confirms.remote_url("r", "origin", "", False)
+    assert added.input_value == ""
+    assert added.confirm_text == "Add remote"

@@ -193,10 +193,16 @@ tested.
   dialog and the commit count is used. Unpushed commits are pushed first. If
   the name is invalid or the tag already exists, nothing happens.
 - **⋯ menu**: Fetch, Pull, Push, Branches, Merge branch, View README (the repo's README.md rendered), Open folder, Open terminal, Open repo
-  (the remote's web page, e.g. on GitHub), Copy path, Unpushed commits, Undo last
-  commit, Undo discard, Make release, Move (to the top, up, down, to the bottom:
-  reorders the repositories in the panel), Remove from list. Push is disabled
-  when there's nothing to upload, like the button.
+  (the remote's web page, e.g. on GitHub), Unpushed commits, Undo last
+  commit, Undo discard, More, Remove from list. Push is disabled
+  when there's nothing to upload, like the button. The **More** submenu holds
+  the rarely needed ones: Make release, Remote URL, Copy path, Move (to the
+  top, up, down, to the bottom: reorders the repositories in the panel).
+- **Remote URL** (⋯ → More): changes where the repository's remote (`origin`,
+  or the first one) points, for example after renaming or moving it on GitHub.
+  The current URL is prefilled. Gitesh then fetches from the new URL: if that
+  fails the URL is still set, and a notification says why it couldn't be
+  reached. A repository without a remote gets the URL added as `origin`.
 - **Branches** (⋯ menu, or click the branch name on the card): a filter box
   over the repository's branches: the current one, then the ones used most
   recently, then remote branches with no local copy yet. Type to filter,
@@ -244,7 +250,7 @@ tested.
   confirmation and puts its changes back in the working tree, uncommitted.
   Its message goes back into the message box. Commits that are already
   pushed, merge commits and the first commit of a repository are refused.
-- **Make release** (⋯ menu): publishes a GitHub release with the
+- **Make release** (⋯ → More): publishes a GitHub release with the
   [GitHub CLI](https://cli.github.com) (`gh`, signed in with `gh auth login`).
   The tag starts as the project's version with the `release_tag_prefix`
   (`v` by default): `23.0.0` in `package.json` becomes `v23.0.0`. The version
@@ -455,7 +461,7 @@ Neither touches the repository on disk.
 The panel shows the repositories in the order of their blocks. To reorder
 them, drag a card by the **✥** handle in its header (left of **Tag**): a line shows
 where it will land, and holding it near the top or bottom scrolls the list.
-**Move** in a card's **⋯** menu (To the top, Up, Down, To the bottom) does the
+**⋯ → More → Move** on a card (To the top, Up, Down, To the bottom) does the
 same. Both reorder the blocks for you. A comment written right above a
 `[[repo]]` line (no blank line in between) moves with its repository; other
 comments and blank lines stay where they are.

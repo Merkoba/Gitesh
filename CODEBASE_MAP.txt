@@ -126,8 +126,11 @@ actions.py            RepoActions: commit, suggest_message (✨: suggest.suggest
                       when markdown.find_readme() finds one), file_menu_items() (sidebar file
                       row right-click menu: Open in editor, Open containing folder, Copy relative/full path,
                       Discard), open_folder, open_terminal, open_remote (remote web page in the browser),
+                      change_remote_url (⋯ → More → Remote URL…: remote_info -> confirm with the URL prefilled ->
+                      set_remote_url + fetch_remote as a repo task; a failed fetch is a warning toast),
+                      more_items() (the ⋯ menu's More submenu: rarely needed actions),
                       open_url, copy_text, open_file / open_repo_file (editor), add_repo (wizard, offering
-                      App.removed_repos -> settings file), move_items() / move_repo() (⋯ → Move submenu:
+                      App.removed_repos -> settings file), move_items() / move_repo() (⋯ → More → Move submenu:
                       reorders the [[repo]] blocks with config.move_repo_text()), remove_repo.
 config.py             Settings system. DEFAULT_SETTINGS_TEXT (commented TOML, the documentation of
                       every option), Settings / RepoEntry dataclasses, parse_settings() validation
@@ -160,6 +163,8 @@ git.py                Blocking wrappers over the git CLI (run in threads). run_g
                       file_history (--follow, only commits touching the file), working_diff,
                       commit_diff, show_file, show_file_bytes (run_git_bytes: raw stdout), web_url() / remote_web_url() (remote URL -> https page),
                       head_commit_web_url() (/commit/<sha> page of HEAD or a ref, for the push toast),
+                      RemoteInfo / remote_info() / remote_url_problem() / set_remote_url() (set-url, or add without a remote) /
+                      fetch_remote() (Remote URL…),
                       push_branch() / branch_push_target() / branch_unpushed_count() (push a branch that isn't checked out),
                       ActivityCommit / ActivityFile / RecentTag / RepoActivity / recent_activity()
                       (log -z --numstat of all local branches since a time, pushed flags, tags, user.email;
@@ -283,6 +288,7 @@ theme.py              Colors (whole palette), STATUS_COLORS / STATUS_LABELS, SYN
 confirms.py           Confirmation presets returning ConfirmSpec: discard_file, discard_all,
                       push (confirm_push setting), create_tag, undo_commit, remove_repo, restore_defaults, discard_edits,
                       edit_release (the tag already has a release), rename_branch (prefilled input),
+                      remote_url (prefilled input; add a remote when there is none),
                       delete_branch (typed name when commits would be lost).
 
 
@@ -327,7 +333,7 @@ merge_dialog.py       MergeDialog / ask_merge() (⋯ → Merge branch…, or the
                       list_lines() (conflicts, commits, files) build its text (tested). Merge button only when
                       can_merge(), "Push <target> afterwards" toggle only with a remote, "Squash into one commit"
                       toggle + message box. Returns a MergeChoice (push, squash_message) only.
-release_dialog.py     ReleaseDialog (⋯ → Make release…): tag (checked in the background as it's typed,
+release_dialog.py     ReleaseDialog (⋯ → More → Make release…): tag (checked in the background as it's typed,
                       CHECK_DELAY_MS, check_serial drops stale answers), name, Markdown description, Fill from
                       commits, Generate notes / Draft / Pre-release toggles. Create re-checks the tag, asks
                       confirms.edit_release when it has a release, and closes with result (+ edit).

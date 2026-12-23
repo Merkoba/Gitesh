@@ -969,7 +969,6 @@ class RepoActions:
             MenuItem("Open folder", command=lambda: self.open_folder(path)),
             MenuItem("Open terminal", command=lambda: self.open_terminal(path)),
             MenuItem("Open repo", command=lambda: self.open_remote(path)),
-            MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
             MenuItem(
                 "Unpushed commits…",
@@ -987,19 +986,38 @@ class RepoActions:
                 enabled=bool(undo_items) and not busy,
             ),
             MenuItem(separator=True),
+            MenuItem("More", children=self.more_items(path)),
+            MenuItem(
+                "Remove from list…", command=lambda: self.remove_repo(path), danger=True
+            ),
+        ]
+
+    def more_items(self, path: str) -> list[MenuItem]:
+        """The ⋯ menu's More submenu: the actions that are rarely needed."""
+        state = self.state(path)
+        busy = state is None or state.busy
+
+        has_head = (
+            state is not None and state.status is not None and state.status.has_head
+        )
+
+        return [
             MenuItem(
                 "Make release…",
                 command=lambda: self.make_release(path),
                 enabled=has_head and not busy,
             ),
+            MenuItem(
+                "Remote URL…",
+                command=lambda: self.change_remote_url(path),
+                enabled=not busy,
+            ),
+            MenuItem("Copy path", command=lambda: self.copy_text(path)),
             MenuItem(separator=True),
             MenuItem(
                 "Move",
                 children=self.move_items(path),
                 enabled=len(self.app.settings.repos) > 1,
-            ),
-            MenuItem(
-                "Remove from list…", command=lambda: self.remove_repo(path), danger=True
             ),
         ]
 
@@ -1088,6 +1106,65 @@ class RepoActions:
             lambda: git.remote_web_url(path),
             lambda url: self.open_url(url, path),
             lambda exc: self.app.show_error("Could not open the remote", exc),
+        )
+
+    def change_remote_url(self, path: str) -> None:
+        """Ask for the URL of the repo's remote (⋯ → More → Remote URL…), then set it.
+
+        A repo without a remote gets one named origin. The new URL is fetched
+        right away: a URL that leads nowhere is kept (the repository may not
+        exist yet), but the toast says that it couldn't be reached.
+        """
+        state = self.state(path)
+
+        if state is None or state.busy:
+            return
+
+        repo_name = state.entry.name
+
+        def asked(info: git.RemoteInfo) -> None:
+            spec = confirms.remote_url(repo_name, info.name, info.url, info.exists)
+            url = ask_confirm_input(self.app.root, spec)
+
+            if url is None or url == info.url:
+                return
+
+            problem = git.remote_url_problem(url)
+
+            if problem is not None:
+                self.app.toasts.show(f"{repo_name}: {problem}", "warning")
+                return
+
+            def work() -> str | None:
+                git.set_remote_url(path, info, url)
+
+                try:
+                    git.fetch_remote(path, info.name)
+                except git.GitError as exc:
+                    return error_summary(exc)
+
+                return None
+
+            def done(fetch_error: str | None) -> None:
+                what = f"{info.name} now points to {url}"
+
+                if fetch_error is None:
+                    self.app.toasts.show(f"{repo_name}: {what}", "success")
+                    return
+
+                self.app.toasts.show(
+                    f"{repo_name}: {what}, but fetching from it failed: {fetch_error}",
+                    "warning",
+                )
+
+            self.app.run_repo_task(
+                path, "Updating remote…", work, done, "Could not change the remote URL"
+            )
+
+        self.app.runner.run(
+            lambda: git.remote_info(path),
+            asked,
+            lambda exc: self.app.show_error("Could not read the remote", exc),
         )
 
     def open_url(self, url: str, path: str) -> None:

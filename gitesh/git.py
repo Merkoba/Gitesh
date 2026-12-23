@@ -588,6 +588,60 @@ def remote_web_url(repo: str) -> str:
     return page
 
 
+@dataclass
+class RemoteInfo:
+    """The remote that "Remote URL…" edits. exists is False when the repo has no remote yet."""
+
+    name: str
+    url: str = ""
+    exists: bool = True
+
+
+def remote_info(repo: str) -> RemoteInfo:
+    """The preferred remote and its URL, or a not yet existing "origin" for a repo without remotes."""
+    remotes = run_git(repo, ["remote"]).split()
+
+    if not remotes:
+        return RemoteInfo("origin", exists=False)
+
+    name = "origin" if "origin" in remotes else remotes[0]
+    return RemoteInfo(name, run_git(repo, ["remote", "get-url", name]).strip())
+
+
+def remote_url_problem(url: str) -> str | None:
+    """Why a typed remote URL can't be used, or None if it looks usable.
+
+    Only catches what git would misread: whether the URL leads anywhere is
+    found out by fetching from it.
+    """
+    if not url:
+        return "The remote URL is empty"
+
+    if any(char.isspace() for char in url):
+        return "A remote URL can't have spaces"
+
+    if url.startswith("-"):
+        return "A remote URL can't start with a dash"
+
+    return None
+
+
+def set_remote_url(repo: str, info: RemoteInfo, url: str) -> None:
+    """Point a remote at another URL, adding the remote if the repo doesn't have it yet.
+
+    Local only: nothing is contacted. Branches keep tracking the remote by name.
+    """
+    if info.exists:
+        run_git(repo, ["remote", "set-url", info.name, url])
+    else:
+        run_git(repo, ["remote", "add", info.name, url])
+
+
+def fetch_remote(repo: str, name: str) -> None:
+    """Fetch one remote, pruning deleted branches."""
+    run_git(repo, ["fetch", "--prune", name], timeout=NETWORK_TIMEOUT)
+
+
 def head_commit_web_url(repo: str, ref: str = "HEAD") -> str | None:
     """Web page of the HEAD commit (or ref's) on the preferred remote, or None if there is none.
 

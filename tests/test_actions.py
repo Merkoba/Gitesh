@@ -635,3 +635,46 @@ def test_push_branch_from_the_picker_keeps_the_checkout(
     else:
         assert pushed == ""
         assert app.toasts.shown == []
+
+
+@pytest.mark.parametrize(
+    ("typed", "kind", "changed"),
+    [
+        (None, None, False),
+        ("{old}", None, False),
+        ("bad url", "warning", False),
+        ("{new}", "success", True),
+        ("{missing}", "warning", True),
+    ],
+)
+def test_change_remote_url(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    typed: str | None,
+    kind: str | None,
+    changed: bool,
+) -> None:
+    # Canceling, the same URL and an unusable one change nothing. A URL that can't
+    # be fetched is still set, with a warning instead of the success toast.
+    path = branch_repo(tmp_path)
+    urls = {name: str(tmp_path / f"{name}.git") for name in ("old", "new", "missing")}
+
+    for name in ("old", "new"):
+        subprocess.run(["git", "init", "-q", "--bare", urls[name]], check=True)
+
+    subprocess.run(
+        ["git", "remote", "add", "origin", urls["old"]], cwd=path, check=True
+    )
+
+    answer = None if typed is None else typed.format(**urls)
+
+    monkeypatch.setattr(
+        actions_module, "ask_confirm_input", lambda _root, _spec: answer
+    )
+
+    app = TagApp()
+    app.repos[path] = FakeState(RepoStatus(branch="main"))
+    make_actions(app).change_remote_url(path)
+    assert git.remote_info(path).url == (answer if changed else urls["old"])
+    assert [shown[1] for shown in app.toasts.shown] == ([kind] if kind else [])
+    assert app.busy_texts == (["Updating remote…"] if changed else [])

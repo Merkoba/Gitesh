@@ -134,6 +134,33 @@ def edit_release(repo_name: str, tag: str) -> ConfirmSpec:
     )
 
 
+def remote_url(repo_name: str, remote: str, url: str, exists: bool) -> ConfirmSpec:
+    """Changing where a remote points, with an input holding its current URL.
+
+    exists False means the repo has no remote yet: the typed URL adds one.
+    """
+    if not exists:
+        return ConfirmSpec(
+            title="Add remote",
+            message=f"Add a remote to {repo_name}?",
+            detail=f"{repo_name} has no remote yet. Type the URL to add as {remote}.",
+            confirm_text="Add remote",
+            input_placeholder="Remote URL",
+        )
+
+    return ConfirmSpec(
+        title="Remote URL",
+        message=f"Change where {remote} of {repo_name} points?",
+        detail=(
+            "Type the new URL, for example after renaming or moving the repository on its host."
+            "\nOnly this local setting changes. Gitesh then fetches from it to check that it works."
+        ),
+        confirm_text="Change URL",
+        input_placeholder="Remote URL",
+        input_value=url,
+    )
+
+
 def rename_branch(repo_name: str, name: str, published_as: str | None) -> ConfirmSpec:
     """Renaming a local branch, with an input for the new name.
 
